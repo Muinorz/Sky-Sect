@@ -2054,17 +2054,25 @@ export const LINEAGE_KITS: Record<
   },
 };
 
+const _lineageSkillsCache = new Map<number, LineageSkillDef[]>();
+
 export function getLineageSkills(ln: number): LineageSkillDef[] {
+  const hit = _lineageSkillsCache.get(ln);
+  if (hit) return hit;
   const kit = LINEAGE_KITS[ln];
+  let res: LineageSkillDef[];
   if (!kit) {
     const fallback = LINEAGE_KITS[0].actives.map((sk) => ({
       ...sk,
       name: `ยังไม่ปลุก (${sk.badge === 'อันติ' ? 'อันติ' : 'ทักษะ ' + sk.badge})`,
       desc: 'ปลุก 1 ใน 13 สายอาชีพเมื่อถึง Lv.5 แล้วจะใช้งานทักษะประจำสายได้ครบทุกท่าทันที',
     }));
-    return [NOVICE_PASSIVE, ...fallback];
+    res = [NOVICE_PASSIVE, ...fallback];
+  } else {
+    res = [kit.passive, ...kit.actives];
   }
-  return [kit.passive, ...kit.actives];
+  _lineageSkillsCache.set(ln, res);
+  return res;
 }
 
 export const LINEAGE_SKILL_SCALING: Record<number, LineageSkillScaling> = {

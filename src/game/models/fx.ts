@@ -4741,36 +4741,6 @@ export class FxSystem {
     }
   }
 
-  public monsterSpawnFx(x: number, y: number, z: number, color: number, isBoss = false, isElite = false): void {
-    const pw = isBoss ? 1.28 : isElite ? 0.92 : 0.72;
-    if (this.fx.length < this.maxFx + 10) {
-      this.wave(x, z, color, 0.92 * pw, y + 0.05);
-      this.flash(x, y + 0.42 * pw, z, color, 0.42 * pw, 0.28, this.octGeo);
-    }
-    const n = isBoss ? 8 : 5;
-    for (let i = 0; i < n && this.ps.length < this.maxParticles; i++) {
-      const ang = (i / n) * Math.PI * 2 + rnd(-0.2, 0.2);
-      const rad = rnd(0.18, 0.48) * pw;
-      const sz = rnd(0.018, 0.032) * pw;
-      this.spawnParticle(
-        this.octGeo,
-        x + Math.sin(ang) * rad,
-        y + 0.08,
-        z + Math.cos(ang) * rad,
-        i % 2 === 0 ? color : 0xfff2c2,
-        color,
-        sz * 0.75,
-        sz * 1.35,
-        sz * 0.75,
-        Math.sin(ang) * 0.35,
-        rnd(1.1, 2.0) * pw,
-        Math.cos(ang) * 0.35,
-        rnd(0.32, 0.48),
-        { opacity: 0.84, grav: -1.4, drag: 3.0, spin: 7, floor: y + 0.02 }
-      );
-    }
-  }
-
   public cancelBossUltFx(ownerKey: string): void {
     if (!ownerKey) return;
     for (let i = this.fx.length - 1; i >= 0; i--) {

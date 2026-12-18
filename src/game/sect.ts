@@ -123,16 +123,33 @@ import {
   triggerManualHitstop,
 } from './manualCombatPhysics';
 import { createLabelSprite, gBox, gCone, gCyl, gDodeca, gIco, gLowPolyHead, gOcta, gSph, grp, mkMesh, pbrMat } from './materials';
+import {
+  createWeaponFxPoints,
+  emitChargeChannelFx as emitSharedChargeChannelFx,
+  emitChargedWeaponFx as emitSharedChargedWeaponFx,
+  emitCombatFx as emitSharedCombatFx,
+  getChargeHoldDuration as getSharedChargeHoldDuration,
+  getLineageSkillSfx as getSharedLineageSkillSfx,
+  resolveWeaponFxPoints as resolveSharedWeaponFxPoints,
+  type CombatFxContext,
+} from './combatFx';
+import {
+  applyMonsterSlainStep,
+  applyMonsterVanishStep,
+  applyMonsterVisualFade,
+  evalMonsterSpawnIntro,
+  prepareMonsterFadeMaterials,
+  resetMonsterVisualFade,
+  type MonsterFadeMatEntry,
+  type MonsterSlainAnimOpts,
+} from './monsterLifecycleAnim';
 import { buildSectHall } from './models/buildings';
-import type { ProjectileKind } from './models/fx';
 import {
   buildBossMesh,
   buildMonsterGroupMesh,
   buildMonsterMesh,
   computeAvatarMinBodyY,
-  createTacticianTurret,
   dressAvatar,
-  getWeaponEmitPoints,
   isElderMasterFemale,
   setVillagerBackpack,
 } from './models/characters';
@@ -217,12 +234,10 @@ import {
   isEnhanceAtMax,
 } from './enhance';
 import type { SfxKey, SfxOptions } from './audio';
-import { computeTwoHandCarryPose, getTwoHandWeaponGripPoint, solveDiscipleLeftHandOnWeapon } from './armPose';
+import { computeTwoHandCarryPose, solveDiscipleLeftHandOnWeapon } from './armPose';
 import {
-  computeTwoHandToolPose,
+  WorldState,
   evalHeavyTwoHandSwing,
-  evalManualAirPose,
-  evalManualDashPose,
   evalQinggongJump,
   getTwoHandToolRoll,
   lerp,
@@ -230,9 +245,20 @@ import {
   rnd,
   stepManualGlideVelocity,
   turn,
-  WorldState,
+  computeTwoHandToolPose,
   type ManualWarpCastState,
 } from './world';
+import {
+  applyRigPose,
+  createPoseState,
+  guardPose,
+  hitPeakOf,
+  pickChargedComboChain,
+  setHulkAvatarTint,
+  stepCombatAvatarAnimation,
+  stepHulkRigVisual,
+  type ChargedComboStep,
+} from './discipleRigAnimator';
 import type {
   AvatarRig,
   BuildingEntry,
@@ -335,106 +361,6 @@ export interface BuildPlanItem {
   isMax?: boolean;
   reqSectLv?: number | null;
   pay: () => void;
-}
-
-interface ChargedComboStep {
-  choreo: WeaponSpecialChoreo;
-  moveId: number;
-  durMul: number;
-  dmgRatio: number;
-  hop?: boolean;
-}
-
-const CHARGED_COMBO_CHAINS: Record<WeaponSpecialChoreo, [ChargedComboStep[], ChargedComboStep[]]> = {
-  cyclone: [
-    [
-      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.42 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.84, dmgRatio: 0.54, hop: true },
-      { choreo: 'cleave', moveId: 2, durMul: 0.88, dmgRatio: 0.72, hop: true },
-    ],
-    [
-      { choreo: 'pierce', moveId: 3, durMul: 0.65, dmgRatio: 0.40 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.82, dmgRatio: 0.54, hop: true },
-      { choreo: 'nova', moveId: 2, durMul: 0.86, dmgRatio: 0.74 },
-    ],
-  ],
-  flurry: [
-    [
-      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.40 },
-      { choreo: 'flurry', moveId: 4, durMul: 0.78, dmgRatio: 0.54 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.84, dmgRatio: 0.74, hop: true },
-    ],
-    [
-      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.42 },
-      { choreo: 'cleave', moveId: 2, durMul: 0.74, dmgRatio: 0.52, hop: true },
-      { choreo: 'pierce', moveId: 3, durMul: 0.80, dmgRatio: 0.74 },
-    ],
-  ],
-  cleave: [
-    [
-      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.40 },
-      { choreo: 'pierce', moveId: 3, durMul: 0.70, dmgRatio: 0.52 },
-      { choreo: 'cleave', moveId: 2, durMul: 0.88, dmgRatio: 0.76, hop: true },
-    ],
-    [
-      { choreo: 'pierce', moveId: 3, durMul: 0.66, dmgRatio: 0.42 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.82, dmgRatio: 0.54, hop: true },
-      { choreo: 'cleave', moveId: 2, durMul: 0.88, dmgRatio: 0.72, hop: true },
-    ],
-  ],
-  pierce: [
-    [
-      { choreo: 'barrage', moveId: 5, durMul: 0.64, dmgRatio: 0.40 },
-      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.52 },
-      { choreo: 'pierce', moveId: 3, durMul: 0.82, dmgRatio: 0.76 },
-    ],
-    [
-      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.42 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.78, dmgRatio: 0.54, hop: true },
-      { choreo: 'nova', moveId: 2, durMul: 0.82, dmgRatio: 0.72 },
-    ],
-  ],
-  barrage: [
-    [
-      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.40 },
-      { choreo: 'barrage', moveId: 5, durMul: 0.76, dmgRatio: 0.54 },
-      { choreo: 'nova', moveId: 2, durMul: 0.84, dmgRatio: 0.74 },
-    ],
-    [
-      { choreo: 'barrage', moveId: 5, durMul: 0.68, dmgRatio: 0.42 },
-      { choreo: 'flurry', moveId: 4, durMul: 0.72, dmgRatio: 0.52 },
-      { choreo: 'pierce', moveId: 3, durMul: 0.80, dmgRatio: 0.74 },
-    ],
-  ],
-  nova: [
-    [
-      { choreo: 'flurry', moveId: 4, durMul: 0.66, dmgRatio: 0.40 },
-      { choreo: 'barrage', moveId: 5, durMul: 0.74, dmgRatio: 0.54 },
-      { choreo: 'nova', moveId: 2, durMul: 0.88, dmgRatio: 0.74 },
-    ],
-    [
-      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.40 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.80, dmgRatio: 0.54, hop: true },
-      { choreo: 'nova', moveId: 2, durMul: 0.86, dmgRatio: 0.74 },
-    ],
-  ],
-  sanctuary: [
-    [
-      { choreo: 'barrage', moveId: 5, durMul: 0.68, dmgRatio: 0.40 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.80, dmgRatio: 0.54, hop: true },
-      { choreo: 'sanctuary', moveId: 2, durMul: 0.88, dmgRatio: 0.74 },
-    ],
-    [
-      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.42 },
-      { choreo: 'nova', moveId: 2, durMul: 0.78, dmgRatio: 0.54 },
-      { choreo: 'sanctuary', moveId: 2, durMul: 0.86, dmgRatio: 0.72 },
-    ],
-  ],
-};
-
-function pickChargedComboChain(base: WeaponSpecialChoreo): ChargedComboStep[] {
-  const pair = CHARGED_COMBO_CHAINS[base] || CHARGED_COMBO_CHAINS.flurry;
-  return Math.random() < 0.5 ? pair[0] : pair[1];
 }
 
 export const MC = [0, 0.4, -18.5];
@@ -774,7 +700,7 @@ export class SectSystem {
     slainFxFired?: boolean;
     vanishFxFired?: boolean;
     matsCloned?: boolean;
-    fadeMats?: { mat: THREE.Material; isShadow: boolean }[];
+    fadeMats?: MonsterFadeMatEntry[];
     fadeDirty?: boolean;
   }[] = [];
 
@@ -869,42 +795,40 @@ export class SectSystem {
   private LH = gLowPolyHead(0.21, 0.21, 0.21);
   private LHM = new THREE.MeshBasicMaterial({ color: 0xe8b48a });
   private LM: Record<number, THREE.MeshBasicMaterial> = {};
-  private readonly _wCol = new THREE.Color();
-  private readonly _wPts = {
-    guard: new THREE.Vector3(),
-    mid: new THREE.Vector3(),
-    tip: new THREE.Vector3(),
-    cast: new THREE.Vector3(),
-    alt: new THREE.Vector3(),
-    altL: new THREE.Vector3(),
-    slash: new THREE.Vector3(),
-    leftHand: new THREE.Vector3(),
-    chest: new THREE.Vector3(),
-    turret: new THREE.Vector3(),
-    hasAlt: false,
-    hasAltL: false,
-    hasLeftHand: false,
-    hasChest: false,
-    hasTurret: false,
+  private readonly _wPts = createWeaponFxPoints();
+  private readonly _fxCtx: CombatFxContext;
+  private readonly _sectWorkPose = createPoseState();
+  private readonly _sectPoseArr = new Array<number>(16).fill(0);
+  private readonly _raidBossSlainOpts: MonsterSlainAnimOpts = {
+    kbDist: 0.34,
+    tiltXStart: 0,
+    tiltXEnd: -0.68,
+    tiltZEnd: 0.22,
+    hopPeak: 0.14,
   };
-  private readonly _ikPoseTmp = {
-    a0: 0,
-    a1: 0,
-    az0: 0,
-    az1: 0,
-    ay0: 0,
-    ay1: 0,
-    ea0: 0,
-    ea1: 0,
-    wr: 0,
-    swy: 0,
-    swz: 0,
+  private readonly _raidMinionSlainOpts: MonsterSlainAnimOpts = {
+    kbDist: 0.24,
+    tiltXStart: 0,
+    tiltXEnd: -0.68,
+    tiltZStart: 0,
+    tiltZEnd: 0.34,
+    hopPeak: 0.12,
+  };
+  private readonly _towerSlainOpts: MonsterSlainAnimOpts = {
+    kbDist: 0.24,
+    tiltXStart: 0,
+    tiltXEnd: -0.68,
+    tiltZStart: 0,
+    tiltZEnd: 0.34,
+    hopStyle: 'tower',
+    towerHoverY: 0,
   };
 
   constructor(scene: THREE.Scene, world: WorldState, savedSx: SectState | null, mainGender: number, cb: SectCallbacks) {
     this.scene = scene;
     this.world = world;
     this.cb = cb;
+    this._fxCtx = { fx: world.fx, skins: null, pts: this._wPts, sfx: cb.sfx };
 
     this.st = {
       es: 0,
@@ -6590,124 +6514,8 @@ export class SectSystem {
     }
   }
 
-  private isSpinMove(
-    ln: number,
-    moveId: number,
-    skillSlot?: SkillSlotKey,
-    isCharged?: boolean,
-    choreo?: WeaponSpecialChoreo
-  ): boolean {
-    if (isCharged) {
-      return choreo === 'cyclone';
-    }
-    if (skillSlot) {
-      return (ln === 0 && skillSlot === 's2') || (ln === 11 && skillSlot === 'ult');
-    }
-    return ln === 0 && moveId === 4;
-  }
-
   private getLineageSkillSfx(ln: number): SfxKey {
-    switch (ln) {
-      case 0:
-        return 'sk_sword';
-      case 1:
-        return 'sk_shield';
-      case 2:
-        return 'sk_magic';
-      case 3:
-        return 'sk_alchemy';
-      case 4:
-        return 'sk_bow';
-      case 5:
-        return 'sk_mech';
-      case 6:
-        return 'sk_heavy';
-      case 7:
-        return 'sk_spear';
-      case 8:
-        return 'sk_gun';
-      case 9:
-        return 'sk_daoist';
-      case 10:
-        return 'sk_fist';
-      case 11:
-        return 'sk_shadow';
-      case 12:
-        return 'sk_hulk';
-      default:
-        return 'skill_cast';
-    }
-  }
-
-  private setHulkAvatarTint(rig: AvatarRig, active: boolean): void {
-    if (Boolean(rig.hulkTintActive) === active) return;
-    rig.hulkTintActive = active;
-    const hulkCol = new THREE.Color(0x34e86a);
-    const tmpCol = new THREE.Color();
-    rig.grp.traverse((obj) => {
-      if (obj === rig.lod || obj === rig.bar || obj === rig.blob) return;
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.material) return;
-      if (Array.isArray(mesh.material)) {
-        const nextArr = mesh.material.map((m) => this.tintSingleHulkMat(m, active, hulkCol, tmpCol));
-        mesh.material = nextArr;
-      } else {
-        mesh.material = this.tintSingleHulkMat(mesh.material, active, hulkCol, tmpCol);
-      }
-    });
-  }
-
-  private tintSingleHulkMat(
-    mat: THREE.Material,
-    active: boolean,
-    hulkCol: THREE.Color,
-    tmpCol: THREE.Color
-  ): THREE.Material {
-    if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
-    const saved = mat.userData?.__origHulk as { col: number; em: number; emI: number } | undefined;
-    if (!saved && mat.color.r < 0.08 && mat.color.g < 0.08 && mat.color.b < 0.08) {
-      return mat;
-    }
-    if (active) {
-      let targetMat = mat;
-      if (targetMat.userData?.sharedMat) {
-        targetMat = targetMat.clone();
-        targetMat.userData = { ...targetMat.userData, sharedMat: false };
-      }
-      if (!targetMat.userData) targetMat.userData = {};
-      if (!targetMat.userData.__origHulk) {
-        targetMat.userData.__origHulk = {
-          col: targetMat.color.getHex(),
-          em: targetMat.emissive.getHex(),
-          emI: targetMat.emissiveIntensity,
-        };
-      }
-      const orig = targetMat.userData.__origHulk as { col: number; em: number; emI: number };
-      tmpCol.setHex(orig.col).lerp(hulkCol, 0.56);
-      targetMat.color.copy(tmpCol);
-      targetMat.emissive.setHex(0x147a32);
-      targetMat.emissiveIntensity = Math.max(orig.emI, 0.34);
-      return targetMat;
-    }
-    if (saved) {
-      mat.color.setHex(saved.col);
-      mat.emissive.setHex(saved.em);
-      mat.emissiveIntensity = saved.emI;
-    }
-    return mat;
-  }
-
-  private stepHulkRigVisual(v: VillagerEntity, rig: AvatarRig, dt: number, baseScale = 0.37): number {
-    const active = (v.hulkFormT || 0) > 0 && !v.sx?.ko;
-    const targetMul = active ? v.hulkScale || 1.52 : 1;
-    const curMul = rig.hulkVisualMul ?? 1;
-    let nextMul = curMul + (targetMul - curMul) * Math.min(1, dt * (active ? 10 : 7));
-    if (Math.abs(nextMul - targetMul) < 0.004) nextMul = targetMul;
-    rig.hulkVisualMul = nextMul;
-    this.setHulkAvatarTint(rig, active);
-    rig.grp.scale.setScalar(baseScale * nextMul);
-    if (rig.lod) rig.lod.scale.setScalar(0.76 * nextMul);
-    return nextMul;
+    return getSharedLineageSkillSfx(ln);
   }
 
   private skillDurationMul(ln: number, sk: LineageSkillDef | null | undefined): number {
@@ -6720,375 +6528,6 @@ export class SectSystem {
     }
     if (sk.slot === 's2') return ln === 2 || ln === 3 || ln === 6 || ln === 9 || ln === 12 ? 1.18 : 1.12;
     return 0.98;
-  }
-
-  private hitPeakOf(
-    id: number,
-    animGroup: WeaponAnimGroup,
-    ln = -1,
-    skillSlot?: SkillSlotKey,
-    isCharged?: boolean,
-    choreo?: WeaponSpecialChoreo
-  ): number {
-    if (isCharged) {
-      if (choreo === 'flurry' || choreo === 'barrage') return 0.36;
-      if (choreo === 'cleave' || choreo === 'nova') return 0.5;
-      if (choreo === 'cyclone') return 0.45;
-      return 0.42;
-    }
-    if (skillSlot === 'ult') {
-      if (ln === 0 || ln === 11) return 0.56;
-      if (ln === 1 || ln === 7) return 0.48;
-      if (ln === 2 || ln === 6 || ln === 12) return 0.54;
-      if (ln === 3 || ln === 9) return 0.5;
-      if (ln === 4 || ln === 8) return 0.46;
-      if (ln === 5 || ln === 10) return 0.48;
-    }
-    if (skillSlot === 's2') {
-      if (ln === 0 || ln === 11) return 0.48;
-      if (ln === 1 || ln === 6 || ln === 7 || ln === 12) return 0.48;
-      if (ln === 2 || ln === 3 || ln === 9) return 0.46;
-      if (ln === 4 || ln === 8) return 0.42;
-      if (ln === 5 || ln === 10) return 0.44;
-    }
-    if (skillSlot === 's1') {
-      if (ln === 0 || ln === 4 || ln === 8 || ln === 11) return 0.36;
-      if (ln === 5 || ln === 10) return 0.38;
-      if (ln === 1 || ln === 6 || ln === 7 || ln === 12) return 0.44;
-      return 0.4;
-    }
-    if (animGroup === 'bow' || animGroup === 'gauntlet' || animGroup === 'launcher') {
-      if (id === 2) return 0.44;
-      if (id === 4) return 0.44;
-      if (id === 5) return 0.44;
-      return 0.35;
-    }
-    if (animGroup === 'bot') {
-      if (id === 2 || id === 4 || id === 5) return 0.42;
-      return 0.36;
-    }
-    if (animGroup === 'wand') {
-      if (id === 2 || id === 4) return 0.44;
-      return 0.36;
-    }
-    if (animGroup === 'alchemy') {
-      if (id === 2 || id === 4 || id === 5) return 0.46;
-      return 0.42;
-    }
-    if (animGroup === 'hammer') {
-      if (id === 2 || id === 4 || id === 5) return 0.52;
-      return 0.48;
-    }
-    if (id === 3) return 0.38;
-    if (id === 4) return 0.48;
-    if (id === 2 || id === 5) return 0.5;
-    return 0.45;
-  }
-
-  private guardPose(
-    animGroup: WeaponAnimGroup,
-    br: number,
-    o: any,
-    ln = -1,
-    weaponStyle?: string,
-    shoulderX = 0.26
-  ): void {
-    o.ay0 = 0;
-    o.ay1 = 0;
-    o.swy = 0;
-    o.swz = 0;
-    o.ea0 = 0;
-    o.ea1 = 0;
-    if (animGroup === 'shield') {
-      // สายกายา (ln=1) Guardian Shield vanguard brace stance
-      o.lx = -0.38;
-      o.rx = 0.38;
-      o.a0 = -0.66 + br * 0.04;
-      o.a1 = -1.04 + br * 0.03;
-      o.az0 = -0.22;
-      o.az1 = -0.24;
-      o.ay0 = 0.18;
-      o.ay1 = 0.22;
-      o.wr = 1.48;
-      o.swy = 0.24;
-      o.swz = 0.06;
-      o.tw = 0.18;
-      o.ln = 0.16;
-      o.y = -0.065 + br * 0.012;
-    } else if (animGroup === 'launcher') {
-      // สายช่าง (ln=5) Antique Steam/Cannon Launcher: hip-braced 2-hand artillery aim
-      o.lx = -0.38;
-      o.rx = 0.38;
-      o.a1 = -0.52 + br * 0.02;
-      o.az1 = -0.82;
-      o.ay1 = -0.2;
-      o.wr = 0.58;
-      o.swy = -0.26;
-      o.swz = 0.42;
-      o.tw = -0.22;
-      o.ln = 0.14;
-      o.y = -0.055 + br * 0.012;
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
-    } else if (animGroup === 'bot') {
-      // สายช่าง (ln=5) Antique Wind-Up Robot: upright brass dock held ready
-      o.lx = -0.3;
-      o.rx = 0.32;
-      o.a0 = -0.82 - br * 0.03;
-      o.a1 = -0.98 + br * 0.03;
-      o.az0 = 0.34;
-      o.az1 = 0.14;
-      o.ay0 = -0.24;
-      o.wr = 0.98;
-      o.tw = -0.18;
-      o.ln = 0.08;
-      o.y = -0.03 + br * 0.016;
-    } else if (animGroup === 'hammer') {
-      // Heavy 2-hand warhammer / battle-axe / sky halberd brace across chest
-      const isPolearm = weaponStyle === 'halberd_sky' || weaponStyle === 'spear_azure';
-      o.lx = ln === 1 ? -0.38 : -0.34;
-      o.rx = ln === 1 ? 0.38 : 0.35;
-      o.a1 = (isPolearm ? -0.84 : -0.88) + br * 0.03;
-      o.ay1 = -0.18;
-      o.az1 = isPolearm ? -0.66 : -0.68;
-      o.wr = isPolearm ? 1.06 : 1.1;
-      o.swy = 0.12;
-      o.swz = isPolearm ? 0.66 : 0.64;
-      o.tw = ln === 1 ? -0.24 : -0.18;
-      o.ln = ln === 1 ? 0.16 : 0.12;
-      o.y = (ln === 1 ? -0.055 : -0.04) + br * 0.013;
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.17, 0];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
-    } else if (animGroup === 'gauntlet') {
-      if (ln === 4) {
-        // สายค่ายกล (ln=4) Nano/Chakram: crouched rapid-fire tactical aim
-        o.lx = -0.36;
-        o.rx = 0.36;
-        o.a0 = -0.86 - br * 0.03;
-        o.a1 = -1.08 + br * 0.03;
-        o.az0 = 0.28;
-        o.az1 = 0.16;
-        o.wr = 0.04;
-        o.tw = -0.34;
-        o.ln = 0.2;
-        o.y = -0.07 + br * 0.01;
-      } else {
-        // สายกายา (ln=1) Repulsor Gauntlet: broad-chested brawler boxer guard
-        o.lx = -0.32;
-        o.rx = 0.32;
-        o.a0 = -0.72 - br * 0.04;
-        o.a1 = -0.86 + br * 0.04;
-        o.az0 = -0.22;
-        o.az1 = 0.24;
-        o.wr = 0.12;
-        o.tw = -0.14;
-        o.ln = 0.12;
-        o.y = -0.045 + br * 0.012;
-      }
-    } else if (animGroup === 'wand') {
-      if (ln === 4) {
-        // สายค่ายกล (ln=4) Compass / Bagua disk: strategist crouched formation stance
-        o.lx = -0.34;
-        o.rx = 0.36;
-        o.a0 = -0.78 + br * 0.03;
-        o.a1 = -1.02 + br * 0.03;
-        o.az0 = 0.32;
-        o.az1 = 0.14;
-        o.ay0 = -0.26;
-        o.wr = 1.48;
-        o.tw = -0.34;
-        o.ln = 0.18;
-        o.y = -0.06 + br * 0.01;
-      } else {
-        // สายธาตุ (ln=2) Wand / Fan: hovering arcane duelist poise
-        o.lx = -0.2;
-        o.rx = 0.22;
-        o.a0 = -0.94 + br * 0.04;
-        o.a1 = -0.88 + br * 0.04;
-        o.az0 = 0.28;
-        o.az1 = 0.18;
-        o.wr = 1.44;
-        o.tw = -0.22;
-        o.ln = -0.02;
-        o.y = 0.03 + br * 0.022;
-      }
-    } else if (animGroup === 'alchemy') {
-      // สายโอสถ (ln=3): Gentle apothecary posture — cradling vessel near heart, left palm serene
-      o.lx = -0.18;
-      o.rx = 0.2;
-      o.a0 = -0.56 - br * 0.04;
-      o.a1 = -0.44 + br * 0.04;
-      o.az0 = 0.34;
-      o.az1 = 0.24;
-      o.ay0 = -0.38;
-      o.ay1 = -0.18;
-      o.wr = 0.44;
-      o.swy = 0.14;
-      o.tw = -0.06;
-      o.ln = 0.04;
-      o.y = -0.01 + br * 0.016;
-    } else if (animGroup === 'staff') {
-      if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
-        // Clean forward-right two-handed polearm / lotus staff brace (clear of face & head)
-        o.lx = -0.24;
-        o.rx = 0.26;
-        o.a1 = -0.96 + br * 0.03;
-        o.ay1 = -0.06;
-        o.az1 = -0.24;
-        o.wr = 1.02;
-        o.swy = 0.04;
-        o.swz = 0.1;
-        o.tw = -0.16;
-        o.ln = -0.02;
-        o.y = 0.03 + br * 0.022;
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0);
-      } else {
-        // สายธาตุ (ln=2): Mystical levitating archmage stance, off-hand channeling mudra
-        o.lx = -0.22;
-        o.rx = 0.24;
-        o.a0 = -0.96 - br * 0.04;
-        o.a1 = -0.78 + br * 0.04;
-        o.az0 = 0.32;
-        o.az1 = 0.24;
-        o.ay0 = 0.22;
-        o.wr = 0.78;
-        o.tw = -0.14;
-        o.ln = -0.04;
-        o.y = 0.035 + br * 0.022;
-      }
-    } else if (animGroup === 'bow') {
-      if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater') {
-        // Two-handed dragon repeating crossbow / spirit cannon stock brace (clear of head & torso)
-        o.lx = -0.36;
-        o.rx = 0.38;
-        o.a1 = -0.92 + br * 0.02;
-        o.az1 = -0.4;
-        o.ay1 = -0.1;
-        o.wr = 0.94;
-        o.swy = -0.06;
-        o.swz = 0.24;
-        o.tw = -0.22;
-        o.ln = 0.16;
-        o.y = -0.065 + br * 0.01;
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.17, 0.17);
-      } else {
-        // สายค่ายกล (ln=4): Clean forward Spirit Bow stance (bow clear of head & torso)
-        o.lx = -0.36;
-        o.rx = 0.38;
-        o.a1 = -1.26 + br * 0.02;
-        o.az1 = -0.06;
-        o.ay1 = 0;
-        o.wr = 1.26;
-        o.swy = 0;
-        o.swz = -0.18;
-        o.tw = -0.24;
-        o.ln = 0.14;
-        o.y = -0.06 + br * 0.01;
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.03, -0.18];
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
-      }
-    } else if (animGroup === 'sword' || ln === 0 || ln === 6 || ln === 11) {
-      if (
-        weaponStyle === 'greatsword_dragon' ||
-        weaponStyle === 'greatsword_colossus' ||
-        weaponStyle === 'greatsword_abyss'
-      ) {
-        // Heroic diagonal up-right dragon greatsword stance (clear of shoulder & head)
-        o.lx = -0.34;
-        o.rx = 0.36;
-        o.a1 = -1.12 + br * 0.03;
-        o.az1 = -0.46;
-        o.ay1 = -0.08;
-        o.wr = 1.2;
-        o.swy = 0.04;
-        o.swz = -0.38;
-        o.tw = -0.22;
-        o.ln = 0.16;
-        o.y = -0.055 + br * 0.014;
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, -0.115, 0);
-      } else {
-        // สายกระบี่ / สายเงา: Sleek sideways Xianxia crane sword-seal stance
-        o.lx = -0.32;
-        o.rx = 0.34;
-        o.a0 = -0.22 + br * 0.03;
-        o.a1 = -0.88 + br * 0.04;
-        o.az0 = -0.46;
-        o.az1 = 0.2;
-        o.ay0 = -0.25;
-        o.wr = 1.72;
-        o.tw = -0.34;
-        o.ln = 0.2;
-        o.y = -0.055 + br * 0.014;
-      }
-    } else {
-      // ศิษย์ฝึกหัด (ln=-1): Upright beginner guard
-      o.lx = -0.2;
-      o.rx = 0.22;
-      o.a0 = -0.64 + br * 0.03;
-      o.a1 = -0.66 + br * 0.03;
-      o.az0 = 0.14;
-      o.az1 = 0.14;
-      o.wr = 1.48;
-      o.tw = -0.06;
-      o.ln = 0.06;
-      o.y = -0.015 + br * 0.01;
-    }
-
-    // Living breath & subtle knee weight shift kept above ground clamp so standing guard never looks frozen
-    const breath01 = br * 0.5 + 0.5;
-    o.lx -= breath01 * 0.036;
-    o.rx += breath01 * 0.028;
-    o.ln += br * 0.026;
-    o.tw += br * 0.026;
-    const minFloorY = computeAvatarMinBodyY(o.ln, o.lx, o.rx);
-    o.y = Math.max(o.y, minFloorY + 0.003) + breath01 * 0.014;
-  }
-
-  private waitingReadyPose(
-    animGroup: WeaponAnimGroup,
-    time: number,
-    seedIdx: number,
-    o: any,
-    ln = -1,
-    weaponStyle?: string,
-    shoulderX = 0.26
-  ): void {
-    const breath = Math.sin(time * 2.5 + seedIdx * 1.3);
-    const sway = Math.sin(time * 1.25 + seedIdx * 1.9);
-    const flourish = Math.cos(time * 1.9 + seedIdx * 1.1);
-    const weightShift = Math.sin(time * 1.1 + seedIdx * 1.7);
-    const bounce = breath * 0.5 + 0.5;
-    this.guardPose(animGroup, breath * 1.05, o, ln, weaponStyle, shoulderX);
-
-    // Balanced, natural waiting stance with subtle weight shift instead of a frozen one-leg-forward lunge
-    o.lx = -0.055 + weightShift * 0.045;
-    o.rx = 0.055 - weightShift * 0.045;
-    o.tw += sway * 0.16;
-    o.ln = 0.03 + breath * 0.024;
-
-    const twoHandedLocked =
-      animGroup === 'hammer' ||
-      animGroup === 'bow' ||
-      animGroup === 'launcher' ||
-      weaponStyle === 'staff_lotus' ||
-      weaponStyle === 'trident_abyss' ||
-      weaponStyle === 'greatsword_dragon' ||
-      weaponStyle === 'greatsword_colossus' ||
-      weaponStyle === 'greatsword_abyss';
-
-    if (!twoHandedLocked) {
-      o.a0 += sway * 0.08 + breath * 0.045;
-      o.a1 += flourish * 0.07 - 0.04;
-      o.ea0 = (o.ea0 || 0) - 0.14 + breath * 0.07;
-      o.ea1 = (o.ea1 || 0) - 0.16 + flourish * 0.06;
-      o.wr += sway * 0.07;
-    } else {
-      o.a1 += breath * 0.04;
-      o.swz += sway * 0.04;
-    }
-
-    const minFloorY = computeAvatarMinBodyY(o.ln, o.lx, o.rx);
-    o.y = minFloorY + 0.005 + bounce * 0.015;
   }
 
   public getDiscipleDefenseProfile(d: DiscipleData): { dodgeChance: number; guardDur: number; guardCd: number; guardChance: number } {
@@ -7114,470 +6553,8 @@ export class SectSystem {
     return { dodgeChance, guardDur, guardCd, guardChance };
   }
 
-  /**
-   * Heroic sustained defensive guard stance held continuously while guardT > 0.
-   * Adapts to weapon animGroup (Shield Vanguard Wall, Cross-Blade Parry, Arcane Qi Ward, Tactical Brace)
-   * and triggers a crisp recoil deflect flare when blocking an incoming enemy strike.
-   */
-  private defenseGuardPose(
-    animGroup: WeaponAnimGroup,
-    guardU: number,
-    br: number,
-    time: number,
-    o: any,
-    ln = -1,
-    deflectT = 0,
-    weaponStyle?: string,
-    shoulderX = 0.26
-  ): void {
-    const ss = (t: number) => {
-      const c = Math.max(0, Math.min(1, t));
-      return c * c * (3 - 2 * c);
-    };
-    const enter = ss(guardU / 0.14);
-    const breathe = Math.sin(time * 5.2) * 0.022 + br * 0.012;
-    const df = deflectT > 0 ? Math.sin(Math.min(1, deflectT / 0.28) * Math.PI) : 0;
-
-    o.ay0 = o.ay0 ?? 0;
-    o.ay1 = o.ay1 ?? 0;
-    o.ea0 = o.ea0 ?? 0;
-    o.ea1 = o.ea1 ?? 0;
-    o.swy = o.swy ?? 0;
-    o.swz = o.swz ?? 0;
-
-    if (animGroup === 'shield') {
-      // สายกายา / โล่: ท่าตั้งกำแพงโล่ปราการเหล็ก
-      o.lx = lerp(o.lx, -0.46, enter);
-      o.rx = lerp(o.rx, 0.48, enter);
-      o.y = lerp(o.y, -0.105 + breathe * 0.35, enter) - df * 0.03;
-      o.tw = lerp(o.tw, 0.42, enter) - df * 0.26;
-      o.ln = lerp(o.ln, 0.14, enter) - df * 0.22;
-      o.a1 = lerp(o.a1, -1.18 + breathe * 0.8, enter) - df * 0.2;
-      o.ea1 = 0;
-      o.az1 = lerp(o.az1, -0.58, enter) + df * 0.28;
-      o.ay1 = lerp(o.ay1, 0.34, enter);
-      o.a0 = lerp(o.a0, -0.94 - breathe * 0.6, enter) - df * 0.14;
-      o.ea0 = 0;
-      o.az0 = lerp(o.az0, 0.42, enter);
-      o.ay0 = lerp(o.ay0, 0.28, enter);
-      o.wr = lerp(o.wr, 1.48, enter);
-      o.swy = lerp(o.swy, 0.68, enter) - df * 0.22;
-      o.swz = lerp(o.swz, 0.08, enter) + df * 0.18;
-      return;
-    }
-
-    if (animGroup === 'staff' || animGroup === 'wand' || animGroup === 'alchemy') {
-      if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
-        const ik = this._ikPoseTmp;
-        ik.a1 = -0.92 + breathe * 0.5 - df * 0.14;
-        ik.ea1 = 0;
-        ik.ay1 = -0.2;
-        ik.az1 = -0.66 - df * 0.1;
-        ik.wr = 1.12;
-        ik.swy = 0.14;
-        ik.swz = 0.78 + df * 0.16;
-        solveDiscipleLeftHandOnWeapon(ik, shoulderX, 0, 0.24, 0);
-        o.lx = lerp(o.lx, -0.34, enter);
-        o.rx = lerp(o.rx, 0.34, enter);
-        o.y = lerp(o.y, 0.01 + Math.sin(time * 4.6) * 0.016, enter) + df * 0.03;
-        o.tw = lerp(o.tw, -0.24, enter) + df * 0.28;
-        o.ln = lerp(o.ln, -0.06, enter) - df * 0.18;
-        o.a0 = lerp(o.a0, ik.a0, enter);
-        o.a1 = lerp(o.a1, ik.a1, enter);
-        o.az0 = lerp(o.az0, ik.az0, enter);
-        o.az1 = lerp(o.az1, ik.az1, enter);
-        o.ay0 = lerp(o.ay0, ik.ay0, enter);
-        o.ay1 = lerp(o.ay1, ik.ay1, enter);
-        o.ea0 = 0;
-        o.ea1 = 0;
-        o.wr = lerp(o.wr, ik.wr, enter);
-        o.swy = lerp(o.swy, ik.swy, enter);
-        o.swz = lerp(o.swz, ik.swz, enter);
-        return;
-      }
-      // สายธาตุ / สายโอสถ: ท่ากางม่านปราณคุ้มกาย
-      o.lx = lerp(o.lx, -0.26, enter);
-      o.rx = lerp(o.rx, 0.28, enter);
-      o.y = lerp(o.y, 0.04 + Math.sin(time * 4.6) * 0.018, enter) + df * 0.04;
-      o.tw = lerp(o.tw, -0.12, enter) + df * 0.22;
-      o.ln = lerp(o.ln, -0.06, enter) - df * 0.18;
-      o.a0 = lerp(o.a0, -1.04 + breathe * 0.9, enter) - df * 0.18;
-      o.ea0 = 0;
-      o.a1 = lerp(o.a1, -1.02 - breathe * 0.9, enter) - df * 0.18;
-      o.ea1 = 0;
-      o.az0 = lerp(o.az0, 0.42, enter) + df * 0.2;
-      o.az1 = lerp(o.az1, -0.42, enter) - df * 0.2;
-      o.ay0 = lerp(o.ay0, 0.36, enter);
-      o.ay1 = lerp(o.ay1, -0.36, enter);
-      o.wr = lerp(o.wr, 0.72, enter);
-      o.swy = lerp(o.swy, -0.28, enter);
-      o.swz = lerp(o.swz, 0.26, enter) + df * 0.25;
-      return;
-    }
-
-    if (animGroup === 'bow' || animGroup === 'launcher' || animGroup === 'bot' || animGroup === 'gauntlet') {
-      if (
-        weaponStyle === 'crossbow_dragon' ||
-        weaponStyle === 'cannon_repeater' ||
-        animGroup === 'launcher' ||
-        weaponStyle === 'bow_runic' ||
-        animGroup === 'bow'
-      ) {
-        const ik = this._ikPoseTmp;
-        const isBow = animGroup === 'bow' && weaponStyle !== 'crossbow_dragon' && weaponStyle !== 'cannon_repeater';
-        ik.a1 = (isBow ? -1.28 : -0.92) - breathe * 0.45 - df * 0.12;
-        ik.ea1 = 0;
-        ik.ay1 = isBow ? 0 : -0.1;
-        ik.az1 = isBow ? -0.06 : -0.4;
-        ik.wr = isBow ? 1.28 : 0.94;
-        ik.swy = isBow ? 0 : -0.06;
-        ik.swz = isBow ? -0.18 : 0.24 + df * 0.12;
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? (isBow ? [0, 0.03, -0.18] : [0, 0.16, 0.18]);
-        solveDiscipleLeftHandOnWeapon(ik, shoulderX, grip[0], grip[1], grip[2]);
-        o.lx = lerp(o.lx, -0.44, enter);
-        o.rx = lerp(o.rx, 0.44, enter);
-        o.y = lerp(o.y, -0.105 + breathe * 0.3, enter) - df * 0.025;
-        o.tw = lerp(o.tw, -0.38, enter) + df * 0.34;
-        o.ln = lerp(o.ln, 0.08, enter) - df * 0.24;
-        o.a0 = lerp(o.a0, ik.a0, enter);
-        o.a1 = lerp(o.a1, ik.a1, enter);
-        o.az0 = lerp(o.az0, ik.az0, enter);
-        o.az1 = lerp(o.az1, ik.az1, enter);
-        o.ay0 = lerp(o.ay0, ik.ay0, enter);
-        o.ay1 = lerp(o.ay1, ik.ay1, enter);
-        o.ea0 = 0;
-        o.ea1 = 0;
-        o.wr = lerp(o.wr, ik.wr, enter);
-        o.swy = lerp(o.swy, ik.swy, enter);
-        o.swz = lerp(o.swz, ik.swz, enter);
-        return;
-      }
-      // สายช่าง(bot) / สนับมือ(gauntlet): ท่าย่อการ์ดบังจุดตาย
-      o.lx = lerp(o.lx, -0.44, enter);
-      o.rx = lerp(o.rx, 0.44, enter);
-      o.y = lerp(o.y, -0.105 + breathe * 0.3, enter) - df * 0.025;
-      o.tw = lerp(o.tw, -0.52, enter) + df * 0.34;
-      o.ln = lerp(o.ln, 0.08, enter) - df * 0.24;
-      o.a0 = lerp(o.a0, -1.04 + breathe * 0.7, enter) - df * 0.16;
-      o.ea0 = 0;
-      o.az0 = lerp(o.az0, -0.42, enter) + df * 0.26;
-      o.ay0 = lerp(o.ay0, -0.24, enter);
-      o.a1 = lerp(o.a1, -0.84 - breathe * 0.7, enter) - df * 0.14;
-      o.ea1 = 0;
-      o.az1 = lerp(o.az1, 0.34, enter) - df * 0.22;
-      o.wr = animGroup === 'gauntlet' ? 0.14 : lerp(o.wr, 0.92, enter);
-      o.swy = lerp(o.swy, -0.35, enter);
-      o.swz = lerp(o.swz, 0.32, enter) + df * 0.28;
-      return;
-    }
-
-    const twoHandMeleeGrip =
-      weaponStyle === 'greatsword_dragon' ||
-      weaponStyle === 'greatsword_colossus' ||
-      weaponStyle === 'greatsword_abyss' ||
-      weaponStyle === 'halberd_sky' ||
-      weaponStyle === 'spear_azure' ||
-      weaponStyle === 'axe_titan' ||
-      weaponStyle === 'axe_colossus_jade' ||
-      weaponStyle === 'hammer_thor' ||
-      weaponStyle === 'hammer_monolith' ||
-      weaponStyle === 'steward_mallet' ||
-      weaponStyle === 'hammer_earth_anvil' ||
-      weaponStyle === 'hammer_jade_chisel' ||
-      animGroup === 'hammer'
-        ? getTwoHandWeaponGripPoint(weaponStyle, animGroup)
-        : null;
-    if (twoHandMeleeGrip) {
-      // อาวุธหนักสองมือ / ดาบใหญ่: ย่อเข่าขวางด้ามอาวุธรับแรงปะทะทั้งสองมือ
-      const ik = this._ikPoseTmp;
-      const isGreatsword =
-        weaponStyle === 'greatsword_dragon' ||
-        weaponStyle === 'greatsword_colossus' ||
-        weaponStyle === 'greatsword_abyss';
-      ik.a1 = (isGreatsword ? -1.36 : -0.94) + breathe * 0.5 - df * 0.14;
-      ik.ea1 = 0;
-      ik.ay1 = isGreatsword ? -0.14 : -0.18;
-      ik.az1 = (isGreatsword ? -0.82 : -0.68) - df * 0.08;
-      ik.wr = isGreatsword ? 1.46 : 1.14;
-      ik.swy = isGreatsword ? -0.06 + df * 0.2 : 0.14 + df * 0.2;
-      ik.swz = isGreatsword ? -0.54 - df * 0.14 : 0.76 + df * 0.16;
-      solveDiscipleLeftHandOnWeapon(ik, shoulderX, twoHandMeleeGrip[0], twoHandMeleeGrip[1], twoHandMeleeGrip[2]);
-      o.lx = lerp(o.lx, -0.44, enter);
-      o.rx = lerp(o.rx, 0.44, enter);
-      o.y = lerp(o.y, -0.095 + breathe * 0.35, enter) - df * 0.025;
-      o.tw = lerp(o.tw, -0.38, enter) + df * 0.36;
-      o.ln = lerp(o.ln, -0.05, enter) - df * 0.22;
-      o.a0 = lerp(o.a0, ik.a0, enter);
-      o.a1 = lerp(o.a1, ik.a1, enter);
-      o.az0 = lerp(o.az0, ik.az0, enter);
-      o.az1 = lerp(o.az1, ik.az1, enter);
-      o.ay0 = lerp(o.ay0, ik.ay0, enter);
-      o.ay1 = lerp(o.ay1, ik.ay1, enter);
-      o.ea0 = 0;
-      o.ea1 = 0;
-      o.wr = lerp(o.wr, ik.wr, enter);
-      o.swy = lerp(o.swy, ik.swy, enter);
-      o.swz = lerp(o.swz, ik.swz, enter);
-      return;
-    }
-
-    // สายกระบี่ / ฝึกหัด: ท่ายกดาบขวางรับคมศัสตรา
-    o.lx = lerp(o.lx, -0.44, enter);
-    o.rx = lerp(o.rx, 0.44, enter);
-    o.y = lerp(o.y, -0.095 + breathe * 0.35, enter) - df * 0.025;
-    o.tw = lerp(o.tw, ln === 0 ? -0.46 : -0.38, enter) + df * 0.36;
-    o.ln = lerp(o.ln, -0.05, enter) - df * 0.22;
-    o.a1 = lerp(o.a1, -1.24 + breathe * 0.6, enter) - df * 0.2;
-    o.ea1 = 0;
-    o.az1 = lerp(o.az1, 0.56, enter) - df * 0.28;
-    o.ay1 = lerp(o.ay1, -0.28, enter);
-    o.a0 = lerp(o.a0, -0.96 - breathe * 0.6, enter) - df * 0.14;
-    o.ea0 = 0;
-    o.az0 = lerp(o.az0, -0.3, enter);
-    o.ay0 = lerp(o.ay0, 0.24, enter);
-    o.wr = lerp(o.wr, 1.85, enter);
-    o.swy = lerp(o.swy, -0.78, enter) + df * 0.48;
-    o.swz = lerp(o.swz, 0.58, enter) + df * 0.28;
-  }
-
-  /**
-   * Rapid acrobatic sidestep & torso weave animation when naturally evading an incoming attack.
-   */
-  private applyDodgePoseOffset(
-    dodgeT: number,
-    dodgeDur: number,
-    dodgeDir: number,
-    o: any
-  ): { latOffset: number; rollZ: number; capeFlare: number } {
-    const u = 1 - Math.max(0, Math.min(1, dodgeT / Math.max(0.1, dodgeDur)));
-    const env = Math.sin(u * Math.PI);
-    const dir = dodgeDir >= 0 ? 1 : -1;
-    o.tw += dir * 0.62 * env;
-    o.ln = lerp(o.ln, -0.24, env * 0.85);
-    o.y -= 0.075 * env;
-    o.lx = lerp(o.lx, -0.58, env * 0.85);
-    o.rx = lerp(o.rx, 0.44, env * 0.85);
-    o.a0 = lerp(o.a0, -0.64, env * 0.78);
-    o.a1 = lerp(o.a1, -0.52, env * 0.78);
-    o.az0 = lerp(o.az0, -0.48, env * 0.78);
-    o.az1 = lerp(o.az1, 0.48, env * 0.78);
-    return {
-      latOffset: dir * 0.34 * env,
-      rollZ: -dir * 0.24 * env,
-      capeFlare: 0.48 * env,
-    };
-  }
-
   private getChargeHoldDuration(d: DiscipleData): number {
-    const atkSpd = getDiscipleAttackSpeed(d);
-    return Math.max(1.25, Math.min(1.85, 1.45 * (0.85 + 0.15 * atkSpd.intervalScale)));
-  }
-
-  private getChargeStageHex(p: number): number {
-    if (p < 0.34) return 0x38d9ff;
-    if (p < 0.68) return 0xffcf40;
-    if (p < 0.94) return 0xff5a28;
-    return 0xfff3b0;
-  }
-
-  private chargePose(
-    p: number,
-    tClock: number,
-    o: any,
-    animGroup: WeaponAnimGroup,
-    ln: number,
-    choreo: WeaponSpecialChoreo,
-    weaponStyle?: string,
-    shoulderX = 0.26
-  ): void {
-    const ss = (t: number) => {
-      const c = Math.max(0, Math.min(1, t));
-      return c * c * (3 - 2 * c);
-    };
-    const draw = ss(p / 0.26);
-    const surge = ss((p - 0.22) / 0.58);
-    const peak = ss((p - 0.78) / 0.22);
-    const tremor = Math.sin(tClock * (14 + p * 30)) * (0.012 + p * 0.055);
-    const pulse = Math.sin(tClock * 5.4) * 0.03;
-
-    o.ay0 = o.ay0 ?? 0;
-    o.ay1 = o.ay1 ?? 0;
-    o.ea0 = 0;
-    o.ea1 = 0;
-    o.swy = o.swy ?? 0;
-    o.swz = o.swz ?? 0;
-
-    if (animGroup === 'staff' || animGroup === 'wand' || animGroup === 'alchemy') {
-      if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
-        o.lx = lerp(o.lx, -0.34, draw);
-        o.rx = lerp(o.rx, 0.34, draw);
-        o.y = lerp(0.02, 0.22, surge) + pulse + Math.abs(tremor) * 0.22;
-        o.a1 = lerp(-0.84, -1.78, surge) - tremor * 0.45;
-        o.ay1 = -0.18;
-        o.az1 = lerp(-0.66, -0.44, surge);
-        o.wr = lerp(1.06, 1.3, surge);
-        o.swy = 0.12;
-        o.swz = lerp(0.66, 0.44, surge);
-        o.tw = Math.sin(tClock * 2.8) * 0.14 * surge + tremor * 0.3;
-        o.ln = lerp(0.04, -0.2, surge);
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0);
-        return;
-      }
-      o.lx = lerp(o.lx, -0.34, draw);
-      o.rx = lerp(o.rx, 0.34, draw);
-      o.y = lerp(0.02, 0.26, surge) + pulse + Math.abs(tremor) * 0.22;
-      o.a0 = lerp(-0.78, -1.86, surge) + tremor * 0.7;
-      o.a1 = lerp(-0.72, -1.9, surge) - tremor * 0.7;
-      o.az0 = lerp(0.28, -0.58, surge);
-      o.az1 = lerp(0.24, 0.58, surge);
-      o.wr = lerp(0.75, 1.32, surge);
-      o.tw = Math.sin(tClock * 2.8) * 0.16 * surge + tremor * 0.3;
-      o.ln = lerp(0.06, -0.22, surge);
-      return;
-    }
-
-    if (animGroup === 'bow' || animGroup === 'launcher' || animGroup === 'bot' || animGroup === 'gauntlet') {
-      o.lx = lerp(o.lx, -0.45, draw);
-      o.rx = lerp(o.rx, 0.45, draw);
-      o.y = lerp(-0.04, -0.15, draw) + peak * 0.05 + Math.abs(tremor) * 0.18;
-      if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater' || animGroup === 'launcher') {
-        o.a1 = lerp(-0.92, -1.04, surge) + tremor * 0.4;
-        o.ay1 = -0.1;
-        o.az1 = -0.4;
-        o.wr = lerp(0.94, 1.06, surge);
-        o.swy = -0.06;
-        o.swz = 0.24;
-        o.tw = lerp(-0.22, -0.36, surge) + tremor * 0.35;
-        o.ln = lerp(0.14, -0.1, surge);
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
-        return;
-      }
-      if (animGroup === 'bow' || weaponStyle === 'bow_runic') {
-        o.a1 = lerp(-1.26, -1.36, surge) + tremor * 0.4;
-        o.ay1 = 0;
-        o.az1 = -0.06;
-        o.wr = lerp(1.26, 1.36, surge);
-        o.swy = 0;
-        o.swz = -0.18;
-        o.tw = lerp(-0.24, -0.36, surge) + tremor * 0.35;
-        o.ln = lerp(0.14, -0.1, surge);
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.03, -0.18];
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
-        return;
-      }
-      o.a1 = lerp(-1.02, -1.28, surge) + tremor * 0.65;
-      o.a0 = lerp(-0.9, -1.22, surge) - tremor * 0.45;
-      o.wr = animGroup === 'gauntlet' ? 0.04 : 1.18;
-      o.az0 = 0.34;
-      o.az1 = 0.12;
-      o.tw = lerp(-0.24, -0.5, surge) + tremor * 0.4;
-      o.ln = lerp(0.16, -0.14, surge);
-      return;
-    }
-
-    if (animGroup === 'shield') {
-      o.lx = lerp(o.lx, -0.46, draw);
-      o.rx = lerp(o.rx, 0.46, draw);
-      o.y = lerp(-0.05, -0.16, draw) + peak * 0.04;
-      o.a1 = lerp(-1.02, -1.34, surge) + tremor * 0.55;
-      o.a0 = lerp(-0.64, -1.12, surge) - tremor * 0.4;
-      o.az0 = lerp(-0.22, 0.28, surge);
-      o.az1 = -0.28;
-      o.wr = 1.44;
-      o.tw = lerp(0.14, -0.24, surge) + tremor * 0.35;
-      o.ln = lerp(0.18, -0.12, surge);
-      return;
-    }
-
-    const twoHandChargeGrip =
-      weaponStyle === 'greatsword_dragon' ||
-      weaponStyle === 'greatsword_colossus' ||
-      weaponStyle === 'greatsword_abyss' ||
-      weaponStyle === 'halberd_sky' ||
-      weaponStyle === 'spear_azure' ||
-      weaponStyle === 'axe_titan' ||
-      weaponStyle === 'axe_colossus_jade' ||
-      weaponStyle === 'hammer_thor' ||
-      weaponStyle === 'hammer_monolith' ||
-      weaponStyle === 'steward_mallet' ||
-      weaponStyle === 'hammer_earth_anvil' ||
-      weaponStyle === 'hammer_jade_chisel' ||
-      animGroup === 'hammer'
-        ? getTwoHandWeaponGripPoint(weaponStyle, animGroup)
-        : null;
-
-    if (choreo === 'cleave' || twoHandChargeGrip) {
-      o.lx = lerp(o.lx, -0.46, draw);
-      o.rx = lerp(o.rx, 0.46, draw);
-      const isGreatsword =
-        weaponStyle === 'greatsword_dragon' ||
-        weaponStyle === 'greatsword_colossus' ||
-        weaponStyle === 'greatsword_abyss';
-      if (choreo === 'cleave') {
-        o.a1 = lerp(-0.98, -2.52, surge) + tremor * 0.55;
-        o.wr = lerp(1.18, 1.24, surge);
-        o.az1 = lerp(twoHandChargeGrip ? -0.68 : 0.18, -0.44, surge);
-        o.ay1 = lerp(-0.16, -0.1, surge);
-        o.swy = isGreatsword ? 0.04 : 0.12;
-        o.swz = isGreatsword ? lerp(-0.46, -0.28, surge) : lerp(0.64, 0.42, surge);
-        o.tw = tremor * 0.35;
-        o.ln = lerp(0.14, -0.28, surge);
-        o.y = lerp(-0.05, -0.12, draw) + peak * 0.16;
-      } else {
-        o.a1 = lerp(isGreatsword ? -1.36 : -0.88, isGreatsword ? -1.52 : -1.16, surge) + tremor * 0.4;
-        o.az1 = lerp(isGreatsword ? -0.82 : -0.68, -0.6, surge);
-        o.ay1 = isGreatsword ? -0.14 : -0.18;
-        o.wr = isGreatsword ? 1.44 : 1.12;
-        o.swy = isGreatsword ? 0.04 : 0.12;
-        o.swz = isGreatsword ? lerp(-0.46, -0.36, surge) : lerp(0.64, 0.52, surge);
-        o.tw = lerp(-0.22, -0.64, surge) + tremor * 0.45;
-        o.ln = lerp(0.16, -0.14, surge);
-        o.y = lerp(-0.05, -0.14, draw) + peak * 0.08 + Math.abs(tremor) * 0.2;
-      }
-      if (twoHandChargeGrip) {
-        solveDiscipleLeftHandOnWeapon(
-          o,
-          shoulderX,
-          twoHandChargeGrip[0],
-          twoHandChargeGrip[1],
-          twoHandChargeGrip[2]
-        );
-      } else {
-        o.a0 = lerp(-0.68, -2.38, surge) - tremor * 0.55;
-        o.az0 = lerp(0.12, 0.24, surge);
-      }
-      return;
-    }
-
-    // Sword / General martial coiling stance
-    o.lx = lerp(o.lx, -0.46, draw);
-    o.rx = lerp(o.rx, 0.44, draw);
-    o.tw = lerp(ln === 0 ? -0.34 : -0.18, -0.78, surge) + tremor * 0.55;
-    o.a1 = lerp(-0.88, -1.2, surge) + tremor * 0.5;
-    o.az1 = lerp(0.2, 0.56, surge);
-    o.wr = lerp(1.68, 1.24, surge);
-    o.a0 = lerp(-0.24, -1.04, surge) - tremor * 0.45;
-    o.az0 = lerp(-0.42, 0.32, surge);
-    o.ln = lerp(0.18, -0.14, surge);
-    o.y = lerp(-0.05, -0.14, draw) + peak * 0.08 + Math.abs(tremor) * 0.2;
-  }
-
-  private applyRigPose(rig: AvatarRig, Z: number[]): void {
-    rig.leg[0].rotation.x = Z[0];
-    rig.leg[1].rotation.x = Z[1];
-    rig.leg[0].rotation.z = Z[16] || 0;
-    rig.leg[1].rotation.z = Z[17] || 0;
-    rig.arm[0].rotation.set(Z[2], Z[10] || 0, Z[8]);
-    rig.arm[1].rotation.set(Z[3], Z[11] || 0, Z[9]);
-    if (rig.forearm?.[0]) rig.forearm[0].rotation.set(Z[14] || 0, 0, 0);
-    if (rig.forearm?.[1]) rig.forearm[1].rotation.set(Z[15] || 0, 0, 0);
-    if (rig.sw) rig.sw.rotation.set(Z[4], Z[12] || 0, Z[13] || 0);
-    if (rig.swL) rig.swL.rotation.set(Z[4] || 0, -(Z[12] || 0), -(Z[13] || 0));
-    if (rig.body) {
-      rig.body.rotation.set(Z[6], Z[5], 0);
-      rig.body.position.y = Math.max(Z[7], computeAvatarMinBodyY(Z[6], Z[0], Z[1], !!rig.master));
-    }
+    return getSharedChargeHoldDuration(d);
   }
 
   private poseSectManualWork(
@@ -7728,1504 +6705,9 @@ export class SectSystem {
     q.swz = 0;
   }
 
-  private swp(
-    id: number,
-    p: number,
-    o: any,
-    animGroup: WeaponAnimGroup,
-    ln = -1,
-    skillSlot?: SkillSlotKey,
-    weaponStyle?: string,
-    isCharged?: boolean,
-    choreo?: WeaponSpecialChoreo,
-    shoulderX = 0.26
-  ): void {
-    o.ea0 = 0;
-    o.ea1 = 0;
-    this.swpCore(id, p, o, animGroup, ln, skillSlot, weaponStyle, isCharged, choreo);
-
-    // Non-two-hand wide signature skills (single-arm casts, sanctuary blooms, shield throws)
-    const isSingleArmCastSkill =
-      ln < 0 ||
-      choreo === 'sanctuary' ||
-      choreo === 'nova' ||
-      (ln === 1 && skillSlot === 'ult') ||
-      (ln === 2 && (skillSlot === 's2' || skillSlot === 'ult')) ||
-      (ln === 3 && skillSlot === 'ult') ||
-      (ln === 4 && skillSlot === 's2') ||
-      (ln === 5 && skillSlot === 's2') ||
-      (ln === 9 && (skillSlot === 's2' || skillSlot === 'ult'));
-
-    if (isSingleArmCastSkill) {
-      return;
-    }
-
-    const isUltCast = skillSlot === 'ult';
-
-    // Two-handed bow: keep bow held cleanly out in front-right so bow limbs & string never clip the head
-    if (
-      weaponStyle === 'bow_runic' ||
-      (animGroup === 'bow' && weaponStyle !== 'crossbow_dragon' && weaponStyle !== 'cannon_repeater')
-    ) {
-      o.a1 = Math.max(isUltCast ? -2.35 : -1.65, Math.min(isUltCast ? -0.92 : -1.05, o.a1 + 0.14));
-      o.wr = -o.a1;
-      o.az1 = -0.06;
-      o.ay1 = 0;
-      o.swy = 0;
-      o.swz = -0.18;
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.03, -0.18];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
-      return;
-    }
-
-    // Two-handed crossbow / launcher / spirit cannon: keep barrel angled cleanly forward-right
-    if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater' || animGroup === 'launcher') {
-      o.a1 = Math.max(isUltCast ? -2.25 : -1.25, Math.min(isUltCast ? -0.62 : -0.68, o.a1 + 0.36));
-      o.wr = -o.a1 + 0.02;
-      o.az1 = Math.max(-0.56, Math.min(-0.26, (o.az1 || 0) * 0.25 - 0.36));
-      o.ay1 = -0.1;
-      o.swy = Math.max(isUltCast ? -0.35 : -0.25, Math.min(isUltCast ? 0.3 : 0.15, (o.swy || 0) * 0.3 - 0.06));
-      o.swz = Math.max(0.08, Math.min(0.36, (o.swz || 0) * 0.25 + 0.22));
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
-      return;
-    }
-
-    // Two-handed melee weapons: greatsword, halberd, spear, titan axe, warhammers, lotus staff, abyss trident
-    const twoHandGrip =
-      weaponStyle === 'greatsword_dragon' ||
-      weaponStyle === 'greatsword_colossus' ||
-      weaponStyle === 'greatsword_abyss' ||
-      weaponStyle === 'halberd_sky' ||
-      weaponStyle === 'spear_azure' ||
-      weaponStyle === 'axe_titan' ||
-      weaponStyle === 'axe_colossus_jade' ||
-      weaponStyle === 'hammer_thor' ||
-      weaponStyle === 'hammer_monolith' ||
-      weaponStyle === 'steward_mallet' ||
-      weaponStyle === 'hammer_earth_anvil' ||
-      weaponStyle === 'hammer_jade_chisel' ||
-      weaponStyle === 'trident_abyss' ||
-      weaponStyle === 'staff_lotus' ||
-      animGroup === 'hammer'
-        ? getTwoHandWeaponGripPoint(weaponStyle, animGroup)
-        : null;
-
-    if (twoHandGrip) {
-      // Smooth cross-body reachable arc (no sudden threshold snaps; torso twist delivers wide sweep)
-      const isGreatsword =
-        weaponStyle === 'greatsword_dragon' ||
-        weaponStyle === 'greatsword_colossus' ||
-        weaponStyle === 'greatsword_abyss';
-      const liftBlend = Math.max(0, Math.min(1, (-o.a1 - 1.2) / 1.4));
-      const azLow = Math.max(-0.56, Math.min(-0.2, o.az1 * 0.22 - (isGreatsword ? 0.44 : 0.26)));
-      const azHigh = Math.max(-0.46, Math.min(-0.18, o.az1 * 0.18 - 0.24));
-      o.az1 = azLow + (azHigh - azLow) * liftBlend;
-      o.ay1 = Math.max(-0.24, Math.min(0.1, (o.ay1 || 0) * 0.25 - 0.08));
-      if (isGreatsword) {
-        o.swy = Math.max(isUltCast ? -0.55 : -0.35, Math.min(isUltCast ? 0.55 : 0.35, (o.swy || 0) * (isUltCast ? 0.45 : 0.3)));
-        o.swz = Math.max(isUltCast ? -0.78 : -0.62, Math.min(isUltCast ? -0.05 : -0.18, (o.swz || 0) * (isUltCast ? 0.42 : 0.28) - 0.36));
-      } else {
-        o.swy = Math.max(isUltCast ? -0.45 : -0.25, Math.min(isUltCast ? 0.55 : 0.35, (o.swy || 0) * (isUltCast ? 0.45 : 0.3) + 0.04));
-        o.swz = Math.max(isUltCast ? -0.25 : -0.18, Math.min(isUltCast ? 0.42 : 0.32, (o.swz || 0) * (isUltCast ? 0.42 : 0.28) + 0.1));
-      }
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, twoHandGrip[0], twoHandGrip[1], twoHandGrip[2]);
-      return;
-    }
-  }
-
-  private swpCore(
-    id: number,
-    p: number,
-    o: any,
-    animGroup: WeaponAnimGroup,
-    ln = -1,
-    skillSlot?: SkillSlotKey,
-    weaponStyle?: string,
-    isCharged?: boolean,
-    choreo?: WeaponSpecialChoreo
-  ): void {
-    const ss = (t: number) => {
-      const c = Math.max(0, Math.min(1, t));
-      return c * c * (3 - 2 * c);
-    };
-    const up = ss(p / 0.34);
-    const go = ss((p - 0.34) / 0.24);
-    const back = ss((p - 0.68) / 0.32);
-    const hold = 1 - back;
-    o.ay0 = o.ay0 ?? 0;
-    o.ay1 = o.ay1 ?? 0;
-    o.swy = o.swy ?? 0;
-    o.swz = o.swz ?? 0;
-
-    // ------------------------------------------------------------------
-    // 0. WEAPON-CHARGED SPECIAL COMBO CHOREOGRAPHY
-    // ------------------------------------------------------------------
-    if (isCharged && choreo) {
-      const isAimed =
-        animGroup === 'bow' ||
-        animGroup === 'launcher' ||
-        animGroup === 'bot' ||
-        animGroup === 'gauntlet';
-      const isShield = animGroup === 'shield';
-      if (choreo === 'cyclone') {
-        const sp = ss(p / 0.9);
-        const peak = Math.sin(sp * Math.PI);
-        o.tw = sp * Math.PI * 2;
-        o.a1 = lerp(isAimed ? -1.48 : -1.08, -1.54, peak);
-        o.az1 = isShield ? -0.24 + peak * 0.45 : lerp(0.18, 0.98, peak);
-        o.wr = animGroup === 'gauntlet' ? 0.04 : isAimed ? 1.52 : lerp(1.68, 2.52, peak);
-        o.swy = isShield ? 0.24 + peak * 0.55 : 1.25 * peak;
-        o.swz = 0.32 * peak;
-        o.a0 = isAimed ? -1.32 : -1.18 * peak;
-        o.az0 = isAimed ? 0.34 : -0.6 * peak;
-        o.ln = 0.22 * peak;
-        o.y = peak * (ln === 4 ? 0.14 : 0.38);
-        o.lx = -0.46 * peak;
-        o.rx = 0.46 * peak;
-        return;
-      }
-      if (choreo === 'flurry') {
-        const wave = Math.sin(p * Math.PI * 3.5);
-        const env = Math.sin(p * Math.PI);
-        o.tw = wave * 0.88;
-        o.a1 = lerp(-1.12, -1.56, env);
-        o.az1 = wave * 0.95;
-        o.wr = 2.15;
-        o.swy = wave * 1.15;
-        o.swz = wave * 0.45;
-        o.a0 = -0.48 - env * 0.52;
-        o.az0 = -0.46 - wave * 0.32;
-        o.ln = 0.28 * env;
-        o.y = -0.06 * env + Math.abs(wave) * 0.08;
-        o.lx = -0.52 * env;
-        o.rx = 0.46 * env;
-        return;
-      }
-      if (choreo === 'cleave') {
-        const wind = ss(p / 0.4);
-        const slam = ss((p - 0.4) / 0.22);
-        o.a1 = p < 0.4 ? lerp(-1.0, -3.02, wind) : lerp(lerp(-3.02, -0.48, slam), -1.0, back);
-        o.a0 = p < 0.4 ? lerp(-0.8, -2.75, wind) : lerp(lerp(-2.75, -0.52, slam), -0.8, back);
-        o.wr = p < 0.4 ? lerp(1.48, 1.1, wind) : lerp(lerp(1.1, 2.75, slam), 1.48, back);
-        o.az0 = p < 0.4 ? 0.2 : -0.22;
-        o.az1 = p < 0.4 ? -0.14 : 0.08;
-        o.ln = (p < 0.4 ? -0.3 * wind : 0.56 * slam) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.62) * Math.PI) * 0.54;
-        o.lx = -0.54 * hold;
-        o.rx = 0.48 * hold;
-        return;
-      }
-      if (choreo === 'pierce') {
-        const coil = ss(p / 0.26);
-        const surge = ss((p - 0.26) / 0.22);
-        if (isAimed) {
-          const kick = p > 0.32 ? Math.sin(Math.min(1, (p - 0.32) / 0.3) * Math.PI) : 0;
-          o.a1 = -1.52 - kick * 0.32;
-          o.wr = animGroup === 'gauntlet' ? 0.02 : 1.52 + kick * 0.14;
-          o.a0 = -1.36 - coil * 0.18 + kick * 0.22;
-          o.az0 = animGroup === 'bow' ? 0.52 : 0.34;
-          o.az1 = 0.1;
-          o.tw = (-0.34 * coil + kick * 0.24) * hold;
-          o.ln = (0.24 * coil - 0.34 * kick) * hold;
-          o.y = (-0.12 * coil + 0.1 * kick) * hold;
-        } else {
-          o.a1 = lerp(-1.06, -1.56, surge) * hold + -1.06 * back;
-          o.wr = lerp(1.62, 2.96, surge) * hold + 1.62 * back;
-          o.a0 = lerp(-0.5, 0.54, surge) * hold;
-          o.az0 = -0.5 * hold;
-          o.az1 = -0.1 * surge * hold;
-          o.tw = (p < 0.26 ? -0.52 * coil : lerp(-0.52, 0.44, surge)) * hold;
-          o.ln = (p < 0.26 ? -0.14 * coil : lerp(-0.14, 0.58, surge)) * hold;
-          o.y = -0.11 * surge * hold;
-        }
-        o.lx = -0.54 * hold;
-        o.rx = 0.48 * hold;
-        return;
-      }
-      if (choreo === 'barrage') {
-        const env = Math.sin(p * Math.PI);
-        const pulse = Math.abs(Math.sin(p * Math.PI * 5));
-        const pan = Math.sin(p * Math.PI * 1.5) * 0.42;
-        if (isAimed) {
-          o.a1 = -1.52 - pulse * 0.22;
-          o.wr = animGroup === 'gauntlet' ? 0.04 : 1.52 + pulse * 0.12;
-          o.a0 = -1.36 - pulse * 0.16;
-          o.az0 = animGroup === 'bow' ? 0.52 : 0.32;
-          o.az1 = 0.1 + pan * 0.28;
-          o.tw = -0.26 + pan;
-          o.ln = (0.18 - pulse * 0.12) * env;
-          o.y = -0.1 * env;
-        } else {
-          // Shield throw / wand barrage multi-cast wave
-          const wave = Math.sin(p * Math.PI * 4);
-          o.tw = wave * 0.65;
-          o.a1 = -1.36 - pulse * 0.3;
-          o.az1 = wave * 0.68;
-          o.wr = 1.62 + pulse * 0.35;
-          o.a0 = -1.16 - pulse * 0.2;
-          o.az0 = 0.26;
-          o.ln = 0.16 * env;
-          o.y = 0.06 * env;
-        }
-        o.lx = -0.44 * env;
-        o.rx = 0.44 * env;
-        return;
-      }
-      if (choreo === 'sanctuary') {
-        const pray = ss(p / 0.34);
-        const bloom = ss((p - 0.34) / 0.28);
-        o.a0 = p < 0.34 ? lerp(-0.82, -1.32, pray) : lerp(lerp(-1.32, -2.42, bloom), -0.82, back);
-        o.a1 = p < 0.34 ? lerp(-0.82, -1.32, pray) : lerp(lerp(-1.32, -2.42, bloom), -0.82, back);
-        o.az0 = p < 0.34 ? 0.4 * pray : lerp(0.4, -0.74, bloom) * hold;
-        o.az1 = p < 0.34 ? -0.4 * pray : lerp(-0.4, 0.74, bloom) * hold;
-        o.wr = isAimed ? 1.48 : lerp(0.55, 1.32, bloom);
-        o.ln = (p < 0.34 ? 0.16 * pray : lerp(0.16, -0.22, bloom)) * hold;
-        o.y = (p < 0.34 ? -0.06 * pray : lerp(-0.06, 0.28, bloom)) * hold;
-        o.lx = -0.34 * hold;
-        o.rx = 0.34 * hold;
-        return;
-      }
-      // choreo === 'nova'
-      const gather = ss(p / 0.36);
-      const erupt = ss((p - 0.36) / 0.26);
-      if (isAimed) {
-        const kick = p > 0.38 ? Math.sin(Math.min(1, (p - 0.38) / 0.32) * Math.PI) : 0;
-        o.a1 = lerp(-1.46, -2.05, gather) - kick * 0.28;
-        o.wr = lerp(1.46, 1.56, gather) + kick * 0.12;
-        o.a0 = lerp(-1.26, -1.85, gather) + kick * 0.22;
-        o.az0 = 0.38 * hold;
-        o.az1 = 0.12;
-        o.ln = (0.2 * gather - 0.34 * kick) * hold;
-        o.y = (-0.12 * gather + 0.14 * kick) * hold;
-      } else {
-        o.a0 = p < 0.36 ? lerp(-0.95, -0.5, gather) : lerp(lerp(-0.5, -2.18, erupt), -0.95, back);
-        o.a1 = p < 0.36 ? lerp(-1.05, -0.5, gather) : lerp(lerp(-0.5, -2.18, erupt), -1.05, back);
-        o.az0 = p < 0.36 ? 0.36 * gather : lerp(0.36, -1.08, erupt) * hold;
-        o.az1 = p < 0.36 ? -0.36 * gather : lerp(-0.36, 1.08, erupt) * hold;
-        o.wr = isShield ? 1.44 : lerp(0.9, 1.7, erupt);
-        o.ln = (p < 0.36 ? 0.26 * gather : lerp(0.26, -0.24, erupt)) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.72) * Math.PI) * 0.26;
-      }
-      o.lx = -0.46 * hold;
-      o.rx = 0.46 * hold;
-      return;
-    }
-
-    // ------------------------------------------------------------------
-    // 1. SIGNATURE ACTIVE SKILL CHOREOGRAPHY PER LINEAGE (s1 / s2 / ult)
-    // ------------------------------------------------------------------
-    if (skillSlot && ln >= 0) {
-      if (ln === 0) {
-        // สายกระบี่ (Swordmaster)
-        if (skillSlot === 's1') {
-          // ดรรชนีกระบี่ทลาย: Crisp wind-up coil then ultra-low Iaido blitz lunge thrust
-          const coil = ss(p / 0.28);
-          const stab = ss((p - 0.28) / 0.18);
-          o.a1 = lerp(-1.04, -1.58, stab) * hold + -1.04 * back;
-          o.wr = lerp(1.72, 3.08, stab) * hold + 1.72 * back;
-          o.a0 = lerp(-0.32, 0.68, stab) * hold + -0.32 * back;
-          o.az0 = -0.58 * hold;
-          o.az1 = -0.14 * stab * hold;
-          o.tw = (p < 0.28 ? -0.62 * coil : lerp(-0.62, 0.48, stab)) * hold;
-          o.ln = (p < 0.28 ? -0.12 * coil : lerp(-0.12, 0.58, stab)) * hold;
-          o.y = -0.12 * stab * hold;
-          o.lx = -0.58 * hold;
-          o.rx = 0.5 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // พายุกระบี่เงาจันทร์: Brief stance draw then soaring 360° sword cyclone
-          const wind = ss(p / 0.22);
-          const sp = ss(Math.max(0, p - 0.18) / 0.74);
-          const peak = Math.sin(sp * Math.PI);
-          o.tw = p < 0.18 ? -0.45 * wind : sp * Math.PI * 2;
-          o.a1 = lerp(-1.04, -1.52, peak);
-          o.az1 = lerp(0.2, 1.05, peak);
-          o.wr = lerp(1.72, 2.55, peak);
-          o.swy = 1.22 * peak;
-          o.swz = 0.32 * peak;
-          o.a0 = -1.25 * peak;
-          o.az0 = -0.65 * peak;
-          o.ln = 0.2 * peak;
-          o.y = peak * 0.46;
-          o.lx = -0.48 * peak;
-          o.rx = 0.48 * peak;
-          return;
-        }
-        // ult: กระบี่สวรรค์ผ่าเมฆ — High soaring apex pause with sword seal, then vertical heaven-cleave slam
-        const rise = ss(p / 0.4);
-        const cleave = ss((p - 0.46) / 0.2);
-        o.a1 = p < 0.46 ? lerp(-1.04, -3.08, rise) : lerp(lerp(-3.08, -0.34, cleave), -1.04, back);
-        o.a0 = p < 0.46 ? lerp(-0.32, -2.85, rise) : lerp(lerp(-2.85, -0.42, cleave), -0.32, back);
-        o.wr = p < 0.46 ? lerp(1.72, 1.12, rise) : lerp(lerp(1.12, 2.95, cleave), 1.72, back);
-        o.az0 = p < 0.46 ? 0.34 * rise : 0.14;
-        o.az1 = p < 0.46 ? -0.22 * rise : 0.12;
-        o.tw = (p < 0.46 ? -0.38 * rise : lerp(-0.38, 0.32, cleave)) * hold;
-        o.ln = (p < 0.46 ? -0.38 * rise : lerp(-0.38, 0.64, cleave)) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.68) * Math.PI) * 0.78 - (p > 0.56 ? cleave * 0.14 * hold : 0);
-        o.lx = -0.58 * hold;
-        o.rx = 0.52 * hold;
-        return;
-      }
-
-      if (ln === 1) {
-        // สายกายา (Vanguard) — respects shield/hammer/gauntlet aim safely
-        const isSh = animGroup === 'shield';
-        const isGn = animGroup === 'gauntlet';
-        if (skillSlot === 's1') {
-          // โล่ผ่าศิลา: Braced wind-up then grounded armored shoulder-ram surge forward
-          const chg = ss(p / 0.26);
-          const ram = ss((p - 0.26) / 0.24);
-          o.a1 = lerp(isSh ? -1.28 : -1.15, -1.54, ram) * hold + (isSh ? -1.28 : -1.04) * back;
-          o.wr = isGn ? 0.04 : isSh ? 1.44 : lerp(1.4, 1.68, ram);
-          o.ay1 = isSh ? 0.24 : 0;
-          o.swy = isSh ? 0.12 : 0;
-          o.az1 = isSh ? -0.34 : 0.12;
-          o.a0 = lerp(-0.86, -0.35, ram) * hold;
-          o.az0 = -0.32;
-          o.tw = (p < 0.26 ? -0.4 * chg : lerp(-0.4, 0.48, ram)) * hold;
-          o.ln = (p < 0.26 ? -0.14 * chg : lerp(-0.14, 0.56, ram)) * hold;
-          o.y = -0.1 * ram * hold;
-          o.lx = -0.56 * hold;
-          o.rx = 0.44 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // ขุนเขากวาดแปดทิศ: Anchored fortress coil then wide 8-direction sweep & stomp
-          const wind = ss(p / 0.26);
-          const sweep = Math.sin(Math.max(0, Math.min(1, (p - 0.22) / 0.66)) * Math.PI * 1.45);
-          const env = Math.sin(Math.min(1, p / 0.92) * Math.PI);
-          o.tw = p < 0.22 ? -0.48 * wind : -sweep * 1.15;
-          o.a1 = -1.48;
-          o.wr = isGn ? 0.04 : isSh ? 1.48 : 1.75;
-          o.az1 = isSh ? -0.24 + sweep * 0.55 : sweep * 0.85;
-          o.swy = isSh ? 0.24 + sweep * 0.4 : sweep * 0.9;
-          o.a0 = -1.12;
-          o.az0 = -0.38 - sweep * 0.3;
-          o.ln = (p < 0.22 ? -0.18 * wind : 0.3 * env);
-          o.y = -0.1 * env;
-          o.lx = -0.52 * env;
-          o.rx = 0.52 * env;
-          return;
-        }
-        // ult: กายาเทพอมตะ — Deep iron fortress crouch then explosive sky-shattering roar overhead
-        const brace = ss(p / 0.36);
-        const roar = ss((p - 0.36) / 0.24);
-        o.a0 = p < 0.36 ? lerp(-0.86, -0.34, brace) : lerp(lerp(-0.34, -2.18, roar), -0.86, back);
-        o.a1 = p < 0.36 ? lerp(-1.24, -0.38, brace) : lerp(lerp(-0.38, -2.18, roar), -1.24, back);
-        o.az0 = p < 0.36 ? 0.34 * brace : lerp(0.34, -1.28, roar) * hold;
-        o.az1 = p < 0.36 ? -0.34 * brace : lerp(-0.34, 1.28, roar) * hold;
-        o.wr = isGn ? 0.06 : isSh ? 1.38 : lerp(1.4, 1.1, roar);
-        o.ay1 = isSh ? 0.22 : 0;
-        o.swy = isSh ? 0.24 : 0;
-        o.ln = (p < 0.36 ? 0.44 * brace : lerp(0.44, -0.38, roar)) * hold;
-        o.y = (p < 0.36 ? -0.18 * brace : lerp(-0.18, 0.24, roar)) * hold;
-        o.lx = -0.54 * hold;
-        o.rx = 0.54 * hold;
-        return;
-      }
-
-      if (ln === 2) {
-        // สายธาตุ (Elementalist) — staff / wand / fan / trident
-        if (skillSlot === 's1') {
-          // ศรอัคคีเผาผลาญ: Twin-hand arcane gather & crisp Hadouken push
-          const draw = ss(p / 0.3);
-          const push = ss((p - 0.3) / 0.22);
-          o.a0 = p < 0.3 ? lerp(-1.18, -0.52, draw) : lerp(lerp(-0.52, -1.64, push), -1.18, back);
-          o.a1 = p < 0.3 ? lerp(-0.92, -0.52, draw) : lerp(lerp(-0.52, -1.64, push), -0.92, back);
-          o.wr = lerp(0.9, 1.85, push) * hold + 0.9 * back;
-          o.az0 = 0.25 * hold;
-          o.az1 = -0.2 * hold;
-          o.ln = (p < 0.3 ? -0.16 * draw : lerp(-0.16, 0.28, push)) * hold;
-          o.y = 0.06 * push * hold;
-          o.lx = -0.3 * hold;
-          o.rx = 0.3 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // สายฟ้าเบญจธาตุ: Sky-conduit pose — right staff raised high to heaven, left hand summoning lightning strike
-          const sky = ss(p / 0.36);
-          const strike = ss((p - 0.36) / 0.22);
-          o.a1 = p < 0.36 ? lerp(-0.92, -2.88, sky) : lerp(lerp(-2.88, -1.85, strike), -0.92, back);
-          o.wr = p < 0.36 ? 0.52 : lerp(0.52, 1.62, strike) * hold + 0.8 * back;
-          o.a0 = lerp(-1.18, -1.52, strike) * hold + -1.18 * back;
-          o.az0 = 0.14;
-          o.az1 = -0.18 * hold;
-          o.ln = (-0.22 * sky + 0.22 * strike) * hold;
-          o.y = Math.sin(Math.min(1, p / 0.72) * Math.PI) * 0.26;
-          o.lx = -0.26 * hold;
-          o.rx = 0.26 * hold;
-          return;
-        }
-        // ult: เพลิงสุริยันพวยพุ่ง — Cross-legged cosmic levitation gathering solar core, then burst staff & palm skyward
-        const fold = ss(p / 0.42);
-        const burst = ss((p - 0.42) / 0.26);
-        o.y = Math.sin(Math.min(1, p / 0.9) * Math.PI) * 0.58;
-        o.a0 = p < 0.42 ? lerp(-1.18, -1.48, fold) : lerp(lerp(-1.48, -2.42, burst), -1.18, back);
-        o.a1 = p < 0.42 ? lerp(-0.92, -1.48, fold) : lerp(lerp(-1.48, -2.82, burst), -0.92, back);
-        o.az0 = p < 0.42 ? lerp(0.32, 0.54, fold) : lerp(0.54, -1.12, burst) * hold;
-        o.az1 = p < 0.42 ? lerp(0.24, -0.54, fold) : lerp(-0.54, 0.95, burst) * hold;
-        o.wr = p < 0.42 ? 0.52 : lerp(0.52, 1.44, burst) * hold + 0.78 * back;
-        o.tw = Math.sin(p * Math.PI * 1.5) * 0.36 * hold;
-        o.ln = (p < 0.42 ? 0.18 * fold : lerp(0.18, -0.34, burst)) * hold;
-        o.lx = -0.52 * hold;
-        o.rx = -0.52 * hold;
-        return;
-      }
-
-      if (ln === 3) {
-        // สายโอสถ (Alchemist / Healer)
-        if (skillSlot === 's1') {
-          // ปราณหยกบริสุทธิ์: Graceful bow wind-up + tilt elixir vessel to shower jade mist
-          const tilt = ss((p - 0.26) / 0.24);
-          o.a1 = lerp(-0.64, -1.44, tilt) * hold + -0.64 * back;
-          o.wr = lerp(0.42, 1.94, tilt) * hold + 0.42 * back;
-          o.swz = 0.48 * tilt * hold;
-          o.a0 = lerp(-0.78, -1.36, tilt) * hold + -0.78 * back;
-          o.az0 = -0.35 * tilt;
-          o.ln = 0.2 * tilt * hold;
-          o.y = Math.sin(p * Math.PI) * 0.06;
-          o.lx = -0.24 * hold;
-          o.rx = 0.24 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // หมอกบุปผากดข่ม: Raise sacred vessel high overhead then graceful S-curve blossom mist sweep
-          const raise = ss(p / 0.32);
-          const env = Math.sin(p * Math.PI);
-          const sway = Math.sin(Math.max(0, p - 0.22) * Math.PI * 2);
-          o.tw = sway * 0.82;
-          o.a0 = p < 0.32 ? lerp(-0.78, -1.75, raise) : -1.28 * env - 0.78 * (1 - env);
-          o.a1 = p < 0.32 ? lerp(-0.64, -2.28, raise) : -1.35 * env - 0.64 * (1 - env);
-          o.az0 = -0.72 * env + sway * 0.25;
-          o.az1 = 0.72 * env + sway * 0.25;
-          o.wr = p < 0.32 ? 0.35 : 0.85 + env * 0.9;
-          o.y = env * 0.16;
-          o.ln = 0.1 * env;
-          o.lx = sway * 0.28;
-          o.rx = -sway * 0.28;
-          return;
-        }
-        // ult: แสงโอสถฟื้นฟ้า — Sacred lotus float, elevate elixir vessel overhead & bloom toward heavens
-        const pray = ss(p / 0.38);
-        const bloom = ss((p - 0.38) / 0.26);
-        o.a0 = p < 0.38 ? lerp(-0.78, -1.25, pray) : lerp(lerp(-1.25, -2.25, bloom), -0.78, back);
-        o.a1 = p < 0.38 ? lerp(-0.64, -1.25, pray) : lerp(lerp(-1.25, -2.65, bloom), -0.64, back);
-        o.az0 = p < 0.38 ? 0.46 * pray : lerp(0.46, -0.95, bloom) * hold;
-        o.az1 = p < 0.38 ? -0.46 * pray : lerp(-0.46, 0.85, bloom) * hold;
-        o.wr = p < 0.38 ? 0.38 : lerp(0.38, 2.35, bloom) * hold + 0.42 * back;
-        o.tw = Math.sin(p * Math.PI * 1.4) * 0.28 * hold;
-        o.ln = (p < 0.38 ? 0.2 * pray : lerp(0.2, -0.24, bloom)) * hold;
-        o.y = (p < 0.38 ? -0.06 * pray : lerp(-0.06, 0.42, bloom)) * hold;
-        o.lx = -0.38 * hold;
-        o.rx = -0.38 * hold;
-        return;
-      }
-
-      if (ln === 4) {
-        // สายค่ายกล (Tactician) — bow / gauntlet_nano / chakram / bagua compass
-        const isBow = animGroup === 'bow';
-        const isGn = animGroup === 'gauntlet';
-        if (skillSlot === 's1') {
-          // ศรกลคู่พิฆาต: Low kneeling aim-lock then rapid twin-shot recoil kick
-          const brace = ss(p / 0.24);
-          const pulse = p > 0.22 ? Math.max(0, Math.sin((p - 0.22) * Math.PI * 3.8)) : 0;
-          const env = Math.sin(p * Math.PI);
-          o.a1 = (isBow ? -1.52 : -1.48) - pulse * 0.22;
-          o.wr = isGn ? 0.04 : 1.52 + pulse * 0.1;
-          o.a0 = isBow ? -1.38 + pulse * 0.14 : -1.44 - pulse * 0.18;
-          o.az0 = isBow ? 0.52 : 0.24;
-          o.az1 = 0.12;
-          o.ay0 = isBow ? -0.38 : 0;
-          o.ay1 = isBow ? 0.14 : 0;
-          o.tw = -0.34 * env * brace;
-          o.ln = (0.22 - pulse * 0.14) * env;
-          o.y = -0.14 * env;
-          o.lx = -0.48 * env;
-          o.rx = 0.48 * env;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // ค่ายกลพายุฝนศร: Commander's Bagua array hand-seal sweep overhead + sky mortar release
-          const sweep = ss(p / 0.4);
-          const snap = ss((p - 0.4) / 0.22);
-          o.a1 = isBow ? -1.78 : -1.56;
-          o.wr = isGn ? 0.04 : 1.48;
-          o.a0 = p < 0.4 ? lerp(-1.2, -2.65, sweep) : lerp(lerp(-2.65, -1.45, snap), -1.2, back);
-          o.az0 = p < 0.4 ? -0.62 * sweep : lerp(-0.62, 0.32, snap) * hold;
-          o.tw = (p < 0.4 ? -0.45 * sweep : lerp(-0.45, 0.18, snap)) * hold;
-          o.ln = (-0.16 * sweep + 0.22 * snap) * hold;
-          o.y = -0.06 * hold;
-          o.lx = -0.4 * hold;
-          o.rx = 0.4 * hold;
-          return;
-        }
-        // ult: ศรอัสนีสะท้านฟ้า — Deep sniper coil drawing war-bow skyward, then thunderous overcharged recoil kick
-        const draw = ss(p / 0.42);
-        const kick = p > 0.42 ? Math.sin(Math.min(1, (p - 0.42) / 0.32) * Math.PI) : 0;
-        o.a1 = lerp(-1.5, -2.12, draw) - kick * 0.28;
-        o.wr = isGn ? 0.02 : lerp(1.5, 2.08, draw) + kick * 0.2;
-        o.a0 = isBow ? lerp(-1.38, -2.02, draw) + kick * 0.3 : lerp(-1.16, -1.84, draw) - kick * 0.22;
-        o.az0 = isBow ? 0.56 : 0.22;
-        o.az1 = 0.12;
-        o.tw = lerp(-0.34, -0.74, draw) * hold + kick * 0.38;
-        o.ln = (0.22 * draw - 0.44 * kick) * hold;
-        o.y = (-0.16 * draw + 0.2 * kick) * hold;
-        o.lx = -0.54 * hold;
-        o.rx = 0.54 * hold;
-        return;
-      }
-
-      if (ln === 5) {
-        // สายช่าง (Artisan Mechanic) — antique robots & vintage cannon launchers
-        const isBot = animGroup === 'bot';
-        const isHam = animGroup === 'hammer';
-        if (isHam) {
-          const wind = ss(p / 0.36);
-          const hit = ss((p - 0.36) / 0.22);
-          o.a1 = p < 0.36 ? lerp(-0.84, -2.75, wind) : lerp(lerp(-2.75, -0.55, hit), -0.84, back);
-          o.a0 = o.a1 * 0.88;
-          o.wr = p < 0.36 ? 1.15 : lerp(1.15, 2.45, hit) * hold + 1.54 * back;
-          o.ln = (p < 0.36 ? -0.25 * wind : 0.52 * hit) * hold;
-          o.y = Math.sin(Math.min(1, p / 0.6) * Math.PI) * 0.35;
-          o.lx = -0.48 * hold;
-          o.rx = 0.48 * hold;
-          return;
-        }
-        if (skillSlot === 's1') {
-          // กระสุนสนิมทะลวงศึก: Braced hip cannon/bot wind-up blast with crisp double recoil kick
-          const brace = ss(p / 0.26);
-          const kick = p > 0.3 ? Math.sin(Math.min(1, (p - 0.3) / 0.28) * Math.PI) : 0;
-          o.a1 = (isBot ? -1.42 : -1.5) - kick * 0.3;
-          o.wr = (isBot ? 1.42 : 1.5) + kick * 0.14;
-          o.a0 = lerp(-1.26, -1.48, brace) + kick * 0.22;
-          o.az0 = 0.38 * hold;
-          o.az1 = 0.08;
-          o.ay0 = -0.32 * hold;
-          o.tw = (-0.28 + kick * 0.2) * hold;
-          o.ln = (0.22 * brace - 0.28 * kick) * hold;
-          o.y = (-0.1 * brace + 0.06 * kick) * hold;
-          o.lx = -0.44 * hold;
-          o.rx = 0.42 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // ป้อมหุ่นกลซ่อมบำรุง: Left brass signal wave high + right bot/launcher elevated discharge
-          const lift = ss(p / 0.36);
-          const fire = p > 0.38 ? Math.sin(Math.min(1, (p - 0.38) / 0.26) * Math.PI) : 0;
-          o.a1 = lerp(-1.42, -1.86, lift) - fire * 0.22;
-          o.wr = lerp(1.42, 1.82, lift) + fire * 0.1;
-          o.a0 = p < 0.36 ? lerp(-1.1, -2.38, lift) : lerp(lerp(-2.38, -1.25, ss((p - 0.36) / 0.26)), -1.1, back);
-          o.az0 = lerp(0.3, -0.42, lift) * hold;
-          o.az1 = 0.1;
-          o.tw = lerp(-0.22, 0.16, lift) * hold;
-          o.ln = (-0.12 * lift + 0.18 * fire) * hold;
-          o.y = Math.sin(Math.min(1, p / 0.66) * Math.PI) * 0.14;
-          o.lx = -0.36 * hold;
-          o.rx = 0.36 * hold;
-          return;
-        }
-        // ult: มหาหุ่นยนต์ปืนใหญ่โบราณ — Deep braced mortar/bot charge, angled skyward siege blast & heavy kickback
-        const load = ss(p / 0.44);
-        const blast = p > 0.44 ? Math.sin(Math.min(1, (p - 0.44) / 0.36) * Math.PI) : 0;
-        o.a1 = lerp(-1.46, -2.14, load) - blast * 0.34;
-        o.wr = lerp(1.46, 1.98, load) + blast * 0.2;
-        o.a0 = lerp(-1.26, -1.9, load) + blast * 0.28;
-        o.az0 = 0.42 * hold;
-        o.az1 = 0.08;
-        o.ay0 = -0.34 * hold;
-        o.tw = lerp(-0.28, -0.52, load) * hold + blast * 0.32;
-        o.ln = (0.32 * load - 0.46 * blast) * hold;
-        o.y = (-0.18 * load + 0.22 * blast) * hold;
-        o.lx = -0.58 * hold;
-        o.rx = 0.54 * hold;
-        return;
-      }
-
-      if (ln === 6) {
-        // สายดาบยักษ์ (Colossus Blade)
-        if (skillSlot === 's1') {
-          // สะบั้นปฐพี: High wind-up then crushing overhead earth-cleave chop
-          const wind = ss(p / 0.34);
-          const chop = ss((p - 0.34) / 0.22);
-          o.a1 = p < 0.34 ? lerp(-1.04, -2.92, wind) : lerp(lerp(-2.92, -0.45, chop), -1.04, back);
-          o.a0 = o.a1 * 0.9;
-          o.wr = p < 0.34 ? 1.24 : lerp(1.24, 2.65, chop) * hold + 1.54 * back;
-          o.tw = (p < 0.34 ? -0.42 * wind : lerp(-0.42, 0.35, chop)) * hold;
-          o.ln = (p < 0.34 ? -0.22 * wind : 0.48 * chop) * hold;
-          o.y = Math.sin(Math.min(1, p / 0.62) * Math.PI) * 0.26;
-          o.lx = -0.5 * hold;
-          o.rx = 0.48 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // พายุควงดาบมังกร: Wide heavy dragon greatsword 360° whirlwind sweep
-          const wind = ss(p / 0.24);
-          const sp = ss(Math.max(0, p - 0.2) / 0.72);
-          const peak = Math.sin(sp * Math.PI);
-          o.tw = p < 0.2 ? -0.55 * wind : sp * Math.PI * 1.95;
-          o.a1 = lerp(-1.04, -1.62, peak);
-          o.az1 = lerp(0.18, 0.92, peak);
-          o.wr = lerp(1.62, 2.38, peak);
-          o.swy = 1.15 * peak;
-          o.a0 = -1.2 * peak;
-          o.ln = 0.28 * peak;
-          o.y = peak * 0.28;
-          o.lx = -0.5 * peak;
-          o.rx = 0.5 * peak;
-          return;
-        }
-        // ult: มหาดาบมังกรทลายฟ้า — Colossal two-hand overhead hoist then earth-splitting vertical smash
-        const hoist = ss(p / 0.44);
-        const smash = ss((p - 0.44) / 0.22);
-        o.a1 = p < 0.44 ? lerp(-1.04, -2.98, hoist) : lerp(lerp(-2.98, -0.32, smash), -1.04, back);
-        o.a0 = p < 0.44 ? lerp(-0.95, -2.75, hoist) : lerp(lerp(-2.75, -0.38, smash), -0.95, back);
-        o.wr = p < 0.44 ? lerp(1.54, 1.12, hoist) : lerp(lerp(1.12, 2.88, smash), 1.54, back);
-        o.swy = (p < 0.44 ? -0.38 * hoist : lerp(-0.38, 0.34, smash)) * hold;
-        o.swz = (p < 0.44 ? -0.58 * hoist : lerp(-0.58, -0.18, smash)) * hold;
-        o.tw = (p < 0.44 ? -0.56 * hoist : lerp(-0.56, 0.42, smash)) * hold;
-        o.ln = (p < 0.44 ? -0.38 * hoist : lerp(-0.38, 0.68, smash)) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.58) * Math.PI) * 0.56 - (p >= 0.46 ? smash * 0.16 * hold : 0);
-        o.lx = -0.58 * hold;
-        o.rx = 0.56 * hold;
-        return;
-      }
-
-      if (ln === 7) {
-        // สายทวน (Dragon Lancer)
-        if (skillSlot === 's1') {
-          // ทวนเจ็ดดารา: Crisp rear coil then blistering forward piercing lance lunge
-          const coil = ss(p / 0.28);
-          const lunge = ss((p - 0.28) / 0.2);
-          o.a1 = lerp(-1.04, -1.58, lunge) * hold + -1.04 * back;
-          o.wr = lerp(1.56, 2.98, lunge) * hold + 1.56 * back;
-          o.a0 = lerp(-0.85, -1.36, lunge) * hold + -0.85 * back;
-          o.tw = (p < 0.28 ? -0.52 * coil : lerp(-0.52, 0.44, lunge)) * hold;
-          o.ln = (p < 0.28 ? -0.16 * coil : lerp(-0.16, 0.6, lunge)) * hold;
-          o.y = -0.11 * lunge * hold;
-          o.lx = -0.56 * hold;
-          o.rx = 0.48 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // ค่ายทวนแปดทิศ: Grounded coil then sweeping 8-direction spear whirl
-          const wind = ss(p / 0.24);
-          const peak = Math.sin(Math.min(1, p / 0.9) * Math.PI);
-          const sweep = Math.sin(Math.max(0, p - 0.18) * Math.PI * 2.1);
-          o.tw = p < 0.18 ? -0.5 * wind : sweep * 1.15;
-          o.a1 = -1.48;
-          o.wr = 1.85;
-          o.swy = sweep * 0.95;
-          o.a0 = -1.25;
-          o.ln = 0.24 * peak;
-          o.y = peak * 0.22;
-          o.lx = -0.48 * peak;
-          o.rx = 0.48 * peak;
-          return;
-        }
-        // ult: ทวนสวรรค์ทลายทัพ — Deep coiled drag-back then explosive airborne forward dragon pierce
-        const coil = ss(p / 0.38);
-        const pierce = ss((p - 0.38) / 0.22);
-        o.a1 = p < 0.38 ? lerp(-1.04, -0.86, coil) : lerp(lerp(-0.86, -1.62, pierce), -1.04, back);
-        o.wr = p < 0.38 ? lerp(1.56, 1.08, coil) : lerp(lerp(1.08, 3.05, pierce), 1.56, back);
-        o.a0 = p < 0.38 ? lerp(-0.85, -0.68, coil) : lerp(lerp(-0.68, -1.48, pierce), -0.85, back);
-        o.tw = (p < 0.38 ? -0.82 * coil : lerp(-0.82, 0.62, pierce)) * hold;
-        o.ln = (p < 0.38 ? -0.26 * coil : lerp(-0.26, 0.66, pierce)) * hold;
-        o.y = (p < 0.38 ? -0.12 * coil : Math.sin(Math.min(1, (p - 0.34) / 0.46) * Math.PI) * 0.48) * hold;
-        o.lx = (p < 0.38 ? -0.42 * coil : -0.82) * hold;
-        o.rx = (p < 0.38 ? 0.36 * coil : 0.64) * hold;
-        return;
-      }
-
-      if (ln === 8) {
-        // สายปืนกล (Arcane Gunner)
-        if (skillSlot === 's1') {
-          // ยิงรัวเจาะเกราะ: Crisp crouched aim-lock then punchy double armor-piercing bursts
-          const lock = ss(p / 0.22);
-          const pulse = p > 0.2 ? Math.abs(Math.sin((p - 0.2) * Math.PI * 3.5)) : 0;
-          const env = Math.sin(p * Math.PI);
-          o.a1 = -1.5 - pulse * 0.24;
-          o.wr = 1.5 + pulse * 0.14;
-          o.a0 = -1.32 - pulse * 0.16;
-          o.az0 = 0.36;
-          o.ay0 = -0.28;
-          o.tw = -0.28 * lock;
-          o.ln = (0.2 * lock - pulse * 0.18) * env;
-          o.y = -0.12 * env;
-          o.lx = -0.46 * env;
-          o.rx = 0.46 * env;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // ห่ากระสุนพิฆาต: Sweeping left-to-right heavy scatter barrage spray
-          const lock = ss(p / 0.22);
-          const pulse = p > 0.2 ? Math.abs(Math.sin((p - 0.2) * Math.PI * 5.2)) : 0;
-          const env = Math.sin(p * Math.PI);
-          o.a1 = -1.52 - pulse * 0.22;
-          o.wr = 1.52 + pulse * 0.14;
-          o.a0 = -1.36 - pulse * 0.16;
-          o.az0 = 0.36;
-          o.ay0 = -0.28;
-          o.tw = -0.24 * lock + Math.sin(Math.max(0, p - 0.18) * Math.PI * 2.2) * 0.72;
-          o.ln = (0.18 - pulse * 0.2) * env;
-          o.y = -0.1 * env;
-          o.lx = -0.48 * env;
-          o.rx = 0.48 * env;
-          return;
-        }
-        // ult: ปืนกลมังกรถล่มฟ้า — Deep heavy braced rotary railgun barrage
-        const brace = ss(p / 0.3);
-        const sweep = Math.sin(Math.max(0, p - 0.24) * Math.PI * 2.2);
-        const burst = Math.abs(Math.sin(p * Math.PI * 6));
-        const env = Math.sin(Math.min(1, p / 0.92) * Math.PI);
-        o.a1 = lerp(-1.5, -2.02, brace) - burst * 0.22;
-        o.wr = 1.52 + burst * 0.16;
-        o.a0 = lerp(-1.32, -1.78, brace) - burst * 0.16;
-        o.az0 = 0.38;
-        o.ay0 = -0.3;
-        o.tw = (-0.28 * brace + sweep * 0.68) * env;
-        o.ln = (0.24 * brace - burst * 0.24) * env;
-        o.y = -0.18 * env;
-        o.lx = -0.54 * env;
-        o.rx = 0.54 * env;
-        return;
-      }
-
-      if (ln === 9) {
-        // สายนักพรต (Taoist Priest)
-        const env = Math.sin(p * Math.PI);
-        const raise = ss(p / 0.38);
-        if (skillSlot === 's1') {
-          // ยันต์ผนึกวิญญาณ: Crisp wind-back then snap talisman whisk forward
-          const cast = ss((p - 0.26) / 0.24);
-          o.a1 = lerp(-0.92, -1.66, cast) * hold + -0.92 * back;
-          o.a0 = lerp(-1.12, -1.48, cast) * hold + -1.12 * back;
-          o.wr = lerp(0.85, 1.88, cast) * hold + 0.85 * back;
-          o.tw = (p < 0.26 ? -0.36 * ss(p / 0.26) : Math.sin(p * Math.PI * 2) * 0.5) * hold;
-          o.y = env * 0.16;
-          o.lx = -0.32 * hold;
-          o.rx = 0.32 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // มณฑลระฆังแปดทิศ: Raise both arms skyward to summon golden bell & shake downward sanctuary ring
-          const cast = ss((p - 0.36) / 0.24);
-          o.a0 = p < 0.36 ? lerp(-1.1, -2.5, raise) : lerp(lerp(-2.5, -1.4, cast), -1.1, back);
-          o.a1 = o.a0;
-          o.az0 = lerp(0.26, -0.78, env);
-          o.az1 = lerp(0.2, 0.78, env);
-          o.wr = lerp(0.8, 1.65, env);
-          o.tw = Math.sin(p * Math.PI * 2.5) * 0.32 * env;
-          o.y = env * 0.32;
-          o.lx = -0.34 * hold;
-          o.rx = 0.34 * hold;
-          return;
-        }
-        // ult: มหาตราผนึกเทวะ — Levitate high weaving Bagua whisk arc then snap downward heavenly talisman seal
-        const slam = ss((p - 0.44) / 0.22);
-        o.a0 = p < 0.44 ? lerp(-1.1, -2.68, raise) : lerp(lerp(-2.68, -1.46, slam), -1.1, back);
-        o.a1 = p < 0.44 ? lerp(-0.92, -2.68, raise) : lerp(lerp(-2.68, -1.18, slam), -0.92, back);
-        o.az0 = p < 0.44 ? lerp(0.26, -0.92, raise) : lerp(-0.92, 0.2, slam) * hold;
-        o.az1 = p < 0.44 ? lerp(0.2, 0.92, raise) : lerp(0.92, -0.14, slam) * hold;
-        o.wr = p < 0.44 ? lerp(0.8, 1.32, raise) : lerp(lerp(1.32, 2.38, slam), 0.85, back);
-        o.tw = Math.sin(p * Math.PI * 1.5) * 0.55 * hold;
-        o.ln = (p < 0.44 ? -0.22 * raise : lerp(-0.22, 0.42, slam)) * hold;
-        o.y = env * 0.54;
-        o.lx = -0.46 * hold;
-        o.rx = -0.46 * hold;
-        return;
-      }
-
-      if (ln === 10) {
-        // สายหมัดปราณ (Qi Pugilist)
-        if (skillSlot === 's1') {
-          // หมัดปราณทลายหิน: Chambered rear-fist wind-up then explosive single rock-shattering straight punch
-          const coil = ss(p / 0.28);
-          const punch = ss((p - 0.28) / 0.18);
-          o.a1 = p < 0.28 ? lerp(-0.95, -0.58, coil) : lerp(lerp(-0.58, -1.78, punch), -0.95, back);
-          o.a0 = p < 0.28 ? lerp(-0.95, -1.36, coil) : lerp(lerp(-1.36, -0.48, punch), -0.95, back);
-          o.wr = 0.08;
-          o.tw = (p < 0.28 ? -0.62 * coil : lerp(-0.62, 0.65, punch)) * hold;
-          o.ln = (p < 0.28 ? -0.12 * coil : lerp(-0.12, 0.48, punch)) * hold;
-          o.y = -0.1 * punch * hold;
-          o.lx = -0.54 * hold;
-          o.rx = 0.48 * hold;
-          return;
-        }
-        if (skillSlot === 's2') {
-          // พายุหมัดพยัคฆ์คำราม: Brief crouch gather then roaring 6-hit alternating tiger punch flurry
-          const brace = ss(p / 0.2);
-          const env = Math.sin(p * Math.PI);
-          const jab = p > 0.18 ? Math.sin((p - 0.18) * Math.PI * 6.5) : 0;
-          o.a0 = -1.25 - jab * 0.44;
-          o.a1 = -1.25 + jab * 0.44;
-          o.wr = 0.08;
-          o.tw = (p < 0.18 ? -0.35 * brace : jab * 0.62);
-          o.ln = 0.28 * env;
-          o.y = -0.08 * env;
-          o.lx = -0.48 * env;
-          o.rx = 0.48 * env;
-          return;
-        }
-        // ult: หมัดเซียนสะท้านฟ้า — Deep tiger crouch + explosive leaping sky-breaker punch
-        const coil = ss(p / 0.36);
-        const pounce = ss((p - 0.36) / 0.26);
-        o.a0 = p < 0.36 ? lerp(-0.9, -0.52, coil) : lerp(lerp(-0.52, -1.92, pounce), -0.9, back);
-        o.a1 = p < 0.36 ? lerp(-0.9, -0.52, coil) : lerp(lerp(-0.52, -2.28, pounce), -0.9, back);
-        o.az0 = p < 0.36 ? 0.32 * coil : lerp(0.32, -0.68, pounce) * hold;
-        o.az1 = p < 0.36 ? -0.32 * coil : lerp(-0.32, 0.68, pounce) * hold;
-        o.wr = 0.08;
-        o.tw = (p < 0.36 ? -0.52 * coil : lerp(-0.52, 0.68, pounce)) * hold;
-        o.ln = (p < 0.36 ? 0.36 * coil : lerp(0.36, 0.48, pounce)) * hold;
-        o.y = (p < 0.36 ? -0.2 * coil : Math.sin(Math.min(1, (p - 0.3) / 0.54) * Math.PI) * 0.52) * hold;
-        o.lx = (p < 0.36 ? -0.62 * coil : -0.74) * hold;
-        o.rx = (p < 0.36 ? 0.62 * coil : 0.66) * hold;
-        return;
-      }
-
-      if (ln === 11) {
-        // สายเงา (Shadow Assassin)
-        const sp = ss(p / 0.86);
-        const peak = Math.sin(sp * Math.PI);
-        if (skillSlot === 's1') {
-          // มีดเงาปลิดชีพ: Ultra-low shadow crouch then piercing blink-lunge slash
-          const coil = ss(p / 0.24);
-          const stab = ss((p - 0.24) / 0.18);
-          o.a1 = lerp(-1.04, -1.64, stab) * hold + -1.04 * back;
-          o.a0 = lerp(-0.32, 0.64, stab) * hold + -0.32 * back;
-          o.wr = lerp(1.72, 2.95, stab) * hold + 1.72 * back;
-          o.tw = (p < 0.24 ? -0.56 * coil : lerp(-0.56, 0.64, stab)) * hold;
-          o.ln = (p < 0.24 ? 0.15 * coil : 0.5 * stab) * hold;
-          o.y = -0.14 * hold;
-        } else if (skillSlot === 's2') {
-          // พายุจันทร์เสี้ยวราตรี: Spinning twin-crescent shadow storm
-          const wind = ss(p / 0.2);
-          o.tw = p < 0.2 ? -0.5 * wind : sp * Math.PI * 2;
-          o.a1 = lerp(-1.04, -1.55, peak);
-          o.a0 = -1.2 * peak;
-          o.az0 = -0.58 * peak;
-          o.az1 = 0.85 * peak;
-          o.wr = lerp(1.72, 2.45, peak);
-          o.swy = 1.2 * peak;
-          o.ln = 0.25 * peak;
-          o.y = peak * 0.36;
-        } else {
-          // ult: วิถีเงาดับตะวัน — High airborne phantom spin then descending X-cross eclipse execution
-          const cross = ss((p - 0.46) / 0.22);
-          o.tw = p < 0.46 ? ss(p / 0.46) * Math.PI * 2.5 : lerp(Math.PI * 2.5, Math.PI * 2.5 + 0.52, cross);
-          o.a1 = p < 0.46 ? lerp(-1.04, -2.18, peak) : lerp(lerp(-2.18, -1.66, cross), -1.04, back);
-          o.a0 = p < 0.46 ? lerp(-0.32, -1.96, peak) : lerp(lerp(-1.96, 0.72, cross), -0.32, back);
-          o.az0 = p < 0.46 ? -0.68 * peak : lerp(-0.68, -0.78, cross) * hold;
-          o.az1 = p < 0.46 ? 0.88 * peak : lerp(0.88, 0.78, cross) * hold;
-          o.wr = p < 0.46 ? lerp(1.72, 2.45, peak) : lerp(lerp(2.45, 2.98, cross), 1.72, back);
-          o.swy = 1.25 * peak;
-          o.ln = (p < 0.46 ? 0.14 * peak : lerp(0.14, 0.58, cross)) * hold;
-          o.y = p < 0.46 ? Math.sin((p / 0.46) * Math.PI * 0.5) * 0.68 : lerp(0.68, -0.1, cross) * hold;
-        }
-        o.lx = -0.54 * hold;
-        o.rx = 0.52 * hold;
-        return;
-      }
-
-      if (ln === 12) {
-        // สายยักษ์มรกต (Emerald Titan — cute Hulk smashes & giant roar transformation)
-        if (skillSlot === 's1') {
-          // หมัดยักษ์ปฐพี: wide double-fist beat & heavy ground punch
-          const raise = ss(p / 0.34);
-          const smash = ss((p - 0.34) / 0.2);
-          o.a0 = p < 0.34 ? lerp(-0.95, -2.55, raise) : lerp(lerp(-2.55, -0.55, smash), -0.95, back);
-          o.a1 = o.a0;
-          o.az0 = (p < 0.34 ? -0.45 * raise : 0.24 * smash) * hold;
-          o.az1 = -o.az0;
-          o.wr = 0.14;
-          o.tw = (p < 0.34 ? -0.35 * raise : 0.42 * smash) * hold;
-          o.ln = (p < 0.34 ? -0.25 * raise : 0.55 * smash) * hold;
-          o.y = (p < 0.34 ? 0.16 * raise : -0.14 * smash) * hold;
-        } else if (skillSlot === 's2') {
-          // กระโดดทุบแผ่นดินไหว: big cute Hulk leap & double-arm earthquake smash
-          const jump = ss(p / 0.4);
-          const land = ss((p - 0.4) / 0.24);
-          o.a0 = p < 0.4 ? lerp(-1.0, -2.85, jump) : lerp(lerp(-2.85, -0.32, land), -1.0, back);
-          o.a1 = o.a0;
-          o.az0 = (p < 0.4 ? -0.56 * jump : 0.18 * land) * hold;
-          o.az1 = -o.az0;
-          o.wr = 0.12;
-          o.tw = 0;
-          o.ln = (p < 0.4 ? -0.28 * jump : 0.64 * land) * hold;
-          o.y = p < 0.4 ? Math.sin((p / 0.4) * Math.PI * 0.5) * 0.62 : lerp(0.62, -0.16, land) * hold;
-        } else {
-          // ult: แปลงร่างยักษ์มรกต! — crouched flex gather then explosive roar & twin smash
-          const flex = ss(p / 0.44);
-          const roar = ss((p - 0.44) / 0.24);
-          o.a0 = p < 0.44 ? lerp(-0.9, -1.65, flex) : lerp(lerp(-1.65, -2.92, roar), -0.95, back);
-          o.a1 = o.a0;
-          o.az0 = p < 0.44 ? 0.48 * flex : lerp(0.48, -0.78, roar) * hold;
-          o.az1 = -o.az0;
-          o.wr = 0.12;
-          o.tw = Math.sin(p * Math.PI * 1.4) * 0.34 * hold;
-          o.ln = (p < 0.44 ? 0.4 * flex : -0.35 * roar) * hold;
-          o.y = (p < 0.44 ? -0.24 * flex : 0.48 * Math.sin(Math.min(1, (p - 0.4) / 0.45) * Math.PI)) * hold;
-        }
-        o.lx = -0.6 * hold;
-        o.rx = 0.58 * hold;
-        return;
-      }
-    }
-
-    // ------------------------------------------------------------------
-    // 2. WEAPON-SPECIFIC & LINEAGE-TAILORED BASIC ATTACK MOVES (id = 0..5)
-    // ------------------------------------------------------------------
-    if (animGroup === 'launcher') {
-      // Heavy Antique Steam/Cannon/Gatling Launcher: a1 + wr = 0 points barrel +Z
-      const qUp = ss(p / 0.24);
-      const rec = p > 0.32 ? Math.sin(Math.min(1, (p - 0.32) / 0.26) * Math.PI) : 0;
-      if (id === 2) {
-        // High-angle artillery mortar lob
-        const aim = Math.sin(Math.min(1, p / 0.68) * Math.PI);
-        o.a1 = lerp(-1.46, -2.06, aim) - rec * 0.2;
-        o.wr = lerp(1.46, 1.54, aim);
-        o.a0 = lerp(-1.26, -1.76, aim);
-        o.az0 = 0.4;
-        o.ay0 = -0.32;
-        o.ln = (-0.16 * aim - 0.14 * rec) * hold;
-        o.tw = -0.26 * hold;
-        o.y = -0.06 * aim;
-      } else if (id === 4) {
-        // Braced sweeping gatling spray (left-right pan)
-        const sw = Math.sin(p * Math.PI * 1.5);
-        o.tw = -0.26 + sw * 0.64;
-        o.a1 = -1.48 - rec * 0.2;
-        o.wr = 1.48;
-        o.a0 = -1.28;
-        o.az0 = 0.38;
-        o.az1 = 0.1 + sw * 0.22;
-        o.ay0 = -0.3;
-        o.y = -0.09 * hold;
-      } else if (id === 5) {
-        // Charged heavy bombard shot with knockback
-        const ch = ss(p / 0.38);
-        const fire = p > 0.4 ? Math.sin(Math.min(1, (p - 0.4) / 0.34) * Math.PI) : 0;
-        o.a1 = lerp(-1.46, -1.62, ch) - fire * 0.34;
-        o.wr = lerp(1.46, 1.52, ch) + fire * 0.16;
-        o.a0 = lerp(-1.26, -1.52, ch) + fire * 0.26;
-        o.az0 = 0.42;
-        o.ay0 = -0.34;
-        o.tw = lerp(-0.26, -0.44, ch) * hold;
-        o.ln = (0.2 * ch - 0.32 * fire) * hold;
-        o.y = (-0.1 * ch + 0.12 * fire) * hold;
-      } else {
-        // Braced steam/cannon snap shots (id 0, 1, 3)
-        const crouch = id === 3 ? -0.1 : -0.05;
-        o.a1 = -1.48 - rec * 0.28;
-        o.wr = 1.48 + rec * 0.12;
-        o.a0 = -1.28 - qUp * 0.16 + rec * 0.18;
-        o.az0 = 0.38;
-        o.az1 = id === 1 ? 0.2 : 0.08;
-        o.ay0 = -0.32;
-        o.tw = (-0.26 + (id === 1 ? 0.22 * qUp : 0)) * hold;
-        o.ln = (0.18 - 0.22 * rec) * hold;
-        o.y = crouch * hold;
-      }
-      o.lx = -0.4 * hold;
-      o.rx = 0.4 * hold;
-      return;
-    }
-
-    if (animGroup === 'bot') {
-      // Antique Robot on forearm dock: keeps a1 + wr ≈ 0 so little robot stays upright facing +Z!
-      const qUp = ss(p / 0.24);
-      const fire = p > 0.32 ? Math.sin(Math.min(1, (p - 0.32) / 0.26) * Math.PI) : 0;
-      if (id === 2) {
-        // Robot hop-slam laser pulse
-        const hop = Math.sin(Math.min(1, p / 0.62) * Math.PI);
-        o.a1 = lerp(-1.32, -1.78, hop);
-        o.wr = lerp(1.32, 1.78, hop);
-        o.a0 = -1.22;
-        o.az0 = 0.28;
-        o.ln = (hop < 0.5 ? -0.1 : 0.24) * hop;
-        o.y = hop * 0.18;
-      } else if (id === 4) {
-        // Robot hovers left-right firing twin gear-bolts
-        const sw = Math.sin(p * Math.PI * 1.6);
-        o.tw = -0.18 + sw * 0.65;
-        o.a1 = -1.42 - fire * 0.16;
-        o.wr = 1.42 + fire * 0.16;
-        o.a0 = -1.12;
-        o.az0 = 0.34;
-        o.az1 = 0.12 + sw * 0.25;
-        o.y = Math.abs(sw) * 0.08;
-      } else if (id === 5) {
-        // Overclocked automaton burst
-        const ch = ss(p / 0.38);
-        const rel = p > 0.4 ? Math.sin(Math.min(1, (p - 0.4) / 0.34) * Math.PI) : 0;
-        o.a1 = lerp(-1.32, -1.86, ch) - rel * 0.24;
-        o.wr = lerp(1.32, 1.86, ch) + rel * 0.18;
-        o.a0 = lerp(-1.04, -1.72, ch) * hold;
-        o.az0 = lerp(0.34, -0.35, ch) * hold;
-        o.ln = (-0.12 * ch + 0.24 * rel) * hold;
-        o.y = rel * 0.16;
-      } else {
-        // Standard bot laser/rivet deploy + left-hand command point (id 0, 1, 3)
-        o.a1 = lerp(-1.32, -1.52, qUp) - fire * 0.16;
-        o.wr = lerp(1.32, 1.52, qUp) + fire * 0.16;
-        o.a0 = id === 3 ? lerp(-1.04, -1.58, qUp) : -1.08 + fire * 0.14;
-        o.az0 = id === 3 ? 0.12 : 0.34;
-        o.az1 = id === 1 ? -0.16 * qUp : 0.1;
-        o.tw = (-0.18 + (id === 1 ? 0.24 * qUp : 0)) * hold;
-        o.ln = (0.12 * qUp - 0.14 * fire) * hold;
-      }
-      o.lx = -0.34 * hold;
-      o.rx = 0.34 * hold;
-      return;
-    }
-    if (animGroup === 'bow') {
-      // Spirit Bow / Crossbow: bolt points +Z when a1 + wr == 0
-      const qUp = ss(p / 0.24);
-      const rec = p > 0.34 ? Math.sin(Math.min(1, (p - 0.34) / 0.24) * Math.PI) : 0;
-      if (id === 2) {
-        const sky = Math.sin(Math.min(1, p / 0.72) * Math.PI);
-        o.a1 = lerp(-1.52, -1.96, sky) - rec * 0.14;
-        o.wr = lerp(1.52, 1.28, sky);
-        o.a0 = lerp(-1.38, -1.78, sky);
-        o.az0 = 0.52;
-        o.az1 = 0.12;
-        o.ln = -0.18 * sky;
-        o.tw = -0.26 * hold;
-        o.y = 0.04 * sky;
-      } else if (id === 4) {
-        // Crouched wide fan sweep shot (no spin)
-        const sw = Math.sin(p * Math.PI * 1.5);
-        o.tw = -0.38 + sw * 0.55;
-        o.a1 = -1.52 - rec * 0.18;
-        o.wr = 1.52;
-        o.a0 = -1.38;
-        o.az0 = 0.5;
-        o.az1 = 0.12 + sw * 0.2;
-        o.y = -0.09 * hold;
-      } else if (id === 5) {
-        const ch = ss(p / 0.4);
-        const fire = p > 0.42 ? Math.sin(Math.min(1, (p - 0.42) / 0.34) * Math.PI) : 0;
-        o.a1 = lerp(-1.5, -1.42, ch) - fire * 0.3;
-        o.wr = lerp(1.5, 1.44, ch) + fire * 0.12;
-        o.a0 = lerp(-1.36, -1.58, ch) + fire * 0.22;
-        o.az0 = 0.54;
-        o.az1 = 0.12;
-        o.tw = lerp(-0.28, -0.46, ch) * hold;
-        o.ln = (0.16 * ch - 0.26 * fire) * hold;
-        o.y = fire * 0.1;
-      } else {
-        const aimAngle = id === 1 ? 0.18 : 0;
-        o.a1 = -1.52 - rec * 0.22;
-        o.wr = 1.52 + rec * 0.08;
-        o.a0 = -1.38 - qUp * 0.12 + rec * 0.14;
-        o.az0 = 0.52;
-        o.az1 = 0.12 + aimAngle * (1 - qUp * 0.5);
-        o.ay0 = -0.38;
-        o.ay1 = 0.14;
-        o.tw = (-0.34 + (id === 1 ? 0.24 * qUp : 0)) * hold;
-        o.ln = (0.18 - 0.18 * rec) * hold;
-      }
-      o.lx = -0.38 * hold;
-      o.rx = 0.38 * hold;
-      return;
-    }
-
-    if (animGroup === 'gauntlet') {
-      // Repulsor Gauntlet: when a1 = -1.55 and wr = 0, palm emitter aims straight +Z
-      const rec = p > 0.34 ? Math.sin(Math.min(1, (p - 0.34) / 0.24) * Math.PI) : 0;
-      const isTac = ln === 4;
-      if (id < 2) {
-        const dir = id === 0 ? 1 : -1;
-        o.a1 = lerp(isTac ? -1.42 : -1.24, -1.56, up) * hold - rec * 0.22 + -1.2 * back;
-        o.wr = 0.04;
-        o.az1 = lerp(0.22, -0.25 * dir, go) * hold + 0.22 * back;
-        o.a0 = isTac ? -1.24 : lerp(-1.08, -0.55, up) * hold + -1.08 * back;
-        o.az0 = isTac ? 0.24 : -0.24;
-        o.tw = (isTac ? -0.34 : -0.22 * dir * up + 0.32 * dir * go) * hold;
-        o.ln = (0.2 * go - 0.12 * rec) * hold;
-      } else if (id === 2) {
-        const wind = ss(p / 0.38);
-        const smash = ss((p - 0.38) / 0.22);
-        o.a1 = p < 0.38 ? lerp(-1.24, -2.85, wind) : lerp(lerp(-2.85, -0.78, smash), -1.24, back);
-        o.wr = 0.08;
-        o.a0 = p < 0.38 ? lerp(-1.08, -1.45, wind) : lerp(-0.65, -1.08, back);
-        o.ln = (p < 0.38 ? -0.2 * wind : 0.5 * smash) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.58) * Math.PI) * (isTac ? 0.16 : 0.38);
-      } else if (id === 3) {
-        const thr = ss((p - 0.22) / 0.2);
-        o.a1 = lerp(-1.24, -1.58, thr) * hold + -1.24 * back;
-        o.wr = 0;
-        o.a0 = lerp(-1.08, -0.3, thr) * hold;
-        o.az0 = -0.35;
-        o.az1 = 0.08;
-        o.ln = (isTac ? 0.24 : 0.48) * thr * hold;
-      } else {
-        const ch = ss(p / 0.38);
-        const fire = p > 0.4 ? Math.sin(Math.min(1, (p - 0.4) / 0.34) * Math.PI) : 0;
-        o.a1 = lerp(-1.24, -1.56, ch) - fire * 0.18;
-        o.a0 = lerp(-1.08, -1.56, ch) - fire * 0.18;
-        o.wr = 0;
-        o.az0 = -0.18;
-        o.az1 = 0.18;
-        o.ln = (0.14 * ch - 0.26 * fire) * hold;
-        o.y = fire * 0.12;
-      }
-      o.lx = -0.36 * hold;
-      o.rx = 0.36 * hold;
-      return;
-    }
-
-    if (animGroup === 'wand') {
-      const isTac = ln === 4;
-      if (id < 2) {
-        const dir = id === 0 ? 1 : -1;
-        o.a1 = lerp(-1.08, -1.58, go) * hold + -1.08 * back;
-        o.wr = lerp(1.48, 2.0, go) * hold + 1.48 * back;
-        o.az1 = lerp(0.45 * dir, -0.42 * dir, go) * hold + 0.14 * back;
-        o.a0 = isTac ? -1.05 : -1.24;
-        o.az0 = isTac ? 0.32 : 0.24;
-        o.tw = (isTac ? -0.32 : lerp(-0.24 * dir, 0.28 * dir, go)) * hold;
-        o.ln = 0.18 * go * hold;
-      } else if (id === 2) {
-        o.a1 = p < 0.36 ? lerp(-1.08, -2.5, ss(p / 0.36)) : lerp(lerp(-2.5, -1.48, ss((p - 0.36) / 0.24)), -1.08, back);
-        o.wr = lerp(1.4, 1.85, go) * hold + 1.5 * back;
-        o.a0 = -1.25;
-        o.y = Math.sin(Math.min(1, p / 0.55) * Math.PI) * (isTac ? 0.08 : 0.22);
-      } else if (id === 3) {
-        const thr = ss((p - 0.22) / 0.18);
-        o.a1 = lerp(-1.08, -1.58, thr) * hold + -1.08 * back;
-        o.wr = lerp(1.5, 1.68, thr) * hold + 1.5 * back;
-        o.az1 = 0.06;
-        o.ln = 0.28 * thr * hold;
-      } else {
-        const ch = ss(p / 0.36);
-        const rel = ss((p - 0.36) / 0.28);
-        o.a1 = lerp(-1.08, -2.55, ch) * (1 - rel * 0.35) * hold + -1.08 * back;
-        o.wr = lerp(1.4, 1.85, rel);
-        o.a0 = lerp(-0.8, -2.1, ch) * hold;
-        o.ln = lerp(-0.22, 0.2, rel) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.68) * Math.PI) * (isTac ? 0.1 : 0.26);
-      }
-      o.lx = -0.34 * hold;
-      o.rx = 0.34 * hold;
-      return;
-    }
-
-    if (animGroup === 'hammer') {
-      const isBody = ln === 1;
-      if (id < 2) {
-        const dir = id === 0 ? 1 : -1;
-        const wind = ss(p / 0.34);
-        const smash = ss((p - 0.34) / 0.24);
-        o.a1 =
-          p < 0.34
-            ? lerp(-0.88, id === 0 ? -2.38 : -2.22, wind)
-            : lerp(lerp(id === 0 ? -2.38 : -2.22, -0.64, smash), -0.88, back);
-        o.wr =
-          p < 0.34
-            ? lerp(1.48, 1.16, wind)
-            : lerp(lerp(1.16, 2.42, smash), 1.48, back);
-        o.az1 =
-          (p < 0.34 ? lerp(0.16, -0.22 * dir, wind) : lerp(-0.22 * dir, 0.24 * dir, smash)) * hold +
-          0.16 * back;
-        o.tw = (p < 0.34 ? -0.34 * dir * wind : lerp(-0.34 * dir, 0.38 * dir, smash)) * hold;
-        o.swy = dir * 0.14 * hold;
-        o.swz = dir * 0.12 * hold;
-        o.ln = (p < 0.34 ? -0.18 * wind : 0.36 * smash) * hold;
-        o.a0 = isBody ? o.a1 * 0.62 : o.a1 * 0.88;
-        o.az0 = isBody ? -0.24 : 0.34;
-        o.y = Math.sin(Math.min(1, p / 0.62) * Math.PI) * (isBody ? 0.14 : 0.18);
-      } else if (id === 2) {
-        const wind = ss(p / 0.42);
-        const smash = ss((p - 0.42) / 0.2);
-        o.a1 = p < 0.42 ? lerp(-0.88, -2.95, wind) : lerp(lerp(-2.95, -0.52, smash), -0.88, back);
-        o.wr = p < 0.42 ? lerp(1.48, 1.12, wind) : lerp(lerp(1.12, 2.55, smash), 1.48, back);
-        o.ln = (p < 0.42 ? -0.3 * wind : 0.56 * smash) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.58) * Math.PI) * (isBody ? 0.34 : 0.46);
-        o.a0 = isBody ? o.a1 * 0.58 : o.a1 * 0.9;
-        o.az0 = isBody ? -0.22 : 0.34;
-        o.az1 = isBody ? 0.08 : -0.18;
-      } else if (id === 3) {
-        const thr = ss((p - 0.24) / 0.2);
-        o.a1 = lerp(-0.88, -1.56, thr) * hold + -0.88 * back;
-        o.wr = lerp(1.48, 1.65, thr) * hold + 1.48 * back;
-        o.ln = (p < 0.24 ? -0.18 * ss(p / 0.24) : lerp(-0.18, 0.56, thr)) * hold;
-        o.tw = lerp(-0.35, 0.32, thr) * hold;
-        o.a0 = lerp(-0.78, isBody ? -0.35 : -1.15, thr);
-        o.az0 = isBody ? -0.3 : 0.32;
-        o.az1 = 0.1;
-      } else {
-        const rise = ss((p - 0.28) / 0.28);
-        o.a1 = p < 0.28 ? lerp(-0.88, 0.35, up) : lerp(lerp(0.35, -2.85, rise), -0.88, back);
-        o.wr = p < 0.28 ? lerp(1.48, 2.1, up) : lerp(lerp(2.1, 1.25, rise), 1.48, back);
-        o.ln = (p < 0.28 ? 0.25 * up : lerp(0.25, -0.24, rise)) * hold;
-        o.a0 = isBody ? -0.85 : o.a1 * 0.9;
-        o.y = Math.sin(Math.min(1, p / 0.68) * Math.PI) * 0.32;
-      }
-      o.lx = -0.5 * hold;
-      o.rx = 0.46 * hold;
-      return;
-    }
-
-    if (animGroup === 'alchemy') {
-      if (id < 2) {
-        const dir = id === 0 ? 1 : -1;
-        o.a1 = lerp(-0.64, -1.24, go) * hold + -0.64 * back;
-        o.wr = lerp(0.42, id === 0 ? 1.52 : 1.08, go) * hold + 0.42 * back;
-        o.az1 = lerp(0.38 * dir, -0.32 * dir, go) * hold + 0.14 * back;
-        o.a0 = lerp(-0.78, -1.16, go) * hold + -0.78 * back;
-        o.az0 = lerp(-0.22, 0.28, go) * hold;
-        o.tw = lerp(-0.24 * dir, 0.3 * dir, go) * hold;
-        o.ln = 0.14 * go * hold;
-        o.y = Math.sin(p * Math.PI) * 0.05;
-      } else if (id === 2) {
-        o.a1 = p < 0.36 ? lerp(-0.64, -2.08, ss(p / 0.36)) : lerp(lerp(-2.08, -1.12, ss((p - 0.36) / 0.26)), -0.64, back);
-        o.wr = p < 0.36 ? lerp(0.42, 0.18, ss(p / 0.36)) : lerp(lerp(0.18, 1.85, ss((p - 0.36) / 0.26)), 0.42, back);
-        o.a0 = p < 0.36 ? lerp(-0.78, -1.45, ss(p / 0.36)) : lerp(-0.92, -0.78, back);
-        o.az0 = lerp(-0.18, 0.34, up) * hold;
-        o.az1 = -0.18 * hold;
-        o.ln = (p < 0.36 ? -0.12 * up : 0.22 * ss((p - 0.36) / 0.26)) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.56) * Math.PI) * 0.12;
-      } else if (id === 3) {
-        const thr = ss((p - 0.24) / 0.22);
-        o.a1 = lerp(-0.64, -0.94, thr) * hold + -0.64 * back;
-        o.wr = lerp(0.42, 0.88, thr) * hold + 0.42 * back;
-        o.a0 = lerp(-0.78, -1.68, thr) * hold + -0.78 * back;
-        o.az0 = 0.32 * thr;
-        o.az1 = 0.28 * thr;
-        o.tw = 0.42 * thr * hold;
-        o.ln = 0.18 * thr * hold;
-      } else {
-        const ch = ss(p / 0.38);
-        const rel = ss((p - 0.38) / 0.28);
-        o.a1 = lerp(-0.64, -2.38, ch) * (1 - rel * 0.35) * hold + -0.64 * back;
-        o.a0 = lerp(-0.78, -2.28, ch) * (1 - rel * 0.35) * hold + -0.78 * back;
-        o.wr = lerp(0.42, 1.05, rel);
-        o.az0 = lerp(0.16, -0.52, rel) * hold;
-        o.az1 = lerp(0.14, 0.58, rel) * hold;
-        o.ln = lerp(-0.18, 0.14, rel) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.7) * Math.PI) * 0.22;
-      }
-      o.lx = -0.28 * hold;
-      o.rx = 0.28 * hold;
-      return;
-    }
-
-    if (animGroup === 'staff') {
-      if (id < 2) {
-        const dir = id === 0 ? 1 : -1;
-        o.a1 = lerp(-0.92, -1.62, go) * hold + -0.92 * back;
-        o.wr = lerp(0.95, 1.95, go) * hold + 0.78 * back;
-        o.az1 = lerp(0.55 * dir, -0.55 * dir, go) * hold + 0.24 * back;
-        o.a0 = lerp(-1.18, -1.42, go) * hold + -1.18 * back;
-        o.az0 = lerp(-0.2, 0.35, go) * hold;
-        o.tw = lerp(-0.32 * dir, 0.42 * dir, go) * hold;
-        o.ln = 0.18 * go * hold;
-        o.y = 0.03 + Math.sin(p * Math.PI) * 0.07;
-      } else if (id === 2) {
-        o.a1 = p < 0.38 ? lerp(-0.92, -2.55, ss(p / 0.38)) : lerp(lerp(-2.55, -1.25, ss((p - 0.38) / 0.24)), -0.92, back);
-        o.wr = p < 0.38 ? lerp(0.8, 0.55, ss(p / 0.38)) : lerp(lerp(0.55, 2.05, ss((p - 0.38) / 0.24)), 0.78, back);
-        o.a0 = p < 0.38 ? lerp(-1.18, -2.15, ss(p / 0.38)) : lerp(-1.18, -1.18, back);
-        o.az0 = lerp(-0.15, 0.38, up) * hold;
-        o.az1 = 0.16;
-        o.ln = (p < 0.38 ? -0.22 * up : 0.28 * ss((p - 0.38) / 0.24)) * hold;
-        o.y = 0.04 + Math.sin(Math.min(1, p / 0.55) * Math.PI) * 0.22;
-      } else if (id === 3) {
-        const thr = ss((p - 0.26) / 0.2);
-        o.a1 = lerp(-1.05, -1.58, thr) * hold + -0.92 * back;
-        o.wr = lerp(0.9, 1.72, thr) * hold + 0.78 * back;
-        o.a0 = lerp(-1.18, -1.45, thr) * hold;
-        o.az0 = 0.36 * thr;
-        o.az1 = 0.1;
-        o.tw = -0.22 * thr * hold;
-        o.ln = 0.22 * thr * hold;
-        o.y = 0.04;
-      } else {
-        const ch = ss(p / 0.38);
-        const rel = ss((p - 0.38) / 0.28);
-        o.a1 = lerp(-0.92, -2.65, ch) * (1 - rel * 0.45) * hold + -0.92 * back;
-        o.a0 = lerp(-1.18, -2.55, ch) * (1 - rel * 0.42) * hold + -1.18 * back;
-        o.wr = lerp(0.75, 1.25, rel);
-        o.az0 = lerp(0.2, -0.45, rel) * hold;
-        o.az1 = lerp(0.18, 0.55, rel) * hold;
-        o.ln = lerp(-0.26, 0.18, rel) * hold;
-        o.y = 0.05 + Math.sin(Math.min(1, p / 0.7) * Math.PI) * 0.3;
-      }
-      o.lx = -0.3 * hold;
-      o.rx = 0.3 * hold;
-      return;
-    }
-
-    if (animGroup === 'shield') {
-      if (id < 2) {
-        const dir = id === 0 ? 1 : -1;
-        const sweep = p < 0.34 ? -0.75 * dir * up : lerp(-0.75 * dir, 0.92 * dir, go) * hold;
-        o.tw = (p < 0.34 ? -0.58 * dir * up : lerp(-0.58 * dir, 0.78 * dir, go)) * hold + 0.18 * back;
-        o.a1 = lerp(-1.28, -1.52, go) * hold + -1.28 * back;
-        o.az1 = lerp(-0.26, sweep, 1 - back) + -0.26 * back;
-        o.ay1 = 0.22;
-        o.wr = lerp(1.38, 1.56, go) * hold + 1.38 * back;
-        o.swy = (0.24 + dir * 0.42 * go) * hold + 0.24 * back;
-        o.swz = 0.18 * dir * hold;
-        o.ln = (0.3 * go + 0.12) * hold;
-        o.a0 = lerp(-0.86, -1.18, go) * hold + -0.86 * back;
-        o.az0 = -0.22;
-        o.y = -0.07 * hold;
-      } else if (id === 2) {
-        const wind = ss(p / 0.38);
-        const smash = ss((p - 0.38) / 0.22);
-        o.a1 = p < 0.38 ? lerp(-1.28, -2.52, wind) : lerp(lerp(-2.52, -0.72, smash), -1.28, back);
-        o.wr = p < 0.38 ? lerp(1.38, 1.05, wind) : lerp(lerp(1.05, 2.35, smash), 1.38, back);
-        o.az1 = -0.24;
-        o.swy = 0.18;
-        o.ln = (p < 0.38 ? -0.22 * wind : 0.48 * smash) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.56) * Math.PI) * 0.26;
-        o.a0 = lerp(-0.86, -1.35, wind) * hold;
-        o.az0 = -0.18;
-      } else if (id === 3) {
-        const thr = ss((p - 0.22) / 0.2);
-        o.a1 = lerp(-1.28, -1.52, thr) * hold + -1.28 * back;
-        o.wr = lerp(1.38, 1.54, thr) * hold + 1.38 * back;
-        o.az1 = -0.32 * hold - 0.26 * back;
-        o.ay1 = 0.22;
-        o.swy = 0.12;
-        o.ln = (p < 0.22 ? -0.16 * ss(p / 0.22) : lerp(-0.16, 0.58, thr)) * hold;
-        o.tw = lerp(-0.22, 0.24, thr) * hold;
-        o.a0 = lerp(-0.86, -0.45, thr) * hold;
-        o.az0 = -0.25;
-        o.y = -0.08 * thr * hold;
-      } else {
-        const rise = ss((p - 0.3) / 0.28);
-        o.a1 = p < 0.3 ? lerp(-1.1, -0.38, up) : lerp(lerp(-0.38, -2.42, rise), -1.28, back);
-        o.wr = p < 0.3 ? lerp(1.4, 1.75, up) : lerp(lerp(1.75, 1.15, rise), 1.38, back);
-        o.az1 = -0.26;
-        o.swy = 0.18;
-        o.ln = (p < 0.3 ? 0.28 * up : lerp(0.28, -0.2, rise)) * hold;
-        o.tw = lerp(0.32, -0.22, rise) * hold;
-        o.a0 = lerp(-0.7, -1.48, rise) * hold;
-        o.az0 = -0.18;
-        o.y = Math.sin(Math.min(1, p / 0.68) * Math.PI) * 0.22;
-      }
-      o.lx = -0.5 * hold;
-      o.rx = 0.46 * hold;
-      return;
-    }
-
-    // Sword: differentiate Novice (ln === -1) vs Swordmaster (ln === 0)
-    if (ln < 0) {
-      // Novice: grounded, stiff beginner cuts & pokes (no flying/spinning acrobatics)
-      if (id < 2 || id === 4) {
-        const dir = id === 1 ? -1 : 1;
-        const sweep = p < 0.34 ? -0.65 * dir * up : lerp(-0.65 * dir, 0.72 * dir, go) * hold;
-        o.tw = (p < 0.34 ? -0.42 * dir * up : lerp(-0.42 * dir, 0.52 * dir, go)) * hold;
-        o.a1 = lerp(-1.1, -1.35, go) * hold + -0.86 * back;
-        o.az1 = lerp(0.14, sweep, 1 - back) + 0.14 * back;
-        o.wr = lerp(1.65, 1.5, go) * hold + 1.48 * back;
-        o.swy = dir * 0.65 * hold;
-        o.ln = 0.14 * go * hold;
-        o.a0 = -0.82;
-        o.az0 = 0.12;
-        o.y = -0.02 * hold;
-      } else if (id === 2) {
-        // Basic rookie overhead chop with small hop
-        const wind = ss(p / 0.38);
-        const smash = ss((p - 0.38) / 0.24);
-        o.a1 = p < 0.38 ? lerp(-0.86, -2.35, wind) : lerp(lerp(-2.35, -0.72, smash), -0.86, back);
-        o.wr = p < 0.38 ? 1.25 : lerp(1.25, 2.2, smash) * hold + 1.48 * back;
-        o.ln = (p < 0.38 ? -0.14 * wind : 0.32 * smash) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.56) * Math.PI) * 0.16;
-        o.a0 = o.a1 * 0.75;
-      } else if (id === 3) {
-        // Straight rookie poke
-        const thr = ss((p - 0.26) / 0.2);
-        o.a1 = lerp(-0.92, -1.48, thr) * hold + -0.86 * back;
-        o.wr = lerp(1.55, 2.75, thr) * hold + 1.48 * back;
-        o.ln = 0.28 * thr * hold;
-        o.a0 = -0.78;
-      } else {
-        // Upward rookie cut
-        const rise = ss((p - 0.3) / 0.26);
-        o.a1 = p < 0.3 ? lerp(-0.86, 0.22, up) : lerp(lerp(0.22, -2.18, rise), -0.86, back);
-        o.wr = lerp(1.48, 1.85, rise) * hold + 1.48 * back;
-        o.ln = (0.18 * up - 0.14 * rise) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.6) * Math.PI) * 0.12;
-      }
-      o.lx = -0.34 * hold;
-      o.rx = 0.32 * hold;
-      return;
-    }
-
-    // สายกระบี่ (ln === 0) fast, sweeping, left sword-seal extended + per-weapon nuance
-    const isKatana = weaponStyle === 'katana_crimson' || weaponStyle === 'dagger_shadow';
-    const isGreatsword =
-      weaponStyle === 'greatsword_dragon' ||
-      weaponStyle === 'greatsword_colossus' ||
-      weaponStyle === 'greatsword_abyss';
-    const isTwinLotus = weaponStyle === 'sword_lotus_twin';
-    const isHalberd = weaponStyle === 'halberd_sky' || weaponStyle === 'spear_azure';
-    if (id < 2) {
-      const dir = id === 0 ? 1 : -1;
-      const sweep = p < 0.34 ? -0.98 * dir * up : lerp(-0.98 * dir, 1.12 * dir, go) * hold;
-      o.tw = (p < 0.34 ? -0.82 * dir * up : lerp(-0.82 * dir, 0.98 * dir, go)) * hold;
-      o.a1 = lerp(-1.42, -1.48, go) * hold + -1.04 * back;
-      o.az1 = lerp(0.2, sweep * (isGreatsword ? 1.18 : 1), 1 - back) + 0.2 * back;
-      o.wr = lerp(isKatana ? 2.45 : 2.2, isKatana ? 2.02 : 1.78, go) * hold + 1.72 * back;
-      o.swy = dir * (isGreatsword ? 1.32 : 1.18) * hold;
-      o.swz = 0.34 * dir * hold;
-      o.ln = (0.26 * go + (isKatana ? 0.24 : 0.16)) * hold;
-      o.a0 = isGreatsword ? o.a1 * 0.72 : isTwinLotus ? lerp(-0.5, -1.35, go) * hold : -0.32;
-      o.az0 = isTwinLotus ? -0.68 * dir * go : -0.48;
-      o.y = (isKatana ? -0.11 : -0.06) * hold;
-    } else if (id === 2) {
-      const wind = ss(p / 0.4);
-      const smash = ss((p - 0.4) / 0.22);
-      o.a1 = p < 0.4 ? lerp(-1.04, -2.9, wind) : lerp(lerp(-2.9, -0.56, smash), -1.04, back);
-      o.wr = p < 0.4 ? lerp(1.72, 1.15, wind) : lerp(lerp(1.15, 2.78, smash), 1.72, back);
-      o.ln = (p < 0.4 ? -0.28 * wind : 0.5 * smash) * hold;
-      o.y = Math.sin(Math.min(1, p / 0.56) * Math.PI) * (isGreatsword ? 0.56 : 0.48);
-      o.a0 = o.a1 * (isGreatsword ? 0.88 : 0.72);
-      o.az0 = -0.24;
-      o.az1 = 0.06;
-    } else if (id === 3) {
-      const thr = ss((p - 0.24) / 0.18);
-      o.a1 = lerp(-1.15, -1.56, thr) * hold + -1.04 * back;
-      o.wr = lerp(1.85, isHalberd ? 2.65 : 3.05, thr) * hold + 1.72 * back;
-      o.ln = (p < 0.24 ? -0.18 * ss(p / 0.24) : lerp(-0.18, isHalberd ? 0.66 : 0.58, thr)) * hold;
-      o.tw = lerp(-0.46, 0.38, thr) * hold;
-      o.a0 = isHalberd ? lerp(-0.85, -1.35, thr) : lerp(-0.32, 0.55, thr);
-      o.az0 = isHalberd ? 0.24 : -0.52;
-      o.az1 = -0.12 * thr * hold;
-      o.y = (isKatana ? -0.14 : -0.09) * thr * hold;
-    } else if (id === 4) {
-      const sp = ss(p / 0.88);
-      const peak = Math.sin(sp * Math.PI);
-      o.tw = sp * Math.PI * 2;
-      o.a1 = lerp(-1.05, -1.52, peak);
-      o.az1 = lerp(0.2, 0.92, peak);
-      o.wr = lerp(1.72, 2.42, peak);
-      o.swy = 1.2 * peak;
-      o.swz = 0.28 * peak;
-      o.ln = 0.2 * peak;
-      o.a0 = -1.05;
-      o.az0 = -0.55 * peak;
-      o.y = peak * 0.32;
-      o.lx = -0.44 * peak;
-      o.rx = 0.44 * peak;
-      return;
-    } else {
-      const rise = ss((p - 0.32) / 0.28);
-      o.a1 = p < 0.32 ? lerp(-1.04, 0.48, up) : lerp(lerp(0.48, -2.8, rise), -1.04, back);
-      o.wr = p < 0.32 ? lerp(1.72, 2.38, up) : lerp(lerp(2.38, 1.32, rise), 1.72, back);
-      o.ln = (p < 0.32 ? 0.3 * up : lerp(0.3, -0.28, rise)) * hold;
-      o.tw = lerp(0.48, -0.38, rise) * hold;
-      o.a0 = isTwinLotus ? lerp(-0.38, -1.45, rise) : -0.38;
-      o.az0 = -0.42;
-      o.az1 = 0.12;
-      o.y = Math.sin(Math.min(1, p / 0.68) * Math.PI) * 0.3;
-    }
-    o.lx = -0.52 * hold;
-    o.rx = 0.46 * hold;
+  private getCombatFxCtx(): CombatFxContext {
+    this._fxCtx.skins = this.getSkinState();
+    return this._fxCtx;
   }
 
   private resolveWeaponFxPoints(
@@ -9239,459 +6721,7 @@ export class SectSystem {
     tz: number,
     yaw: number
   ) {
-    const pts = this._wPts;
-    const ep = getWeaponEmitPoints(a.wStyle ?? d.eq?.weapon?.style, d.ln);
-    const fx = Math.sin(yaw);
-    const fz = Math.cos(yaw);
-    const rx = Math.cos(yaw);
-    const rz = -Math.sin(yaw);
-
-    if (a.grp.visible && a.sw) {
-      a.grp.position.set(px, py, pz);
-      a.grp.updateMatrixWorld(true);
-      a.sw.localToWorld(pts.guard.set(ep.guard[0], ep.guard[1], ep.guard[2]));
-      a.sw.localToWorld(pts.mid.set(ep.mid[0], ep.mid[1], ep.mid[2]));
-      a.sw.localToWorld(pts.tip.set(ep.tip[0], ep.tip[1], ep.tip[2]));
-      a.sw.localToWorld(pts.cast.set(ep.cast[0], ep.cast[1], ep.cast[2]));
-
-      if (ep.alt) {
-        a.sw.localToWorld(pts.alt.set(ep.alt[0], ep.alt[1], ep.alt[2]));
-        pts.hasAlt = true;
-      } else {
-        pts.alt.copy(pts.cast);
-        pts.hasAlt = false;
-      }
-
-      if (ep.altL) {
-        a.sw.localToWorld(pts.altL.set(ep.altL[0], ep.altL[1], ep.altL[2]));
-        pts.hasAltL = true;
-      } else {
-        pts.altL.copy(pts.cast);
-        pts.hasAltL = false;
-      }
-
-      pts.slash.set(lerp(px, pts.guard.x, 0.45), pts.mid.y, lerp(pz, pts.guard.z, 0.45));
-
-      const leftHandMount = a.forearm?.[0] || a.arm[0];
-      if (leftHandMount) {
-        leftHandMount.localToWorld(pts.leftHand.set(0, a.forearm?.[0] ? -0.215 : -0.345, 0.02));
-        pts.hasLeftHand = true;
-      } else {
-        pts.leftHand.set(px - rx * 0.12 + fx * 0.16, py + 0.31, pz - rz * 0.12 + fz * 0.16);
-        pts.hasLeftHand = false;
-      }
-
-      if (a.body) {
-        a.body.localToWorld(pts.chest.set(0, 0.82, 0.18));
-        pts.hasChest = true;
-      } else {
-        pts.chest.set(px + fx * 0.08, py + 0.3, pz + fz * 0.08);
-        pts.hasChest = false;
-      }
-    } else {
-      pts.guard.set(px + fx * 0.15, py + 0.3, pz + fz * 0.15);
-      pts.mid.set(px + fx * 0.24, py + 0.33, pz + fz * 0.24);
-      pts.tip.set(px + fx * 0.36, py + 0.35, pz + fz * 0.36);
-      pts.cast.set(px + fx * 0.28, py + 0.35, pz + fz * 0.28);
-      pts.alt.set(px + fx * 0.26 + rx * 0.08, py + 0.35, pz + fz * 0.26 + rz * 0.08);
-      pts.altL.set(px + fx * 0.26 - rx * 0.08, py + 0.35, pz + fz * 0.26 - rz * 0.08);
-      pts.slash.set(px + fx * 0.08, py + 0.33, pz + fz * 0.08);
-      pts.leftHand.set(px - rx * 0.12 + fx * 0.16, py + 0.31, pz - rz * 0.12 + fz * 0.16);
-      pts.chest.set(px + fx * 0.08, py + 0.3, pz + fz * 0.08);
-      pts.hasAlt = false;
-      pts.hasAltL = false;
-      pts.hasLeftHand = false;
-      pts.hasChest = false;
-    }
-
-    if (a.tur && a.tur.visible) {
-      const turOffX = a.tur.userData?.isTower ? 0.65 : 0.9;
-      const turOffZ = a.tur.userData?.isTower ? 0.52 : 0.7;
-      const turYaw = Math.atan2(tx - (px - turOffX), tz - (pz + turOffZ));
-      const kick = (a.turRecoil || 0) * (a.tur.userData?.isTower ? 0.12 : 0.14);
-      a.tur.position.set(px - turOffX - Math.sin(turYaw) * kick, ty, pz + turOffZ - Math.cos(turYaw) * kick);
-      a.tur.rotation.y = turYaw;
-      a.tur.updateMatrixWorld(true);
-      a.tur.localToWorld(pts.turret.set(0, 0.3, 0.56));
-      pts.hasTurret = true;
-    } else {
-      pts.hasTurret = false;
-    }
-
-    return pts;
-  }
-
-  private emitLineageSkillFx(
-    ln: number,
-    slot: SkillSlotKey,
-    px: number,
-    py: number,
-    pz: number,
-    tx: number,
-    ty: number,
-    tz: number,
-    yaw: number,
-    col: number,
-    isRaid: boolean,
-    a?: AvatarRig,
-    meleeRangeLimit?: number | null,
-    airSwing = false
-  ): void {
-    const sc = isRaid ? 0.92 : 0.74;
-    const hitY = ty + (isRaid ? 0.58 : 0.44);
-    const pts = this._wPts;
-    const isMeleeCap = typeof meleeRangeLimit === 'number' && meleeRangeLimit > 0;
-    const clampT = (len: number) =>
-      isMeleeCap ? Math.min(len, Math.max(0.45, (meleeRangeLimit - 0.16) / (0.78 * 1.41))) : len;
-    const waveR = (r: number) => (isMeleeCap ? Math.min(r, Math.max(0.4, meleeRangeLimit * 0.98)) : r);
-    const waveX = isMeleeCap ? lerp(px, tx, 0.45) : tx;
-    const waveZ = isMeleeCap ? lerp(pz, tz, 0.45) : tz;
-    const showMeleeHit = !(isMeleeCap && airSwing);
-    if (slot === 'ult') {
-      const ux = ln === 3 ? px : ln === 1 ? lerp(px, tx, 0.42) : ln === 8 ? lerp(px, tx, 0.36) : isMeleeCap && airSwing ? px : tx;
-      const uy = ln === 3 || ln === 8 || (isMeleeCap && airSwing) ? py : ty;
-      const uz = ln === 3 ? pz : ln === 1 ? lerp(pz, tz, 0.42) : ln === 8 ? lerp(pz, tz, 0.36) : isMeleeCap && airSwing ? pz : tz;
-      const ultCol = col || (ln >= 0 && LN[ln] ? LN[ln].c : 0xffe07a);
-      this.world.fx.summonedWeaponUlt(ln, ux, uy, uz, yaw, ultCol, isRaid ? 1.05 : 0.85);
-    }
-    if (ln === 0) {
-      // สายกระบี่: razor-sharp thrust, crescent cyclone, heaven-cleave beam + cute star bursts
-      const c = col || 0xff5a4a;
-      if (slot === 's1') {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffe490, clampT(1.2 * sc), 0.068);
-        this.world.fx.thrust(pts.guard.x, pts.guard.y + 0.03, pts.guard.z, yaw - 0.08, c, clampT(1.0 * sc), 0.052);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffe490, sc * 0.9, 4);
-        if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, 0xffe490, isRaid ? 0.92 : 0.76, yaw);
-      } else if (slot === 's2') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.06, 1.04 * sc, Math.PI * 2);
-        this.world.fx.slash(pts.slash.x, Math.max(pts.mid.y + 0.1, pts.tip.y), pts.slash.z, yaw + 0.7, 0xb8f4ff, -0.16, 0.88 * sc, Math.PI * 2);
-        this.world.fx.cuteStarPop(waveX, hitY, waveZ, 0xb8f4ff, sc * 1.05, 5);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, c, waveR(1.36 * sc), ty + 0.09);
-          this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.98 : 0.82, yaw);
-        }
-      } else {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffe07a, Math.PI * 0.48, 0.98 * sc, 2.4);
-        this.world.fx.cuteStarPop(tx, hitY + 0.12, tz, 0xffe07a, sc * 1.3, 6);
-        if (showMeleeHit) {
-          this.world.fx.beam(tx, ty, tz, 0xffe07a, 0.18 * sc, 3.2, 0.22);
-          this.world.fx.wave(waveX, waveZ, c, waveR(1.72 * sc), ty + 0.1);
-          this.world.fx.hitImpact(tx, hitY + 0.08, tz, 0xff8866, 1.15, yaw);
-        }
-      }
-      return;
-    }
-
-    if (ln === 1) {
-      // สายกายา: weighty fortress bastion shockwaves & emerald-gold earthshocks
-      const c = col || 0x54e888;
-      if (slot === 's1') {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffd966, clampT(1.05 * sc), 0.085);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffd966, sc * 0.9, 4);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, c, waveR(1.04 * sc), ty + 0.08);
-          this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.88 : 0.74, yaw);
-        }
-      } else if (slot === 's2') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffe07d, 0.06, 1.02 * sc, 3.3);
-        this.world.fx.cuteStarPop(px, py + 0.55, pz, 0xffe07d, sc, 5);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, 0xffe07d, waveR(1.42 * sc), ty + 0.09);
-          this.world.fx.hitImpact(tx, hitY, tz, 0xffe07d, isRaid ? 0.96 : 0.82, yaw);
-        }
-      } else {
-        this.world.fx.beam(px, py, pz, 0x54e888, 0.18 * sc, 2.8, 0.22);
-        this.world.fx.wave(px, pz, 0xffd23a, waveR(1.55 * sc), py + 0.09);
-        this.world.fx.cuteStarPop(px, py + 0.7, pz, 0xffd23a, sc * 1.25, 6);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, 0xffd23a, waveR(1.78 * sc), ty + 0.11);
-          this.world.fx.hitImpact(tx, hitY + 0.08, tz, 0xffd23a, 1.14, yaw);
-        }
-      }
-      return;
-    }
-
-    if (ln === 2) {
-      // สายธาตุ: crisp dual flame darts, lightning conduit, solar pillar
-      if (slot === 's1') {
-        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xff9438, 0.28 * sc, 0.09);
-        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, 0xff6b2e, 0.072, 17, true, { kind: 'orb' });
-        this.world.fx.bolt(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, tx, hitY, tz, 0xffbd38, 0.068, 17, false, { kind: 'orb' });
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffbd38, sc * 0.9, 4);
-      } else if (slot === 's2') {
-        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0x58e8ff, 0.34 * sc, 0.1);
-        this.world.fx.beam(tx, ty, tz, 0x58e8ff, 0.16 * sc, 3.2, 0.2);
-        this.world.fx.wave(tx, tz, 0x58e8ff, 1.38 * sc, ty + 0.09);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0x58e8ff, sc * 1.1, 5);
-        this.world.fx.hitImpact(tx, hitY, tz, 0x58e8ff, isRaid ? 0.96 : 0.82, yaw);
-      } else {
-        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xffcf48, 0.42 * sc, 0.12);
-        this.world.fx.beam(tx, ty, tz, 0xff7a28, 0.22 * sc, 3.4, 0.24);
-        this.world.fx.wave(tx, tz, 0xffcf48, 1.84 * sc, ty + 0.1);
-        this.world.fx.cuteStarPop(tx, hitY + 0.12, tz, 0xffcf48, sc * 1.3, 6);
-        this.world.fx.hitImpact(tx, hitY + 0.08, tz, 0xff9a3c, 1.16, yaw);
-      }
-      return;
-    }
-
-    if (ln === 3) {
-      // สายโอสถ: soothing jade-pink lotus rings & restorative sanctuary beam
-      if (slot === 's1') {
-        this.world.fx.wave(px, pz, 0x62f4a8, 1.14 * sc, py + 0.08);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0xff94d2, isRaid ? 4 : 3, 0.72, 0.042);
-        this.world.fx.cuteStarPop(px, py + 0.55, pz, 0xff94d2, sc * 0.95, 5);
-      } else if (slot === 's2') {
-        this.world.fx.wave(px, pz, 0xff94d2, 1.36 * sc, py + 0.09);
-        this.world.fx.wave(tx, tz, 0x68ffb8, 1.18 * sc, ty + 0.09);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0x68ffb8, sc * 1.05, 5);
-        this.world.fx.hitImpact(tx, hitY, tz, 0x68ffb8, isRaid ? 0.84 : 0.7, yaw);
-      } else {
-        this.world.fx.beam(px, py, pz, 0x7effbe, 0.18 * sc, 3.0, 0.24);
-        this.world.fx.wave(px, pz, 0xff94d2, 1.66 * sc, py + 0.09);
-        this.world.fx.wave(tx, tz, 0x7effbe, 1.48 * sc, ty + 0.1);
-        this.world.fx.cuteStarPop(px, py + 0.75, pz, 0xff94d2, sc * 1.3, 6);
-        this.world.fx.hitImpact(tx, hitY + 0.05, tz, 0xffe488, 1.02, yaw);
-      }
-      return;
-    }
-
-    if (ln === 4) {
-      // สายค่ายกล: twin darts, 3-arrow Bagua volley, rail thunder beam
-      const sx = pts.cast.x;
-      const sy = pts.cast.y;
-      const sz = pts.cast.z;
-      const dDist = Math.max(0.9, Math.hypot(tx - sx, tz - sz));
-      if (slot === 's1') {
-        const s2Pos = pts.hasAltL ? pts.altL : pts.leftHand;
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0xffcf48, 0.072, 19.5, true, { kind: 'arrow' });
-        this.world.fx.bolt(s2Pos.x, s2Pos.y, s2Pos.z, tx, hitY - 0.05, tz, 0x6ceeff, 0.064, 19.5, false, { kind: 'arrow' });
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffcf48, sc * 0.9, 4);
-      } else if (slot === 's2') {
-        for (const off of [-0.18, 0, 0.18]) {
-          const ang = yaw + off;
-          this.world.fx.bolt(sx, sy, sz, sx + Math.sin(ang) * dDist, hitY, sz + Math.cos(ang) * dDist, off === 0 ? 0xffe066 : 0x6ceeff, 0.064, 19, off === 0, { kind: 'arrow' });
-        }
-        this.world.fx.wave(tx, tz, 0xffcf48, 1.38 * sc, ty + 0.09);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0x6ceeff, sc * 1.1, 5);
-      } else {
-        this.world.fx.flash(sx, sy, sz, 0x70f4ff, 0.38 * sc, 0.11);
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0x70f4ff, 0.095, 22, false, { kind: 'lance', muzzle: false });
-        this.world.fx.beam(tx, ty, tz, 0x70f4ff, 0.2 * sc, 3.2, 0.22);
-        this.world.fx.wave(tx, tz, 0xffcf48, 1.8 * sc, ty + 0.1);
-        this.world.fx.cuteStarPop(tx, hitY + 0.1, tz, 0x70f4ff, sc * 1.3, 6);
-        this.world.fx.hitImpact(tx, hitY + 0.06, tz, 0x70f4ff, 1.15, yaw);
-      }
-      if (pts.hasTurret && a) {
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.04, tz, 0xf0a030, 0.06, 18.5, false, { kind: 'cannon' });
-        a.turRecoil = 1;
-      }
-      return;
-    }
-
-    if (ln === 5) {
-      // สายช่าง: steam cannon salvo, twin turret clockwork pulse, grand bombard
-      const c = col || 0xd88838;
-      const sx = pts.cast.x;
-      const sy = pts.cast.y;
-      const sz = pts.cast.z;
-      if (slot === 's1') {
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, c, 0.078, 17.5, true, { kind: 'cannon', arcH: 0.16 });
-        this.world.fx.wave(tx, tz, c, 1.02 * sc, ty + 0.08);
-        this.world.fx.cuteStarPop(tx, hitY, tz, c, sc * 0.9, 4);
-      } else if (slot === 's2') {
-        const s2Pos = pts.hasAltL ? pts.altL : pts.leftHand;
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0x58e2c4, 0.072, 18, true, { kind: 'orb' });
-        this.world.fx.bolt(s2Pos.x, s2Pos.y, s2Pos.z, tx, hitY, tz, 0xffb444, 0.072, 18, false, { kind: 'cannon' });
-        this.world.fx.wave(tx, tz, 0x58e2c4, 1.32 * sc, ty + 0.09);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0x58e2c4, sc * 1.1, 5);
-      } else {
-        this.world.fx.flash(sx, sy, sz, 0xffb444, 0.4 * sc, 0.11);
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0xff6830, 0.098, 18.5, false, { kind: 'cannon', arcH: 0.22, muzzle: false });
-        this.world.fx.beam(tx, ty, tz, 0xff9a38, 0.2 * sc, 3.2, 0.22);
-        this.world.fx.wave(tx, tz, 0xff6830, 1.8 * sc, ty + 0.1);
-        this.world.fx.cuteStarPop(tx, hitY + 0.1, tz, 0xffb444, sc * 1.3, 6);
-        this.world.fx.hitImpact(tx, hitY + 0.06, tz, 0xffb444, 1.15, yaw);
-      }
-      return;
-    }
-
-    if (ln === 6) {
-      // สายดาบยักษ์: heavy crimson-gold earth-shattering cleaves
-      const c = col || 0xd44030;
-      if (slot === 's1') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, -0.38, 1.02 * sc, 2.5);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffb848, sc * 0.95, 4);
-        if (showMeleeHit) this.world.fx.wave(waveX, waveZ, c, waveR(1.18 * sc), ty + 0.08);
-      } else if (slot === 's2') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffb848, 0.06, 1.14 * sc, Math.PI * 2);
-        this.world.fx.cuteStarPop(waveX, hitY, waveZ, 0xffb848, sc * 1.1, 5);
-        if (showMeleeHit) this.world.fx.wave(waveX, waveZ, 0xffb848, waveR(1.52 * sc), ty + 0.09);
-      } else {
-        this.world.fx.cuteStarPop(tx, hitY + 0.12, tz, 0xffb848, sc * 1.3, 6);
-        if (showMeleeHit) {
-          this.world.fx.beam(tx, ty, tz, 0xff7038, 0.22 * sc, 3.3, 0.24);
-          this.world.fx.wave(waveX, waveZ, c, waveR(1.88 * sc), ty + 0.1);
-          this.world.fx.hitImpact(tx, hitY + 0.08, tz, 0xffb848, 1.18, yaw);
-        }
-        return;
-      }
-      if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.96 : 0.82, yaw);
-      return;
-    }
-
-    if (ln === 7) {
-      // สายทวน: azure-silver dragon lance thrusts & 8-dir whirl
-      const c = col || 0x40b8e8;
-      if (slot === 's1') {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, c, clampT(1.32 * sc), 0.072);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xa8e8ff, sc * 0.9, 4);
-        if (showMeleeHit) this.world.fx.wave(waveX, waveZ, 0xa8e8ff, waveR(1.16 * sc), ty + 0.08);
-      } else if (slot === 's2') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.05, 1.1 * sc, Math.PI * 2);
-        this.world.fx.cuteStarPop(waveX, hitY, waveZ, 0x8ef2ff, sc * 1.1, 5);
-        if (showMeleeHit) this.world.fx.wave(waveX, waveZ, c, waveR(1.46 * sc), ty + 0.09);
-      } else {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xe8f8ff, clampT(1.45 * sc), 0.092);
-        this.world.fx.cuteStarPop(tx, hitY + 0.1, tz, 0x8ef2ff, sc * 1.3, 6);
-        if (showMeleeHit) {
-          this.world.fx.beam(tx, ty, tz, c, 0.2 * sc, 3.2, 0.22);
-          this.world.fx.wave(waveX, waveZ, 0x8ef2ff, waveR(1.8 * sc), ty + 0.1);
-        }
-      }
-      if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.98 : 0.84, yaw);
-      return;
-    }
-
-    if (ln === 8) {
-      // สายปืนกล: arcane rapid-fire salvos & rail cannon blast
-      const c = col || 0x4ad0ff;
-      const sx = pts.cast.x;
-      const sy = pts.cast.y;
-      const sz = pts.cast.z;
-      const dDist = Math.max(0.9, Math.hypot(tx - sx, tz - sz));
-      if (slot === 's1') {
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, c, 0.068, 21, true, { kind: 'cannon' });
-        this.world.fx.bolt(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, tx, hitY - 0.03, tz, 0xffe066, 0.058, 20, false, { kind: 'cannon' });
-        this.world.fx.wave(tx, tz, c, 1.1 * sc, ty + 0.08);
-        this.world.fx.cuteStarPop(tx, hitY, tz, c, sc * 0.9, 4);
-      } else if (slot === 's2') {
-        for (const off of [-0.18, 0, 0.18]) {
-          const ang = yaw + off;
-          this.world.fx.bolt(sx, sy, sz, sx + Math.sin(ang) * dDist, hitY, sz + Math.cos(ang) * dDist, off === 0 ? 0xffe066 : c, 0.064, 21, off === 0, { kind: 'cannon' });
-        }
-        this.world.fx.wave(tx, tz, c, 1.42 * sc, ty + 0.09);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffe066, sc * 1.1, 5);
-      } else {
-        this.world.fx.flash(sx, sy, sz, 0x7cf0ff, 0.4 * sc, 0.11);
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0x7cf0ff, 0.1, 23, false, { kind: 'lance', muzzle: false });
-        this.world.fx.beam(tx, ty, tz, c, 0.2 * sc, 3.3, 0.22);
-        this.world.fx.wave(tx, tz, 0xffe066, 1.78 * sc, ty + 0.1);
-        this.world.fx.cuteStarPop(tx, hitY + 0.1, tz, 0x7cf0ff, sc * 1.3, 6);
-        this.world.fx.hitImpact(tx, hitY + 0.06, tz, 0x7cf0ff, 1.15, yaw);
-      }
-      return;
-    }
-
-    if (ln === 9) {
-      // สายนักพรต: golden Bagua talismans & celestial sanctuary rings
-      const c = col || 0xd8a8ff;
-      if (slot === 's1') {
-        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, 0xffe07d, 0.07, 18, true, { kind: 'talisman', arcH: 0.06 });
-        this.world.fx.wave(px, pz, c, 1.12 * sc, py + 0.08);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffe07d, sc * 0.95, 4);
-      } else if (slot === 's2') {
-        this.world.fx.wave(px, pz, 0xffe07d, 1.42 * sc, py + 0.09);
-        this.world.fx.wave(tx, tz, c, 1.38 * sc, ty + 0.09);
-        this.world.fx.cuteStarPop(px, py + 0.65, pz, 0xffe07d, sc * 1.1, 5);
-        this.world.fx.hitImpact(tx, hitY, tz, 0xffe07d, isRaid ? 0.92 : 0.78, yaw);
-      } else {
-        this.world.fx.beam(px, py, pz, 0xffe07d, 0.18 * sc, 3.0, 0.24);
-        this.world.fx.beam(tx, ty, tz, c, 0.2 * sc, 3.3, 0.24);
-        this.world.fx.wave(px, pz, 0xffe07d, 1.65 * sc, py + 0.09);
-        this.world.fx.wave(tx, tz, c, 1.75 * sc, ty + 0.1);
-        this.world.fx.cuteStarPop(tx, hitY + 0.1, tz, c, sc * 1.3, 6);
-        this.world.fx.hitImpact(tx, hitY + 0.06, tz, 0xffe07d, 1.12, yaw);
-      }
-      return;
-    }
-
-    if (ln === 10) {
-      // สายหมัดปราณ: amber shockwave punches & chi palms
-      const c = col || 0xff9838;
-      if (slot === 's1') {
-        this.world.fx.thrust(pts.cast.x, pts.cast.y, pts.cast.z, yaw, c, clampT(1.14 * sc), 0.076);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xffe07d, sc * 0.95, 4);
-        if (showMeleeHit) this.world.fx.wave(waveX, waveZ, c, waveR(1.18 * sc), ty + 0.08);
-      } else if (slot === 's2') {
-        this.world.fx.thrust(pts.cast.x, pts.cast.y, pts.cast.z, yaw, c, clampT(1.1 * sc), 0.07);
-        this.world.fx.thrust(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, yaw, 0xffe07d, clampT(1.0 * sc), 0.065);
-        this.world.fx.wave(px, pz, 0xffe07d, waveR(1.24 * sc), py + 0.08);
-        this.world.fx.cuteStarPop(waveX, hitY, waveZ, c, sc * 1.1, 5);
-        if (showMeleeHit) this.world.fx.wave(waveX, waveZ, c, waveR(1.48 * sc), ty + 0.09);
-      } else if (showMeleeHit) {
-        this.world.fx.beam(tx, ty, tz, c, 0.2 * sc, 3.2, 0.22);
-        this.world.fx.wave(waveX, waveZ, 0xffe07d, waveR(1.82 * sc), ty + 0.1);
-        this.world.fx.cuteStarPop(tx, hitY + 0.1, tz, 0xffe07d, sc * 1.3, 6);
-      }
-      if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.98 : 0.84, yaw);
-      return;
-    }
-
-    if (ln === 11) {
-      // สายเงา: violet phantom slashes & shadow lotus burst
-      const c = col || 0xb058ff;
-      if (slot === 's1') {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, c, clampT(1.24 * sc), 0.062);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0xff5ca8, sc * 0.95, 4);
-        if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.92 : 0.78, yaw);
-      } else if (slot === 's2') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.08, 1.08 * sc, Math.PI * 2);
-        this.world.fx.cuteStarPop(waveX, hitY, waveZ, 0xff5ca8, sc * 1.1, 5);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, 0xff5ca8, waveR(1.42 * sc), ty + 0.09);
-          this.world.fx.hitImpact(tx, hitY, tz, 0xff5ca8, isRaid ? 1.0 : 0.84, yaw);
-        }
-      } else {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.1, 1.02 * sc, Math.PI * 2);
-        this.world.fx.cuteStarPop(tx, hitY + 0.1, tz, c, sc * 1.3, 6);
-        if (showMeleeHit) {
-          this.world.fx.beam(tx, ty, tz, c, 0.18 * sc, 3.2, 0.22);
-          this.world.fx.wave(waveX, waveZ, 0xff5ca8, waveR(1.76 * sc), ty + 0.1);
-          this.world.fx.hitImpact(tx, hitY + 0.08, tz, c, 1.18, yaw);
-        }
-      }
-      return;
-    }
-
-    if (ln === 12) {
-      // สายยักษ์มรกต (Hulk cute emerald titan): twin emerald spirit smashes, seismic leap & Hulk transformation!
-      const c = col || 0x22d86e;
-      if (slot === 's1') {
-        this.world.fx.thrust(pts.cast.x, pts.cast.y, pts.cast.z, yaw, c, clampT(1.18 * sc), 0.092);
-        this.world.fx.thrust(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, yaw, 0xffdf6a, clampT(1.1 * sc), 0.086);
-        this.world.fx.cuteStarPop(tx, hitY, tz, 0x7effaa, sc * 1.05, 5);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, c, waveR(1.36 * sc), ty + 0.08);
-          this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.06 : 0.88, yaw);
-        }
-      } else if (slot === 's2') {
-        this.world.fx.wave(px, pz, 0xffdf6a, waveR(1.42 * sc), py + 0.08);
-        this.world.fx.cuteStarPop(waveX, hitY + 0.08, waveZ, 0x34e86a, sc * 1.25, 6);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, c, waveR(1.74 * sc), ty + 0.09);
-          this.world.fx.hitImpact(tx, hitY, tz, 0xffdf6a, isRaid ? 1.12 : 0.94, yaw);
-        }
-      } else {
-        this.world.fx.beam(px, py, pz, c, 0.22 * sc, 3.1, 0.26);
-        this.world.fx.wave(px, pz, c, waveR(1.82 * sc), py + 0.09);
-        this.world.fx.statusProcFx('hulkTransform', px, py + 0.55, pz, sc * 1.15);
-        this.world.fx.cuteStarPop(px, py + 0.78, pz, 0x7effaa, sc * 1.45, 7);
-        if (showMeleeHit) {
-          this.world.fx.wave(waveX, waveZ, 0xffdf6a, waveR(2.05 * sc), ty + 0.11);
-          this.world.fx.hitImpact(tx, hitY + 0.1, tz, c, 1.24, yaw);
-        }
-      }
-    }
+    return resolveSharedWeaponFxPoints(this._wPts, d, a, px, py, pz, tx, ty, tz, yaw);
   }
 
   private emitCombatFx(
@@ -9710,585 +6740,7 @@ export class SectSystem {
     isRaid: boolean,
     airSwing = false
   ): void {
-    const ln = d.ln;
-    const wProf = getWeaponCombatProfile(d);
-    const wStyle = a.wStyle ?? wProf.style;
-    const customCol = a.wFxColor ?? getWeaponFxColor(d);
-    const rangeInfoFx = getDiscipleAttackRange(d, this.getSkinState());
-    const meleeRingR = !rangeInfoFx.isRanged ? (sk ? rangeInfoFx.chargedRange : rangeInfoFx.effectiveRange) : null;
-    const clampMeleeThrust = (len: number) =>
-      meleeRingR != null ? Math.min(len, Math.max(0.45, (meleeRingR - 0.16) / (0.78 * 1.41))) : len;
-    const clampMeleeWave = (r: number) =>
-      meleeRingR != null ? Math.min(r, Math.max(0.4, meleeRingR * 0.98)) : r;
-    const meleeWaveX = meleeRingR != null ? lerp(px, tx, 0.45) : tx;
-    const meleeWaveZ = meleeRingR != null ? lerp(pz, tz, 0.45) : tz;
-    const showMeleeHit = !(meleeRingR != null && airSwing);
-    const scaleR = isRaid ? 0.94 : 0.78;
-    const hitY = ty + (isRaid ? 0.62 : 0.44);
-    const hitPow = isRaid ? 0.84 : 0.68;
-    const fxStyle =
-      wStyle === 'cannon_repeater'
-        ? 'bow'
-        : wStyle === 'greatsword_colossus' ||
-          wStyle === 'greatsword_abyss' ||
-          wStyle === 'dagger_shadow' ||
-          wStyle === 'claw_tiger'
-        ? 'sword'
-        : wStyle === 'spear_azure'
-        ? 'trident_abyss'
-        : wStyle === 'whisk_daoist'
-        ? 'wand_arcane'
-        : wProf.fxStyle;
-    const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, tx, ty, tz, yaw);
-
-    if (fxStyle === 'repulsor_iron' || fxStyle === 'repulsor_nano') {
-      const isNano = fxStyle === 'repulsor_nano';
-      const repCol = customCol ?? (isNano ? 0xff6a3d : 0xffc848);
-      const isChestBeam = moveId === 5;
-      const isLeftHandShot = moveId === 1;
-      const orig = isChestBeam ? pts.chest : isLeftHandShot ? pts.leftHand : pts.cast;
-      this.world.fx.flash(orig.x, orig.y, orig.z, repCol, 0.24 * scaleR, 0.08);
-      this.world.fx.bolt(
-        orig.x,
-        orig.y,
-        orig.z,
-        tx,
-        hitY,
-        tz,
-        repCol,
-        sk?.slot === 'ult' || isChestBeam ? 0.088 : 0.066,
-        isNano ? 19.5 : 18,
-        true,
-        { kind: isChestBeam || sk?.slot === 'ult' ? 'lance' : 'cannon' }
-      );
-      if (isNano || moveId === 1 || moveId === 4) {
-        const altOrig = isLeftHandShot ? pts.cast : pts.leftHand;
-        this.world.fx.bolt(altOrig.x, altOrig.y, altOrig.z, tx, hitY - 0.03, tz, isNano ? 0xffe07a : 0x5ae8ff, 0.056, 19, false, { kind: 'cannon' });
-      }
-      if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.wave(tx, tz, repCol, 1.18 * scaleR, ty + 0.08);
-        this.world.fx.beam(tx, ty, tz, repCol, 0.12, 2.8, 0.2);
-      }
-      if (ln === 4 && pts.hasTurret) {
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.05, tz, 0xf0a030, 0.056, 18, false, { kind: 'cannon' });
-        a.turRecoil = 1;
-      }
-    } else if (fxStyle === 'wand_arcane') {
-      const isWhisk = wStyle === 'whisk_daoist';
-      const spellCol = customCol ?? (isWhisk ? 0xd8a8ff : 0x8ae8ff);
-      const sx = pts.cast.x;
-      const sy = pts.cast.y;
-      const sz = pts.cast.z;
-      this.world.fx.flash(sx, sy, sz, spellCol, 0.24 * scaleR, 0.08);
-      if (isWhisk) {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, spellCol, moveId % 2 === 0 ? -0.32 : 0.32, 0.84 * scaleR, 2.2);
-      }
-      const wandKind: ProjectileKind = isWhisk ? 'talisman' : 'orb';
-      this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, spellCol, isRaid ? 0.072 : 0.06, 18.5, true, { kind: wandKind });
-      if (moveId === 1) {
-        this.world.fx.bolt(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, tx, hitY - 0.02, tz, isWhisk ? 0xffe07d : 0xd8f8ff, 0.052, 18, false, { kind: wandKind });
-      } else if (moveId === 4 || moveId === 5) {
-        const ang2 = yaw + (moveId === 4 ? 0.2 : -0.14);
-        const dist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
-        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(ang2) * dist, hitY, sz + Math.cos(ang2) * dist, isWhisk ? 0xffe07d : 0xd8f8ff, 0.052, 18, false, { kind: wandKind });
-      }
-      if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.beam(tx, ty, tz, spellCol, 0.13, 2.8, 0.2);
-        this.world.fx.wave(tx, tz, spellCol, 1.18 * scaleR, ty + 0.08);
-      }
-    } else if (fxStyle === 'fan_phoenix') {
-      const flameCol = customCol ?? 0xff6b2e;
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, flameCol, moveId === 1 ? 0.35 : -0.35, 0.78 * scaleR, 2.2);
-      const dist = Math.max(0.8, Math.hypot(tx - pts.cast.x, tz - pts.cast.z));
-      const fanWings: [THREE.Vector3, number, boolean][] = [
-        [pts.hasAltL ? pts.altL : pts.cast, -0.2, false],
-        [pts.cast, 0, true],
-        [pts.hasAlt ? pts.alt : pts.cast, 0.2, false],
-      ];
-      for (const [orig, angOff, isHit] of fanWings) {
-        const aF = yaw + angOff;
-        this.world.fx.bolt(
-          orig.x,
-          orig.y,
-          orig.z,
-          orig.x + Math.sin(aF) * dist,
-          hitY,
-          orig.z + Math.cos(aF) * dist,
-          angOff === 0 ? flameCol : 0xffbd38,
-          0.06,
-          17,
-          isHit,
-          { kind: 'talisman', arcH: 0.08 }
-        );
-      }
-      if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.beam(tx, ty, tz, 0xff5420, 0.13, 2.9, 0.2);
-        this.world.fx.wave(tx, tz, 0xff922e, 1.2 * scaleR, ty + 0.08);
-      }
-    } else if (fxStyle === 'trident_abyss') {
-      const isSpear = wStyle === 'spear_azure';
-      const seaCol = customCol ?? (isSpear ? 0x48c8ff : 0x30c8ff);
-      if (isSpear) {
-        if (moveId === 2 || moveId === 4) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, seaCol, moveId === 4 ? 0.06 : 0.32, 0.94 * scaleR, moveId === 4 ? Math.PI * 2 : 2.5);
-          if (showMeleeHit) this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xa8f0ff, clampMeleeWave(1.16 * scaleR), ty + 0.08);
-        } else {
-          this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, seaCol, clampMeleeThrust(1.3 * scaleR), 0.072);
-        }
-        if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, seaCol, hitPow * 1.05, yaw);
-      } else if (moveId === 3) {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, seaCol, 1.15 * scaleR, 0.072);
-        this.world.fx.hitImpact(tx, hitY, tz, 0x8ef2ff, hitPow, yaw);
-      } else {
-        this.world.fx.bolt(pts.tip.x, pts.tip.y, pts.tip.z, tx, hitY, tz, seaCol, 0.074, 17.5, true, { kind: 'lance' });
-        if (moveId === 1 || moveId === 4 || moveId === 5) {
-          if (pts.hasAltL) this.world.fx.bolt(pts.altL.x, pts.altL.y, pts.altL.z, tx, hitY, tz, 0x8ef2ff, 0.054, 17.5, false, { kind: 'lance' });
-          if (pts.hasAlt) this.world.fx.bolt(pts.alt.x, pts.alt.y, pts.alt.z, tx, hitY, tz, 0x8ef2ff, 0.054, 17.5, false, { kind: 'lance' });
-        }
-      }
-      if (!sk && (moveId === 2 || moveId === 5) && showMeleeHit) {
-        this.world.fx.wave(meleeWaveX, meleeWaveZ, 0x8ef2ff, clampMeleeWave(1.14 * scaleR), ty + 0.08);
-        this.world.fx.beam(tx, ty, tz, seaCol, 0.13, 2.9, 0.2);
-      }
-    } else if (fxStyle === 'hammer_thunder') {
-      const isAxe = wStyle === 'axe_titan';
-      const isColossusAxe = wStyle === 'axe_colossus_jade';
-      const isMonolith = wStyle === 'hammer_monolith';
-      const isEarthAnvil = wStyle === 'hammer_earth_anvil';
-      const isJadeChisel = wStyle === 'hammer_jade_chisel';
-      const isMallet = wStyle === 'steward_mallet';
-      const isGammaFist = wStyle === 'gauntlet_gamma';
-      const isDragonFist = wStyle === 'knuckle_dragon_titan';
-      const isCragFist = wStyle === 'fist_jade_crag';
-      const isTitanFist = wStyle === 'fist_titan' || isCragFist || isGammaFist || isDragonFist;
-      const boltCol =
-        customCol ??
-        (isAxe
-          ? 0xff6230
-          : isColossusAxe
-          ? 0x52ff98
-          : isMonolith
-          ? 0x38ff88
-          : isDragonFist
-          ? 0x70ffaa
-          : isGammaFist
-          ? 0x30ff82
-          : isCragFist
-          ? 0x52ff96
-          : isTitanFist
-          ? 0x34e86a
-          : isEarthAnvil
-          ? 0xffb848
-          : isJadeChisel
-          ? 0x60f4b8
-          : isMallet
-          ? 0xe8b454
-          : 0x6ce8ff);
-      const arcR = (isColossusAxe ? 1.06 : isMonolith || isAxe ? 0.96 : isEarthAnvil ? 0.9 : 0.86) * scaleR;
-      if (isTitanFist) {
-        const fistOrig = moveId === 1 || moveId === 4 ? pts.leftHand : pts.cast;
-        this.world.fx.flash(fistOrig.x, fistOrig.y, fistOrig.z, boltCol, 0.24 * scaleR, 0.08);
-        if (isGammaFist && (moveId === 2 || moveId === 5)) {
-          this.world.fx.bolt(fistOrig.x, fistOrig.y, fistOrig.z, tx, hitY, tz, boltCol, 0.072, 19, true, { kind: 'orb' });
-        }
-      }
-      if (moveId === 3) {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, boltCol, clampMeleeThrust(1.08 * scaleR), 0.085);
-      } else if (moveId === 4) {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, 0.08, arcR * 1.14, 3.2);
-        if (isColossusAxe || isDragonFist) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.06, pts.slash.z, yaw, 0xffe484, -0.06, arcR * 0.96, 2.8);
-        }
-      } else {
-        const tilt = moveId === 0 ? -0.35 : moveId === 1 ? 0.35 : Math.PI * 0.5;
-        this.world.fx.slash(
-          pts.slash.x,
-          pts.mid.y,
-          pts.slash.z,
-          yaw,
-          boltCol,
-          tilt,
-          arcR * (moveId === 2 ? 1.16 : 1),
-          isColossusAxe ? 2.85 : isAxe || isMonolith ? 2.65 : 2.35
-        );
-        if (isColossusAxe && moveId === 2) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xd8ffe8, Math.PI * 0.5, arcR * 0.98, 2.5);
-        }
-      }
-      if (!sk && showMeleeHit && (moveId === 2 || moveId === 4 || moveId === 5)) {
-        if (isAxe) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xff8838, clampMeleeWave(1.32 * scaleR), ty + 0.08);
-        } else if (isColossusAxe) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.38 * scaleR), ty + 0.08);
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xffe484, clampMeleeWave(0.96 * scaleR), ty + 0.14);
-          if (moveId === 2 || moveId === 5) this.world.fx.beam(tx, ty, tz, boltCol, 0.15, 3.1, 0.22);
-        } else if (isMonolith) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.4 * scaleR), ty + 0.08);
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xc4ffdc, clampMeleeWave(0.94 * scaleR), ty + 0.15);
-          this.world.fx.beam(tx, ty, tz, boltCol, 0.14, 3.0, 0.22);
-        } else if (isDragonFist) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.34 * scaleR), ty + 0.08);
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xffe484, clampMeleeWave(0.9 * scaleR), ty + 0.14);
-          if (moveId === 2 || moveId === 5) this.world.fx.beam(tx, ty, tz, boltCol, 0.14, 3.0, 0.2);
-        } else if (isGammaFist) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.28 * scaleR), ty + 0.08);
-          this.world.fx.beam(tx, ty, tz, 0xc8ffea, 0.12, 2.8, 0.18);
-        } else if (isTitanFist) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave((isCragFist ? 1.32 : 1.24) * scaleR), ty + 0.08);
-        } else if (isEarthAnvil) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.28 * scaleR), ty + 0.08);
-        } else if (isJadeChisel) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.12 * scaleR), ty + 0.08);
-        } else if (!isMallet) {
-          this.world.fx.beam(tx, ty, tz, boltCol, 0.13, 2.9, 0.2);
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.24 * scaleR), ty + 0.08);
-        }
-      }
-      if (showMeleeHit) {
-        const titanPowMul = isColossusAxe || isMonolith || isDragonFist ? 1.2 : 1.12;
-        this.world.fx.hitImpact(tx, hitY, tz, boltCol, moveId === 2 || moveId === 4 || moveId === 5 ? hitPow * titanPowMul : hitPow, yaw);
-      }
-    } else if (fxStyle === 'shield_throw') {
-      const shCol = customCol ?? 0x4aa8ff;
-      if (moveId === 2 || moveId === 3) {
-        this.world.fx.thrust(pts.cast.x, pts.cast.y, pts.cast.z, yaw, shCol, 1.04 * scaleR, 0.08);
-        this.world.fx.wave(tx, tz, shCol, 1.1 * scaleR, ty + 0.08);
-        this.world.fx.hitImpact(tx, hitY, tz, 0xffe07d, hitPow, yaw);
-      } else {
-        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, shCol, 0.085, 17, true, { kind: 'disc', arcH: 0.1 });
-        if (moveId === 1 || moveId === 4 || moveId === 5) {
-          const ricYaw = yaw + (moveId === 1 ? 0.52 : -0.52);
-          this.world.fx.bolt(tx, hitY, tz, tx + Math.sin(ricYaw) * 0.85, hitY, tz + Math.cos(ricYaw) * 0.85, 0xffe07d, 0.068, 16, false, { kind: 'disc', arcH: 0.08 });
-        }
-      }
-    } else if (fxStyle === 'staff_orb' || fxStyle === 'scepter_mind') {
-      const isMind = fxStyle === 'scepter_mind';
-      const castCol =
-        customCol ??
-        (isMind
-          ? 0x38d8ff
-          : moveId === 2
-          ? 0x58e8ff
-          : moveId === 3
-          ? 0xc0a0ff
-          : moveId === 4
-          ? 0x60ffa8
-          : 0xff7a28);
-      this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, castCol, 0.24 * scaleR, 0.08);
-      this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, castCol, isRaid ? 0.074 : 0.06, 16, true, { kind: 'orb' });
-      if (isMind) {
-        this.world.fx.bolt(pts.tip.x, pts.tip.y, pts.tip.z, tx, hitY - 0.04, tz, customCol ?? 0xa0f8ff, 0.056, 15, false, { kind: 'orb' });
-      }
-      if (!sk) {
-        if (moveId === 2) {
-          this.world.fx.beam(tx, ty, tz, customCol ?? 0x70e8ff, 0.13, 2.8, 0.2);
-          this.world.fx.wave(tx, tz, customCol ?? 0x70e8ff, 1.15 * scaleR, ty + 0.08);
-        } else if (moveId === 3) {
-          this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, customCol ?? 0x9ad8ff, 1.02 * scaleR, 0.064);
-        } else if (moveId === 4) {
-          this.world.fx.wave(tx, tz, customCol ?? 0x60ffa8, 1.24 * scaleR, ty + 0.08);
-        }
-      }
-    } else if (
-      fxStyle === 'gourd' ||
-      fxStyle === 'wand_life' ||
-      fxStyle === 'alchemy_censer' ||
-      fxStyle === 'alchemy_bell' ||
-      fxStyle === 'alchemy_scroll'
-    ) {
-      const jadeCol = customCol ?? 0x56f2a8;
-      const lotusCol = 0xff92d0;
-      if (fxStyle === 'alchemy_bell') {
-        this.world.fx.wave(px, pz, 0xffe474, (isRaid ? 1.45 : 1.08) * scaleR, py + 0.08);
-        this.world.fx.hitImpact(tx, hitY, tz, 0xffe474, hitPow * 0.85, yaw);
-      } else if (fxStyle === 'alchemy_censer') {
-        this.world.fx.wave(px, pz, lotusCol, (isRaid ? 1.48 : 1.1) * scaleR, py + 0.08);
-        this.world.fx.hitImpact(tx, hitY, tz, 0x68ffba, hitPow * 0.85, yaw);
-      } else if (fxStyle === 'alchemy_scroll') {
-        this.world.fx.wave(px, pz, 0x7eff9f, (isRaid ? 1.4 : 1.04) * scaleR, py + 0.08);
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0x80ffaa, 0.12, 0.72 * scaleR, 2.0);
-        this.world.fx.hitImpact(tx, hitY, tz, 0xffdf70, hitPow * 0.85, yaw);
-      } else if (fxStyle === 'wand_life') {
-        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.4 : 1.04) * scaleR, py + 0.08);
-        this.world.fx.hitImpact(tx, hitY, tz, jadeCol, hitPow * 0.85, yaw);
-      } else {
-        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.42 : 1.04) * scaleR, py + 0.07);
-        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, jadeCol, 0.056, 13, true, { kind: 'orb', arcH: 0.09 });
-      }
-      if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.beam(px, py, pz, 0xffe488, 0.13, 2.3, 0.22);
-      }
-    } else if (fxStyle === 'bow') {
-      const isCrossbow = wStyle === 'crossbow_dragon' || wStyle === 'cannon_repeater';
-      const isCannon = wStyle === 'cannon_repeater';
-      const isBagua = wStyle === 'compass_bagua';
-      const isChakram = wStyle === 'chakram_star';
-      const bowKind: ProjectileKind = isCannon
-        ? 'cannon'
-        : isCrossbow
-        ? 'lance'
-        : isChakram
-        ? 'disc'
-        : isBagua
-        ? 'talisman'
-        : 'arrow';
-      const bowArcH = isChakram ? 0.07 : isBagua ? 0.05 : 0;
-      const boltCol =
-        customCol ??
-        (isCannon
-          ? 0xff7048
-          : isChakram
-          ? 0xd48cff
-          : isBagua
-          ? 0xffe066
-          : isCrossbow
-          ? 0xff9438
-          : sk?.slot === 'ult'
-          ? 0x70f0ff
-          : 0xffcf48);
-      const sx = pts.cast.x;
-      const sy = pts.cast.y;
-      const sz = pts.cast.z;
-      this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, boltCol, sk?.slot === 'ult' || isCannon ? 0.08 : isBagua ? 0.068 : 0.06, isCrossbow ? 20 : 18.5, true, { kind: bowKind, arcH: bowArcH });
-      if (isCrossbow) {
-        const wingL = pts.hasAltL ? pts.altL : pts.cast;
-        const wingR = pts.hasAlt ? pts.alt : pts.cast;
-        const subCol = customCol ?? 0xffd058;
-        this.world.fx.bolt(wingL.x, wingL.y, wingL.z, tx, hitY, tz, subCol, 0.054, 20, false, { kind: bowKind });
-        this.world.fx.bolt(wingR.x, wingR.y, wingR.z, tx, hitY, tz, subCol, 0.054, 20, false, { kind: bowKind });
-      } else if (isBagua && !sk) {
-        this.world.fx.wave(tx, tz, customCol ?? 0xffcf48, 1.12 * scaleR, ty + 0.08);
-      } else if (isChakram) {
-        const ricAng = yaw + (moveId % 2 === 0 ? 0.3 : -0.3);
-        const ricOrig = moveId % 2 === 0 ? pts.alt : pts.altL;
-        const dDist = Math.max(0.8, Math.hypot(tx - ricOrig.x, tz - ricOrig.z));
-        this.world.fx.bolt(ricOrig.x, ricOrig.y, ricOrig.z, ricOrig.x + Math.sin(ricAng) * dDist, hitY, ricOrig.z + Math.cos(ricAng) * dDist, customCol ?? 0xffe07d, 0.058, 18, false, { kind: 'disc', arcH: 0.07 });
-      } else if (!sk && (moveId === 1 || moveId === 2 || moveId === 4)) {
-        const angL = yaw - 0.2;
-        const angR = yaw + 0.2;
-        const dDist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
-        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(angL) * dDist, hitY, sz + Math.cos(angL) * dDist, customCol ?? 0xffb830, 0.052, 17.5, false, { kind: bowKind, arcH: bowArcH });
-        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(angR) * dDist, hitY, sz + Math.cos(angR) * dDist, customCol ?? 0xffb830, 0.052, 17.5, false, { kind: bowKind, arcH: bowArcH });
-      }
-      if (pts.hasTurret) {
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.04, tz, 0xf0a030, 0.056, 18, false, { kind: 'cannon' });
-        a.turRecoil = 1;
-      }
-    } else if (
-      fxStyle === 'launcher_rust' ||
-      fxStyle === 'launcher_gatling' ||
-      fxStyle === 'launcher_mortar' ||
-      fxStyle === 'bot_clockwork' ||
-      fxStyle === 'bot_scrap'
-    ) {
-      const isBotFx = fxStyle === 'bot_clockwork' || fxStyle === 'bot_scrap';
-      const isGatling = fxStyle === 'launcher_gatling';
-      const isMortar = fxStyle === 'launcher_mortar';
-      const defCol =
-        fxStyle === 'bot_clockwork'
-          ? 0x58e2c4
-          : fxStyle === 'bot_scrap'
-          ? 0x68f09c
-          : fxStyle === 'launcher_gatling'
-          ? 0xffb444
-          : fxStyle === 'launcher_mortar'
-          ? 0xff6830
-          : 0xd88838;
-      const mechCol = customCol ?? defCol;
-      const sx = pts.cast.x;
-      const sy = pts.cast.y;
-      const sz = pts.cast.z;
-      this.world.fx.flash(sx, sy, sz, mechCol, 0.22 * scaleR, 0.075);
-      const mechKind: ProjectileKind = isBotFx ? 'orb' : 'cannon';
-      this.world.fx.bolt(
-        sx,
-        sy,
-        sz,
-        tx,
-        hitY,
-        tz,
-        mechCol,
-        isMortar ? 0.085 : 0.068,
-        isGatling ? 20 : isMortar ? 16 : 18,
-        true,
-        { kind: mechKind, arcH: isMortar ? 0.24 : 0 }
-      );
-      if (isGatling || isBotFx || moveId === 1 || moveId === 4) {
-        const subCol = fxStyle === 'bot_clockwork' ? 0xffb444 : fxStyle === 'bot_scrap' ? 0xd8a848 : 0xffe07d;
-        const p2 = pts.hasAltL ? pts.altL : pts.cast;
-        this.world.fx.bolt(p2.x, p2.y, p2.z, tx, hitY - 0.02, tz, subCol, 0.056, 18.5, false, { kind: mechKind, arcH: isMortar ? 0.18 : 0 });
-        if (isGatling && (moveId === 1 || moveId === 4)) {
-          const p3 = pts.hasAlt ? pts.alt : pts.cast;
-          this.world.fx.bolt(p3.x, p3.y, p3.z, tx, hitY + 0.02, tz, mechCol, 0.052, 19, false, { kind: 'cannon' });
-        }
-      }
-      if (!sk && (isMortar || moveId === 2 || moveId === 5)) {
-        this.world.fx.wave(tx, tz, mechCol, (isMortar ? 1.26 : 1.12) * scaleR, ty + 0.08);
-        if (moveId === 2 || moveId === 5) {
-          this.world.fx.beam(tx, ty, tz, mechCol, 0.12, 2.7, 0.19);
-        }
-      }
-    } else {
-      // Sword ('sword' | 'lightsaber'), Polearm ('halberd_sky' | 'spear_azure'), Claws ('claw_tiger'), & Melee Shield ('shield_bash')
-      const isShield = fxStyle === 'shield_bash';
-      const isSaber = fxStyle === 'lightsaber';
-      const isKatana = wStyle === 'katana_crimson' || wStyle === 'dagger_shadow';
-      const isClaw = wStyle === 'claw_tiger';
-      const isFrost = wStyle === 'sword_frost';
-      const isDragon =
-        wStyle === 'greatsword_dragon' ||
-        wStyle === 'greatsword_colossus' ||
-        wStyle === 'greatsword_abyss';
-      const isLotusTwin = wStyle === 'sword_lotus_twin';
-      const isHalberd = wStyle === 'halberd_sky' || wStyle === 'spear_azure';
-      const slashCol =
-        customCol ??
-        (isShield
-          ? 0x58e882
-          : isSaber
-          ? 0x3ee8ff
-          : isClaw
-          ? 0xff9a38
-          : isKatana
-          ? 0xff3b58
-          : isFrost
-          ? 0x70e8ff
-          : isDragon
-          ? 0xffa830
-          : isLotusTwin
-          ? 0xff80c8
-          : isHalberd
-          ? 0x58c4ff
-          : ln === 0
-          ? 0xff5a4a
-          : ln < 0
-          ? 0xd8e2f0
-          : col);
-      const arcR =
-        (isShield
-          ? 0.84
-          : isDragon
-          ? 0.96
-          : isHalberd
-          ? 0.94
-          : isSaber
-          ? 0.82
-          : isClaw
-          ? 0.8
-          : ln < 0
-          ? 0.62
-          : 0.74) * scaleR;
-      const heavyMul = moveId === 2 || moveId === 4 ? 1.12 : 1;
-      if (moveId === 3) {
-        this.world.fx.thrust(
-          pts.guard.x,
-          pts.guard.y,
-          pts.guard.z,
-          yaw,
-          slashCol,
-          clampMeleeThrust((isHalberd ? 1.28 : isShield ? 1.05 : isSaber ? 1.05 : isKatana ? 1.08 : 0.94) * scaleR),
-          isShield ? 0.08 : isHalberd ? 0.072 : isSaber ? 0.068 : 0.062
-        );
-        if (!sk && showMeleeHit && (isFrost || isShield || isSaber || isHalberd)) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, customCol ?? (isFrost ? 0xa8f4ff : isSaber ? 0x70f4ff : isHalberd ? 0x90e0ff : 0xffe07d), clampMeleeWave(0.98 * scaleR), ty + 0.08);
-        }
-      } else if (!sk && moveId === 4 && (ln === 0 || isFrost || isLotusTwin || isHalberd)) {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, slashCol, 0.08, arcR * 1.1, Math.PI * 2);
-        if (isLotusTwin) {
-          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw + 0.7, customCol ?? 0x62f4b8, -0.14, arcR * 0.95, Math.PI * 1.6);
-        }
-      } else if (!sk) {
-        const tilt =
-          moveId === 0
-            ? -0.36
-            : moveId === 1
-            ? 0.36
-            : moveId === 2
-            ? Math.PI * 0.48
-            : -Math.PI * 0.44;
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, slashCol, tilt, arcR * heavyMul, ln < 0 ? 2.0 : isDragon ? 2.7 : 2.35);
-        if (isSaber) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, 0xe8ffff, tilt * 0.8, arcR * heavyMul * 0.86, 2.1);
-        } else if (isLotusTwin) {
-          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw, customCol ?? 0x68ffb8, -tilt, arcR * 0.88, 2.15);
-        } else if (isClaw) {
-          this.world.fx.slash(pts.slash.x, pts.leftHand.y + 0.03, pts.slash.z, yaw, customCol ?? 0xffe07d, -tilt * 0.9, arcR * 0.88, 2.05);
-        } else if (isKatana) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, customCol ?? 0xffd270, tilt * 0.7, arcR * 0.86, 1.85);
-        } else if (isDragon && moveId === 2 && showMeleeHit) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, customCol ?? 0xff7a28, clampMeleeWave(1.2 * scaleR), ty + 0.08);
-        } else if (isFrost && moveId === 2 && showMeleeHit) {
-          this.world.fx.wave(meleeWaveX, meleeWaveZ, customCol ?? 0x9beeff, clampMeleeWave(0.96 * scaleR), ty + 0.08);
-        }
-      }
-      if (!sk && showMeleeHit && (isShield || isSaber || isDragon || isHalberd) && (moveId === 2 || moveId === 5)) {
-        this.world.fx.wave(meleeWaveX, meleeWaveZ, slashCol, clampMeleeWave(1.12 * scaleR), ty + 0.08);
-      }
-      const hitCol =
-        customCol ??
-        (isShield
-          ? 0xffee88
-          : isSaber
-          ? 0x6ceeff
-          : isFrost
-          ? 0xb8f8ff
-          : isLotusTwin
-          ? 0xff92d0
-          : isDragon
-          ? 0xffb848
-          : ln < 0
-          ? 0xe0e8f0
-          : 0xff8888);
-      if (showMeleeHit) {
-        this.world.fx.hitImpact(tx, hitY, tz, hitCol, (moveId === 2 || moveId === 4 ? 1.12 : 0.94) * hitPow, yaw);
-      }
-    }
-
-    if (sk) {
-      this.emitLineageSkillFx(ln, sk.slot, px, py, pz, tx, ty, tz, yaw, customCol ?? col, isRaid, a, meleeRingR, airSwing);
-    }
-
-    const sfxVol = isRaid ? 0.85 : 0.45;
-    let atkSfx: SfxKey = 'slash';
-    if (fxStyle === 'repulsor_iron' || fxStyle === 'repulsor_nano' || fxStyle === 'bot_clockwork' || fxStyle === 'bot_scrap' || fxStyle === 'launcher_gatling' || fxStyle === 'launcher_rust') {
-      atkSfx = moveId === 2 ? 'heavy' : 'laser';
-    } else if (fxStyle === 'launcher_mortar') {
-      atkSfx = 'heavy';
-    } else if (fxStyle === 'wand_arcane' || fxStyle === 'fan_phoenix' || fxStyle === 'trident_abyss' || fxStyle === 'staff_orb' || fxStyle === 'scepter_mind') {
-      atkSfx = 'spell';
-    } else if (fxStyle === 'gourd' || fxStyle === 'wand_life' || fxStyle === 'alchemy_censer' || fxStyle === 'alchemy_bell' || fxStyle === 'alchemy_scroll') {
-      atkSfx = 'heal';
-    } else if (fxStyle === 'bow') {
-      atkSfx = 'bow';
-    } else if (fxStyle === 'shield_throw' || fxStyle === 'shield_bash') {
-      atkSfx = 'shield';
-    } else if (
-      fxStyle === 'hammer_thunder' ||
-      wStyle === 'greatsword_dragon' ||
-      wStyle === 'greatsword_colossus' ||
-      wStyle === 'greatsword_abyss' ||
-      moveId === 2
-    ) {
-      atkSfx = 'heavy';
-    }
-    this.cb.sfx(atkSfx, px, pz, { vol: sfxVol });
-    if (sk) {
-      const skCol = customCol ?? col;
-      const isUlt = sk.slot === 'ult';
-      if (showMeleeHit) {
-        this.world.fx.skillBurst(tx, ty, tz, skCol, isUlt ? (isRaid ? 1.2 : 0.96) : isRaid ? 0.92 : 0.74, yaw, isUlt);
-      }
-      this.cb.sfx(this.getLineageSkillSfx(d.ln), px, pz, {
-        vol: isRaid ? 0.96 : 0.56,
-        pitch: isUlt ? 0.92 : 1.12,
-      });
-      if (isUlt && !sk.transformSec) {
-        this.cb.sfx('charge_ready', px, pz, {
-          vol: isRaid ? 0.9 : 0.5,
-          pitch: 0.95,
-        });
-      }
-    }
+    emitSharedCombatFx(this.getCombatFxCtx(), d, a, px, py, pz, tx, ty, tz, yaw, moveId, col, sk, isRaid, airSwing);
   }
 
   private emitChargedWeaponFx(
@@ -10305,139 +6757,7 @@ export class SectSystem {
     isRaid: boolean,
     airSwing = false
   ): void {
-    const wProf = getWeaponCombatProfile(d);
-    const customCol = a.wFxColor ?? getWeaponFxColor(d);
-    const rangeInfoFx = getDiscipleAttackRange(d, this.getSkinState());
-    const meleeRingR = !rangeInfoFx.isRanged ? rangeInfoFx.chargedRange : null;
-    const clampMeleeThrust = (len: number) =>
-      meleeRingR != null ? Math.min(len, Math.max(0.45, (meleeRingR - 0.16) / (0.78 * 1.41))) : len;
-    const showMeleeHit = !(meleeRingR != null && airSwing);
-    const c = customCol ?? spec.fxColor;
-    const sc = isRaid ? 0.94 : 0.76;
-    const hitY = ty + (isRaid ? 0.62 : 0.46);
-    const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, tx, ty, tz, yaw);
-    const isUnibeam = wProf.fxStyle === 'repulsor_iron' || wProf.fxStyle === 'repulsor_nano';
-    const castOrig = isUnibeam && spec.choreo === 'pierce' ? pts.chest : pts.cast;
-    const sx = castOrig.x;
-    const sy = castOrig.y;
-    const sz = castOrig.z;
-    const dDist = Math.max(0.9, Math.hypot(tx - sx, tz - sz));
-
-    if (spec.choreo === 'flurry') {
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, -0.45, 0.92 * sc, 2.6);
-      this.world.fx.slash(pts.slash.x, pts.mid.y + 0.04, pts.slash.z, yaw, 0xffe490, 0.48, 0.88 * sc, 2.6);
-      this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffffff, clampMeleeThrust(1.18 * sc), 0.068);
-      if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.12 : 0.94, yaw);
-    } else if (spec.choreo === 'cyclone') {
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.06, 1.06 * sc, Math.PI * 2);
-      this.world.fx.slash(pts.slash.x, Math.max(pts.mid.y + 0.1, pts.tip.y), pts.slash.z, yaw + 1.1, 0xe8ffff, -0.16, 0.92 * sc, Math.PI * 2);
-      if (showMeleeHit) this.world.fx.skillBurst(tx, ty, tz, c, 1.05 * sc, yaw, true);
-      if (wProf.style === 'chakram_star') {
-        const origins = [pts.altL, pts.cast, pts.alt];
-        const offs = [-0.36, 0, 0.36];
-        for (let k = 0; k < 3; k++) {
-          const orig = origins[k];
-          const ang = yaw + offs[k];
-          this.world.fx.bolt(orig.x, orig.y, orig.z, orig.x + Math.sin(ang) * dDist, hitY, orig.z + Math.cos(ang) * dDist, k === 1 ? 0xffe07d : c, 0.066, 20, false, { kind: 'disc', arcH: 0.07 });
-        }
-      }
-      if (showMeleeHit) this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.12 : 0.94, yaw);
-    } else if (spec.choreo === 'cleave') {
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, Math.PI * 0.48, 1.1 * sc, 2.7);
-      if (showMeleeHit) {
-        this.world.fx.beam(tx, ty, tz, c, 0.19 * sc, 3.3, 0.22);
-        this.world.fx.skillBurst(tx, ty, tz, c, 1.18 * sc, yaw, true);
-        this.world.fx.hitImpact(tx, hitY + 0.06, tz, c, isRaid ? 1.18 : 0.98, yaw);
-      }
-    } else if (spec.choreo === 'pierce') {
-      const thOrig = wProf.isRanged ? castOrig : pts.guard;
-      this.world.fx.thrust(thOrig.x, thOrig.y, thOrig.z, yaw, c, clampMeleeThrust(1.38 * sc), 0.088);
-      this.world.fx.thrust(thOrig.x, thOrig.y + 0.02, thOrig.z, yaw - 0.1, 0xffe490, clampMeleeThrust(1.18 * sc), 0.062);
-      if (wProf.isRanged) {
-        this.world.fx.flash(sx, sy, sz, c, 0.32 * sc, 0.1);
-        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, c, 0.092, 22.5, false, { kind: 'lance', muzzle: false });
-      }
-      if (showMeleeHit) {
-        this.world.fx.beam(tx, ty, tz, c, 0.17 * sc, 3.1, 0.2);
-        this.world.fx.skillBurst(tx, ty, tz, c, 1.02 * sc, yaw, false);
-        this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.15 : 0.96, yaw);
-      }
-    } else if (spec.choreo === 'barrage') {
-      const angles = wProf.style === 'shield_captain' ? [-0.38, -0.13, 0.13, 0.38] : [-0.28, -0.14, 0, 0.14, 0.28];
-      const barrageKind: ProjectileKind =
-        wProf.style === 'shield_captain' || wProf.style === 'chakram_star'
-          ? 'disc'
-          : wProf.style === 'compass_bagua' || wProf.fxStyle === 'fan_phoenix' || wProf.style === 'whisk_daoist'
-          ? 'talisman'
-          : wProf.style === 'bow_jade' || wProf.style === 'bow_starfall'
-          ? 'arrow'
-          : wProf.style === 'crossbow_dragon'
-          ? 'lance'
-          : wProf.fxStyle === 'wand_arcane' ||
-            wProf.fxStyle === 'staff_orb' ||
-            wProf.fxStyle === 'scepter_mind' ||
-            wProf.fxStyle === 'bot_clockwork' ||
-            wProf.fxStyle === 'bot_scrap' ||
-            wProf.fxStyle === 'gourd'
-          ? 'orb'
-          : 'cannon';
-      const barrageArcH = barrageKind === 'disc' ? 0.08 : barrageKind === 'talisman' ? 0.05 : 0;
-      this.world.fx.flash(sx, sy, sz, c, 0.3 * sc, 0.095);
-      for (let idx = 0; idx < angles.length; idx++) {
-        const ang = yaw + angles[idx];
-        const bCol = idx % 2 === 0 ? c : 0xffe07d;
-        const bOrig =
-          idx % 3 === 1 && pts.hasAltL
-            ? pts.altL
-            : idx % 3 === 2 && pts.hasAlt
-            ? pts.alt
-            : wProf.fxStyle === 'repulsor_nano' && idx % 2 === 1
-            ? pts.leftHand
-            : castOrig;
-        this.world.fx.bolt(
-          bOrig.x,
-          bOrig.y,
-          bOrig.z,
-          bOrig.x + Math.sin(ang) * dDist,
-          hitY,
-          bOrig.z + Math.cos(ang) * dDist,
-          bCol,
-          wProf.style === 'shield_captain' ? 0.082 : 0.068,
-          21,
-          idx === Math.floor(angles.length / 2),
-          { kind: barrageKind, arcH: barrageArcH }
-        );
-      }
-      if (pts.hasTurret) {
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.03, tz, 0xffcf48, 0.072, 20.5, false, { kind: 'cannon' });
-        a.turRecoil = 1;
-      }
-      this.world.fx.skillBurst(tx, ty, tz, c, 1.05 * sc, yaw, true);
-    } else if (spec.choreo === 'nova') {
-      this.world.fx.flash(sx, sy, sz, c, 0.34 * sc, 0.1);
-      this.world.fx.beam(tx, ty, tz, c, 0.21 * sc, 3.4, 0.24);
-      this.world.fx.skillBurst(tx, ty, tz, c, 1.24 * sc, yaw, true);
-      this.world.fx.hitImpact(tx, hitY + 0.06, tz, c, isRaid ? 1.18 : 1.0, yaw);
-    } else {
-      // sanctuary
-      this.world.fx.beam(px, py, pz, c, 0.19 * sc, 3.0, 0.24);
-      this.world.fx.skillBurst(px, py, pz, c, 1.08 * sc, yaw, true);
-      this.world.fx.chargeStarPulse(tx, ty + 0.08, tz, c, 1.25 * sc, 0.36);
-      this.world.fx.hitImpact(tx, hitY, tz, 0xffe488, isRaid ? 1.02 : 0.88, yaw);
-    }
-
-    const chgVol = isRaid ? 0.95 : 0.52;
-    this.cb.sfx(this.getLineageSkillSfx(d.ln), px, pz, { vol: chgVol, pitch: 1.08 });
-    this.cb.sfx('charge_ready', px, pz, { vol: chgVol * 0.95 });
-    if (spec.choreo === 'cleave' || spec.choreo === 'nova') {
-      this.cb.sfx('heavy', tx, tz, { vol: chgVol });
-    } else if (spec.choreo === 'barrage' || isUnibeam) {
-      this.cb.sfx('laser', px, pz, { vol: chgVol * 0.9 });
-    } else if (spec.choreo === 'sanctuary') {
-      this.cb.sfx('heal', px, pz, { vol: chgVol });
-    } else {
-      this.cb.sfx('slash', px, pz, { vol: chgVol * 0.9 });
-    }
+    emitSharedChargedWeaponFx(this.getCombatFxCtx(), d, a, px, py, pz, tx, ty, tz, yaw, spec, isRaid, airSwing);
   }
 
   private emitChargeChannelFx(
@@ -10449,26 +6769,7 @@ export class SectSystem {
     p: number,
     isRaid: boolean
   ): void {
-    const col = this.getChargeStageHex(p);
-    const sc = isRaid ? 0.88 : 0.7;
-    const baseCol = a.wFxColor ?? getWeaponFxColor(d) ?? col;
-    const ringCol = p >= 0.34 ? col : baseCol;
-    const yaw = a.grp.rotation.y;
-    const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, px + Math.sin(yaw), py, pz + Math.cos(yaw), yaw);
-    this.world.fx.chargeStarPulse(px, py + 0.06, pz, ringCol, (0.68 + p * 0.6) * sc, 0.28);
-    this.world.fx.burst(
-      pts.cast.x,
-      pts.cast.y,
-      pts.cast.z,
-      col,
-      isRaid ? 3 : 2,
-      0.55 + p * 0.45,
-      0.032 + p * 0.012
-    );
-    if (p >= 0.72) {
-      this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, col, (0.28 + p * 0.16) * sc, 0.09);
-    }
-    this.cb.sfx('charge_tick', px, pz, { vol: isRaid ? 0.56 : 0.34, pitch: 0.85 + p * 0.65 });
+    emitSharedChargeChannelFx(this.getCombatFxCtx(), d, a, px, py, pz, p, isRaid);
   }
 
   private masterAnim(rawDt: number, k: number): void {
@@ -10851,7 +7152,7 @@ export class SectSystem {
     const Z = p.pz && p.pz.length === 18 ? p.pz : (p.pz = R.slice());
     const kz = 1 - Math.exp(-12 * dt);
     for (let i = 0; i < 18; i++) Z[i] += (R[i] - Z[i]) * kz;
-    this.applyRigPose(this.MA, Z);
+    applyRigPose(this.MA, Z);
     if (this.MA.cp) {
       const tgtCp = qjVault && qjVault.env > 0.04 ? 0.48 + qjVault.env * 0.12 : s === 'sit' ? 0.35 : 0.06 + p.wb * 0.24;
       const ma = this.MA as AvatarRig;
@@ -13296,7 +9597,7 @@ export class SectSystem {
         a.dodgeT = 0;
         a.swt = 0;
         a.sectCombatHoldT = 0;
-        this.setHulkAvatarTint(a, false);
+        setHulkAvatarTint(a, false);
         a.hulkVisualMul = 1;
       }
       v.guardT = 0;
@@ -20661,7 +16962,7 @@ export class SectSystem {
         const u = v.m.userData;
         const pm = v.m.position;
         const renderSectRig = !this.FAR && v.m.visible;
-        const hMulSect = this.stepHulkRigVisual(v, a, dt, 0.37);
+        const hMulSect = stepHulkRigVisual(v, a, dt, 0.37);
         if (this.FAR) {
           a.grp.visible = false;
           const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
@@ -21357,7 +17658,7 @@ export class SectSystem {
               const pp = 1 - (a.swt || 0) / Math.max(0.08, a.swD || 0.4);
               const activeStep = a.pendingCharge && a.chargeSeq ? (a.chargeSeq[a.chargeStepIdx ?? 0] as ChargedComboStep | undefined) : undefined;
               const activeChoreo = activeStep ? activeStep.choreo : wProfM.specialAttack.choreo;
-              const hitAt = a.phaseSpec?.hitAt ?? this.hitPeakOf(a.combo || 0, animGroupM, d.ln, a.pendingSkill?.slot, !!a.pendingCharge, activeChoreo);
+              const hitAt = a.phaseSpec?.hitAt ?? hitPeakOf(a.combo || 0, animGroupM, d.ln, a.pendingSkill?.slot, !!a.pendingCharge, activeChoreo);
               const activeEndAt = a.phaseSpec?.activeEndAt ?? Math.min(0.9, hitAt + 0.16);
               const phaseNow = evalCombatPhaseFromProgress(pp, hitAt, activeEndAt);
               mcSect.combatPhase = phaseNow;
@@ -21456,28 +17757,77 @@ export class SectSystem {
             !v.carry &&
             !isDeliverPose &&
             (isCombatActiveNow || (!isWorkToolActive && (a.sectCombatHoldT || 0) > 0));
-          const isAnimatedPose = isWorkToolActive || isDeliverPose || isCombatActiveNow;
 
-          if (isAnimatedPose) {
-            const brM = Math.sin(k * 2.6 + homeIdx);
-            const qM = {
-              lx: u.leg ? u.leg[0].rotation.x : 0,
-              rx: u.leg ? u.leg[1].rotation.x : 0,
-              a0: -0.25,
-              a1: -0.45,
-              wr: 1.35,
-              tw: 0,
-              ln: 0.14,
-              y: 0,
-              az0: -0.14,
-              az1: 0.14,
-              ay0: 0,
-              ay1: 0,
-              swy: animGroupM === 'shield' ? -Math.PI * 0.5 : 0,
-              swz: 0,
-              ea0: -0.28,
-              ea1: -0.32,
-            };
+          if (isCombatActiveNow) {
+            this.toolOf(a, '');
+            if (a.carryGrp) a.carryGrp.visible = false;
+            if (a.sw) a.sw.visible = true;
+            if (a.swL) a.swL.visible = true;
+            const activeStepM =
+              a.pendingCharge && a.chargeSeq
+                ? (a.chargeSeq[a.chargeStepIdx ?? 0] as ChargedComboStep | undefined)
+                : undefined;
+            const sectSurf = this.resolveManualSurfaceAt(pm.x, pm.z);
+            const sectAirH = sectSurf && sectSurf.kind !== 'raid_locked' ? Math.max(0, pm.y - sectSurf.y) : null;
+            const mSpd = Math.hypot(v.vx || 0, v.vz || 0);
+            stepCombatAvatarAnimation({
+              rig: a,
+              d,
+              pzHost: a,
+              time: k,
+              dt,
+              seedIdx: homeIdx,
+              posX: pm.x,
+              posZ: pm.z,
+              baseScale: 0.37,
+              hulkMul: hMulSect,
+              speed: mSpd,
+              moving: !!v._mv,
+              walkBlend: (u.rwb as number) || 0,
+              walkPhase: (u.rph as number) || 0,
+              animGroup: animGroupM,
+              weaponStyle: a.wStyle ?? wProfM.style,
+              defaultChoreo: wProfM.specialAttack.choreo,
+              showWeapon: showSectWeapon,
+              airHeight: sectAirH,
+              idleMode: 'guard',
+              landT: a.landT || 0,
+              jumpT: mcSect.jumpT > 0 ? mcSect.jumpT : 0,
+              jumpDur: 0.56,
+              isManual: true,
+              mc: mcSect,
+              swt: a.swt || 0,
+              swD: a.swD || 0.4,
+              moveId: a.combo || 0,
+              skillSlot: a.pendingSkill?.slot ?? null,
+              isCharged: !!a.pendingCharge,
+              poseChoreo: activeStepM?.choreo ?? wProfM.specialAttack.choreo,
+              guardT: a.guardT || 0,
+              guardDur: a.guardDur || 1.0,
+              guardDeflectT: a.guardDeflectT || 0,
+              far: false,
+            });
+            continue;
+          }
+
+          if (isWorkToolActive || isDeliverPose) {
+            const qM = this._sectWorkPose;
+            qM.lx = u.leg ? u.leg[0].rotation.x : 0;
+            qM.rx = u.leg ? u.leg[1].rotation.x : 0;
+            qM.a0 = -0.25;
+            qM.a1 = -0.45;
+            qM.wr = 1.35;
+            qM.tw = 0;
+            qM.ln = 0.14;
+            qM.y = 0;
+            qM.az0 = -0.14;
+            qM.az1 = 0.14;
+            qM.ay0 = 0;
+            qM.ay1 = 0;
+            qM.swy = animGroupM === 'shield' ? -Math.PI * 0.5 : 0;
+            qM.swz = 0;
+            qM.ea0 = -0.28;
+            qM.ea1 = -0.32;
             if (isDeliverPose) {
               const dropU = Math.max(0, Math.min(1, a.sectWorkPhase || 0));
               const ssDrop = (x: number) => {
@@ -21521,7 +17871,7 @@ export class SectSystem {
                 qM.lx = lerp(-0.22, 0, relF);
                 qM.rx = lerp(-0.22, 0, relF);
               }
-            } else if (isWorkToolActive) {
+            } else {
               const workPhase = (a.sectWorkPhase || 0) % 1;
               this.poseSectManualWork(
                 a.sectWorkKind as 'job' | 'farm' | 'node' | 'tend' | 'proc',
@@ -21531,42 +17881,42 @@ export class SectSystem {
                 qM,
                 shoulderXM
               );
-            } else {
-              this.guardPose(animGroupM, brM, qM, d.ln, wProfM.style, shoulderXM);
-              if ((a.swt || 0) > 0) {
-                const pp = 1 - (a.swt || 0) / Math.max(0.08, a.swD || 0.4);
-                const activeStep = a.pendingCharge && a.chargeSeq ? (a.chargeSeq[a.chargeStepIdx ?? 0] as ChargedComboStep | undefined) : undefined;
-                const activeChoreo = activeStep ? activeStep.choreo : wProfM.specialAttack.choreo;
-                this.swp(a.combo || 0, pp, qM, animGroupM, d.ln, a.pendingSkill?.slot, wProfM.style, !!a.pendingCharge, activeChoreo, shoulderXM);
-              } else if ((a.guardT || 0) > 0) {
-                const gU = 1 - (a.guardT || 0) / Math.max(0.2, a.guardDur || 1.0);
-                this.defenseGuardPose(animGroupM, gU, brM, k, qM, d.ln, a.guardDeflectT || 0, wProfM.style, shoulderXM);
-              }
             }
             if (v._mv && u.leg) {
               qM.lx = u.leg[0].rotation.x;
               qM.rx = u.leg[1].rotation.x;
             }
-            const R = [qM.lx, qM.rx, qM.a0, qM.a1, qM.wr, qM.tw, qM.ln, qM.y, qM.az0, qM.az1, qM.ay0, qM.ay1, qM.swy, qM.swz, qM.ea0, qM.ea1];
+            const R = this._sectPoseArr;
+            R[0] = qM.lx;
+            R[1] = qM.rx;
+            R[2] = qM.a0;
+            R[3] = qM.a1;
+            R[4] = qM.wr;
+            R[5] = qM.tw;
+            R[6] = qM.ln;
+            R[7] = qM.y;
+            R[8] = qM.az0;
+            R[9] = qM.az1;
+            R[10] = qM.ay0;
+            R[11] = qM.ay1;
+            R[12] = qM.swy;
+            R[13] = qM.swz;
+            R[14] = qM.ea0;
+            R[15] = qM.ea1;
             const Z = a.pz && a.pz.length === 16 ? a.pz : (a.pz = R.slice());
             const kz = 1 - Math.exp(-26 * dt);
             for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
-            this.applyRigPose(a, Z);
+            applyRigPose(a, Z);
             if (isDeliverPose) {
               if (a.sw) a.sw.visible = false;
               if (a.swL) a.swL.visible = false;
               this.toolOf(a, '');
               this.syncAv2CarryMesh(v, a);
-            } else if (isWorkToolActive) {
+            } else {
               if (a.sw) a.sw.visible = false;
               if (a.swL) a.swL.visible = false;
               if (a.carryGrp) a.carryGrp.visible = false;
               this.toolOf(a, a.sectWorkTool!, qM.wr);
-            } else {
-              this.toolOf(a, '');
-              if (a.carryGrp) a.carryGrp.visible = false;
-              if (a.sw) a.sw.visible = true;
-              if (a.swL) a.swL.visible = true;
             }
             if (a.cp) {
               const tgtCp = mcSect.gliding
@@ -21575,9 +17925,7 @@ export class SectSystem {
                 ? 0.56
                 : mcSect.jumpY > 0.005 || mcSect.jumpT > 0
                 ? 0.42
-                : isWorkToolActive || isDeliverPose
-                ? 0.16
-                : 0.34;
+                : 0.16;
               a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
               a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * 5.2 + homeIdx) * 0.03;
             }
@@ -21892,73 +18240,25 @@ export class SectSystem {
           const wProfTrPose = getWeaponCombatProfile(d);
           const trIsRanged = wProfTrPose.isRanged;
           const trLunge = tr.swt > 0 ? Math.sin((1 - tr.swt / (tr.swD || 0.4)) * Math.PI) * (trIsRanged ? -0.04 : 0.06) : 0;
-          a.grp.position.set(pm.x + fwdX * trLunge, pm.y + trJumpY, pm.z + fwdZ * trLunge);
+          const trPosX = pm.x + fwdX * trLunge;
+          const trPosZ = pm.z + fwdZ * trLunge;
+          a.grp.position.set(trPosX, pm.y + trJumpY, trPosZ);
           turn(v.m, trTargetYaw, dt * 12);
           a.grp.rotation.set(0, v.m.rotation.y, 0);
           if (a.lod) {
             a.lod.position.copy(a.grp.position);
             a.lod.rotation.y = v.m.rotation.y;
           }
-          if (a.blob) {
-            a.blob.position.y = 0.014 - trJumpY / (0.37 * hMulSect);
-            a.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - trJumpY * 0.42));
-          }
-          const brTr = Math.sin(k * 2.4 + this.world.vs.indexOf(v));
-          const qPose = {
-            lx: -0.26,
-            rx: 0.28,
-            a0: -0.7,
-            a1: -0.92,
-            wr: 1.55,
-            tw: -0.18,
-            ln: 0.15,
-            y: -0.04,
-            az0: -0.14,
-            az1: 0.14,
-            ay0: 0,
-            ay1: 0,
-            swy: 0,
-            swz: 0,
-            ea0: -0.28,
-            ea1: -0.32,
-          };
           const animGroup = getWeaponAnimGroup(d);
-          const shoulderXTr = Math.abs(a.arm[1]?.position.x || 0.26);
-          this.guardPose(animGroup, brTr, qPose, d.ln, wProfTrPose.style, shoulderXTr);
-          if (trQj && tr.swt <= 0 && !tr.chargeHold) {
-            const crouchF = Math.max(trQj.prep * 0.85, trQj.land * 0.9);
-            qPose.lx = lerp(qPose.lx, -0.38, crouchF);
-            qPose.rx = lerp(qPose.rx, -0.26, crouchF);
-            qPose.lx = lerp(qPose.lx, -0.74 + trQj.ascent * 0.18, trQj.env);
-            qPose.rx = lerp(qPose.rx, 0.48 - trQj.ascent * 0.18, trQj.env);
-            qPose.a0 = lerp(qPose.a0, -0.84 + trQj.floatSway * 0.08, trQj.env);
-            qPose.ea0 = lerp(qPose.ea0, -0.24, trQj.env);
-            qPose.ea1 = lerp(qPose.ea1, -0.22, trQj.env);
-            qPose.az0 = lerp(qPose.az0, -0.34, trQj.env) - 0.18 * trQj.land;
-            qPose.az1 = lerp(qPose.az1, 0.3, trQj.env) + 0.18 * trQj.land;
-            qPose.ln = lerp(qPose.ln, 0.2 + trQj.floatSway * 0.05, trQj.env) + 0.14 * trQj.prep + 0.12 * trQj.land;
-            qPose.y += -0.065 * trQj.prep - 0.06 * trQj.land + trQj.floatSway * 0.02 * trQj.env;
-          } else if (!trQj && (tr.landT || 0) > 0 && tr.swt <= 0 && !tr.chargeHold) {
-            const ld = Math.pow(Math.sin((Math.min(0.22, tr.landT || 0) / 0.22) * Math.PI * 0.5), 1.2);
-            qPose.lx = lerp(qPose.lx, -0.36, ld * 0.65);
-            qPose.rx = lerp(qPose.rx, -0.24, ld * 0.65);
-            qPose.y -= 0.055 * ld;
-            qPose.ln += 0.12 * ld;
-          }
+          const trActiveStep =
+            tr.pendingCharge && tr.chargeSeq
+              ? (tr.chargeSeq[tr.chargeStepIdx ?? 0] as ChargedComboStep | undefined)
+              : undefined;
+          const trChoreo = trActiveStep ? trActiveStep.choreo : wProfTrPose.specialAttack.choreo;
           if (tr.swt > 0) {
             const pp = 1 - tr.swt / (tr.swD || 0.4);
             const trSkSlot = tr.pendingSkill?.slot;
-            const trActiveStep = tr.pendingCharge && tr.chargeSeq ? (tr.chargeSeq[tr.chargeStepIdx ?? 0] as ChargedComboStep | undefined) : undefined;
-            const trChoreo = trActiveStep ? trActiveStep.choreo : wProfTrPose.specialAttack.choreo;
-            this.swp(tr.cb, pp, qPose, animGroup, d.ln, trSkSlot, wProfTrPose.style, !!tr.pendingCharge, trChoreo, shoulderXTr);
-            if (trQj) {
-              qPose.y = Math.min(qPose.y, 0.06);
-              if (trSkSlot !== 'ult') {
-                qPose.lx = lerp(qPose.lx, Math.min(qPose.lx, -0.54), trQj.env);
-                qPose.rx = lerp(qPose.rx, Math.max(qPose.rx, 0.4), trQj.env);
-              }
-            }
-            const hitAt = this.hitPeakOf(tr.cb, animGroup, d.ln, trSkSlot, !!tr.pendingCharge, trChoreo);
+            const hitAt = hitPeakOf(tr.cb, animGroup, d.ln, trSkSlot, !!tr.pendingCharge, trChoreo);
             if (pp >= hitAt && !tr.dr) {
               tr.dr = 1;
               if (tr.b?.in?.userData) tr.b.in.userData.hit = 0.28;
@@ -21966,7 +18266,7 @@ export class SectSystem {
               const bx = tr.b.x;
               const bz = tr.b.z;
               const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
-              const aimYaw = Math.atan2(bx - a.grp.position.x, bz - a.grp.position.z);
+              const aimYaw = Math.atan2(bx - trPosX, bz - trPosZ);
               if (tr.pendingCharge) {
                 if (!tr.chargeSeq) {
                   tr.chg = 0;
@@ -21991,51 +18291,57 @@ export class SectSystem {
                   v.hulkFormT = Math.max(v.hulkFormT || 0, trSk.transformSec);
                   v.hulkScale = trSk.transformScale || 1.52;
                   if (renderSectRig) {
-                    this.cb.pop(a.grp.position.x, a.grp.position.z, '💚 แปลงร่างยักษ์มรกต!');
-                    this.world.fx.statusProcFx('hulkTransform', a.grp.position.x, pm.y + 0.5, a.grp.position.z, 1.08);
-                    this.cb.sfx('proc_hulk', a.grp.position.x, a.grp.position.z, { vol: 0.78 });
+                    this.cb.pop(trPosX, trPosZ, '💚 แปลงร่างยักษ์มรกต!');
+                    this.world.fx.statusProcFx('hulkTransform', trPosX, pm.y + 0.5, trPosZ, 1.08);
+                    this.cb.sfx('proc_hulk', trPosX, trPosZ, { vol: 0.78 });
                   }
                 }
                 trHitFx = { charged: false, sk: trSk, cb: tr.cb, col, bx, bz, aimYaw, spec: wProfTrPose.specialAttack };
               }
             }
-          } else if (tr.chargeHold) {
-            const pChg = Math.max(0, Math.min(1, (tr.chargeT || 0) / Math.max(0.1, tr.chargeDur || 1.7)));
-            this.chargePose(pChg, k, qPose, animGroup, d.ln, wProfTrPose.specialAttack.choreo, wProfTrPose.style, shoulderXTr);
           }
-          const R = [
-            qPose.lx,
-            qPose.rx,
-            qPose.a0,
-            qPose.a1,
-            qPose.wr,
-            qPose.tw,
-            qPose.ln,
-            qPose.y,
-            qPose.az0,
-            qPose.az1,
-            qPose.ay0,
-            qPose.ay1,
-            qPose.swy,
-            qPose.swz,
-            qPose.ea0,
-            qPose.ea1,
-          ];
-          const Z = tr.pz && tr.pz.length === 16 ? tr.pz : (tr.pz = R.slice());
-          const trSpinChoreo =
-            tr.pendingCharge && tr.chargeSeq
-              ? ((tr.chargeSeq[tr.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfTrPose.specialAttack.choreo)
-              : wProfTrPose.specialAttack.choreo;
-          const trSpinning = tr.swt > 0 && this.isSpinMove(d.ln, tr.cb, tr.pendingSkill?.slot, !!tr.pendingCharge, trSpinChoreo);
-          if (!trSpinning) {
-            while (Z[5] - R[5] > Math.PI) Z[5] -= Math.PI * 2;
-            while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
-          }
-          const kz = 1 - Math.exp(-(tr.swt > 0 ? 32 : tr.chargeHold ? 20 : 16) * dt);
-          for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
           if (renderSectRig) {
-            this.applyRigPose(a, Z);
-            this.world.fx.syncUltimateAura(`tr:${homeIdx}`, a.grp.position.x, pm.y, a.grp.position.z, dt);
+            const trSurf = this.resolveManualSurfaceAt(trPosX, trPosZ);
+            const trAirH = trSurf && trSurf.kind !== 'raid_locked' ? Math.max(0, pm.y + trJumpY - trSurf.y) : trJumpY;
+            stepCombatAvatarAnimation({
+              rig: a,
+              d,
+              pzHost: tr,
+              time: k,
+              dt,
+              seedIdx: this.world.vs.indexOf(v),
+              posX: trPosX,
+              posZ: trPosZ,
+              baseScale: 0.37,
+              hulkMul: hMulSect,
+              speed: 0,
+              moving: false,
+              walkBlend: 0,
+              walkPhase: 0,
+              animGroup,
+              weaponStyle: a.wStyle ?? wProfTrPose.style,
+              defaultChoreo: wProfTrPose.specialAttack.choreo,
+              showWeapon: true,
+              airHeight: trAirH,
+              idleMode: (tr.readyT || 0) > 0 ? 'waiting' : 'guard',
+              readyT: tr.readyT || 0,
+              landT: tr.landT || 0,
+              jumpT: tr.jumpT || 0,
+              jumpDur: tr.jumpDur || 0.56,
+              isManual: false,
+              swt: tr.swt,
+              swD: tr.swD || 0.4,
+              moveId: tr.cb,
+              skillSlot: tr.pendingSkill?.slot ?? null,
+              isCharged: !!tr.pendingCharge,
+              poseChoreo: trChoreo,
+              chargeHold: !!tr.chargeHold,
+              chargeT: tr.chargeT || 0,
+              chargeDur: tr.chargeDur || 1.7,
+              inStrikeReach: true,
+              far: false,
+            });
+            this.world.fx.syncUltimateAura(`tr:${homeIdx}`, trPosX, pm.y, trPosZ, dt);
             if (trChannelP !== null) {
               this.emitChargeChannelFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trChannelP, false);
             }
@@ -22045,12 +18351,6 @@ export class SectSystem {
               } else {
                 this.emitCombatFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trHitFx.bx, 0.08, trHitFx.bz, trHitFx.aimYaw, trHitFx.cb, trHitFx.col, trHitFx.sk, false);
               }
-            }
-            if (a.cp) {
-              const chgCp = tr.chargeHold ? 0.24 + 0.22 * Math.min(1, (tr.chargeT || 0) / Math.max(0.1, tr.chargeDur || 1.7)) : 0;
-              const tgtCp = trAir > 0.1 ? 0.42 : tr.swt > 0 ? 0.34 : tr.chargeHold ? chgCp : 0.12;
-              a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
-              a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * (tr.swt > 0 ? 5.5 : tr.chargeHold ? 7.2 : 1.8) + this.world.vs.indexOf(v)) * (tr.chargeHold ? 0.055 : 0.03);
             }
           } else {
             this.world.fx.cancelUltimateAura(`tr:${homeIdx}`);
@@ -23449,7 +19749,7 @@ export class SectSystem {
           const activeChoreo = activeChargeStep ? activeChargeStep.choreo : wProfCombat.specialAttack.choreo;
           const hitAt =
             (isManualHero ? a.phaseSpec?.hitAt : undefined) ??
-            this.hitPeakOf(a.combo || 0, animGroup, d.ln, a.pendingSkill?.slot, !!a.pendingCharge, activeChoreo);
+            hitPeakOf(a.combo || 0, animGroup, d.ln, a.pendingSkill?.slot, !!a.pendingCharge, activeChoreo);
           const activeEndAt = a.phaseSpec?.activeEndAt ?? Math.min(0.9, hitAt + 0.16);
           if (isManualHero) {
             const phaseNow = evalCombatPhaseFromProgress(pp, hitAt, activeEndAt);
@@ -23603,7 +19903,7 @@ export class SectSystem {
         ? waitScanYaw
         : aimTargetYaw;
       turn(a.grp, desiredRotY, 1 - Math.exp(-(isManualHero && mcRaid.turnLagT > 0 ? 20 : inStrikeReach && !facingTarget ? 14 : 10) * dt));
-      const hMulRaid = this.stepHulkRigVisual(v, a, dt, 0.37);
+      const hMulRaid = stepHulkRigVisual(v, a, dt, 0.37);
       if (this.FAR) {
         a.grp.visible = false;
         if (a.tur) a.tur.visible = false;
@@ -23635,21 +19935,21 @@ export class SectSystem {
       if (h.swL) h.swL.visible = raidManualInCombat;
       this.toolOf(h, '');
 
-      if (d.ln === 4) {
-        if (!h.tur) {
-          h.tur = createTacticianTurret(1, d.eq?.weapon?.fxColor ?? LN[4].c);
-          h.tur.userData.isTower = false;
-          this.scene.add(h.tur);
-        }
-        h.tur.visible = showMonster && !onSect;
-        if ((h.turRecoil || 0) > 0) h.turRecoil = Math.max(0, (h.turRecoil || 0) - dt * 5);
-        const turYaw = Math.atan2(tx - (p.x - 0.9), tz - (p.z + 0.7));
-        const kick = (h.turRecoil || 0) * 0.14;
-        h.tur.position.set(p.x - 0.9 - Math.sin(turYaw) * kick, o[1], p.z + 0.7 - Math.cos(turYaw) * kick);
-        h.tur.rotation.y = turYaw;
-        const halo = h.tur.getObjectByName('turHalo');
-        if (halo) halo.rotation.y += dt * ((v.turretOverdriveT || 0) > 0 ? 7.2 : 2.4);
-
+      const turRaid = syncTacticianTurret(
+        this.scene,
+        h,
+        d,
+        p.x,
+        o[1],
+        p.z,
+        tx,
+        tz,
+        showMonster && !onSect,
+        (v.turretOverdriveT || 0) > 0,
+        dt,
+        { scale: 1, offsetX: -0.9, offsetZ: 0.7, kickDist: 0.14, isTower: false }
+      );
+      if (turRaid) {
         // สายค่ายกล (ln === 4) ป้อมกลยิงรัวเสริมระหว่างติด Overdrive
         if (!pz && !onSect && (v.turretOverdriveT || 0) > 0 && curTarget && !d.ko) {
           v.turretFireCd = (v.turretFireCd || 0) - dt;
@@ -23677,7 +19977,7 @@ export class SectSystem {
               }
               h.turRecoil = 1;
               if (showMonster && !this.FAR) {
-                this.world.fx.bolt(h.tur.position.x, o[1] + 0.3, h.tur.position.z, tx, o[1] + 0.4, tz, 0xffcf48, 0.055, 19, false, { kind: 'cannon' });
+                this.world.fx.bolt(turRaid.position.x, o[1] + 0.3, turRaid.position.z, tx, o[1] + 0.4, tz, 0xffcf48, 0.055, 19, false, { kind: 'cannon' });
                 if (ziTur === this.vi) this.cb.dmg(tx, o[1] + 0.85, tz, `⚙️${Math.round(tDmg).toLocaleString('en')}`, 'skill');
               }
             } else if (hitBossT.length > 0) {
@@ -23691,7 +19991,7 @@ export class SectSystem {
               this.addCombatDmg(d, dealt);
               h.turRecoil = 1;
               if (showMonster && !this.FAR) {
-                this.world.fx.bolt(h.tur.position.x, o[1] + 0.3, h.tur.position.z, tx, o[1] + 0.8, tz, 0xffcf48, 0.06, 19, false, { kind: 'cannon' });
+                this.world.fx.bolt(turRaid.position.x, o[1] + 0.3, turRaid.position.z, tx, o[1] + 0.8, tz, 0xffcf48, 0.06, 19, false, { kind: 'cannon' });
                 if (ziTur === this.vi) this.cb.dmg(tx, o[1] + 1.45, tz, `⚙️${Math.round(tDmg).toLocaleString('en')}`, 'skill');
               }
               if (this.bossHP[ziTur].every((b) => b.hp <= 0 && b.rs === 0)) {
@@ -23700,8 +20000,6 @@ export class SectSystem {
             }
           }
         }
-      } else if (h.tur) {
-        h.tur.visible = false;
       }
 
       const activeMoveBlend =
@@ -23710,49 +20008,76 @@ export class SectSystem {
           : 0;
       a.rwb = (a.rwb || 0) + (activeMoveBlend - (a.rwb || 0)) * (1 - Math.exp(-12 * dt));
       a.rph = (a.rph == null ? i : a.rph) + dt * (6.8 * Math.max(0.5, rSpd)) * (0.55 + 0.45 * (a.rwb || 0));
-      const w = Math.sin(a.rph) * (a.rwb || 0);
-      const br = Math.sin(k * 3 + i * 2);
       const animGroup = getWeaponAnimGroup(d);
-      const shoulderXCombat = Math.abs(h.arm[1]?.position.x || 0.26);
-      const q = {
-        lx: w * 0.84,
-        rx: -w * 0.84,
-        a0: lerp(-0.15 + br * 0.05, -w * 0.62, a.rwb || 0),
-        a1: lerp(-0.35 + br * 0.07, -0.5 + w * 0.35, a.rwb || 0),
-        wr: 1.15,
-        tw: 0,
-        ln: 0.2 * (a.rwb || 0),
-        y: lerp(Math.max(0, br * 0.012), Math.abs(Math.cos(a.rph)) * 0.055, a.rwb || 0),
-        az0: -0.12,
-        az1: 0.12,
-        ay0: 0,
-        ay1: 0,
-        swy: animGroup === 'shield' ? -Math.PI * 0.5 : 0,
-        swz: 0,
-        ea0: lerp(-0.22, -0.44 - Math.max(0, -w) * 0.32, a.rwb || 0),
-        ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, a.rwb || 0),
-        lz0: 0,
-        lz1: 0,
-      };
-      if (!tt && !far && !isManualHero) {
-        const medT = k * 1.75 + i * 1.45;
-        const medS = Math.sin(medT);
-        q.lx = -1.38;
-        q.rx = -1.38;
-        q.lz0 = -0.32;
-        q.lz1 = 0.32;
-        q.a0 = -0.74 + medS * 0.04;
-        q.a1 = -0.72 + medS * 0.04;
-        q.ea0 = -0.52;
-        q.ea1 = -0.52;
-        q.wr = 1.15;
-        q.ln = 0.05 + medS * 0.018;
-        q.tw = Math.sin(medT * 0.45) * 0.03;
-        q.y = -0.15 + medS * 0.026;
-        q.az0 = 0.3 + medS * 0.02;
-        q.az1 = -0.26 - medS * 0.02;
-        q.ay0 = 0.24;
-        q.ay1 = -0.22;
+      const activeStepR =
+        h.pendingCharge && h.chargeSeq
+          ? (h.chargeSeq[h.chargeStepIdx ?? 0] as ChargedComboStep | undefined)
+          : undefined;
+      const raidSurf = this.resolveManualSurfaceAt(p.x, p.z);
+      const raidAirHeight =
+        raidSurf && raidSurf.kind !== 'raid_locked' ? Math.max(0, p.y - raidSurf.y) : null;
+      const pGhost = p as GhostVector3;
+      const raidIdleMode =
+        !tt && !far && !isManualHero
+          ? 'meditate'
+          : tt || isManualHero
+          ? (h.readyT || 0) > 0.18
+            ? 'waiting'
+            : 'guard'
+          : 'walk_only';
+      const raidAnimOut = stepCombatAvatarAnimation({
+        rig: h,
+        d,
+        pzHost: h,
+        time: k,
+        dt,
+        seedIdx: i,
+        posX: p.x,
+        posZ: p.z,
+        baseScale: 0.37,
+        hulkMul: hMulRaid,
+        speed: rSpd,
+        moving: far || rSpd > 0.06,
+        walkBlend: a.rwb || 0,
+        walkPhase: a.rph,
+        animGroup,
+        weaponStyle: h.wStyle ?? wProfCombat.style,
+        defaultChoreo: wProfCombat.specialAttack.choreo,
+        showWeapon: raidManualInCombat,
+        airHeight: raidAirHeight,
+        idleMode: raidIdleMode,
+        readyT: h.readyT || 0,
+        landT: h.landT || 0,
+        jumpT: a.jumpT || 0,
+        jumpDur: a.jumpDur || 0.96,
+        jumpType: a.jumpType || 'leap',
+        strafeDir: a.strafeDir || 1,
+        isManual: isManualHero,
+        mc: mcRaid,
+        crossLeap: a.lp,
+        lpCoilT: a.lpCoilT || 0,
+        lpWalkEdge,
+        ghostT: pGhost.ghost || 0,
+        ghostDur: pGhost.ghostDur || 1.05,
+        swt: h.swt || 0,
+        swD: h.swD || 0.4,
+        moveId: h.combo || 0,
+        skillSlot: h.pendingSkill?.slot,
+        isCharged: !!h.pendingCharge,
+        poseChoreo: activeStepR?.choreo ?? wProfCombat.specialAttack.choreo,
+        guardT: h.guardT || 0,
+        guardDur: h.guardDur || 1.0,
+        guardDeflectT: h.guardDeflectT || 0,
+        chargeHold: !!h.chargeHold,
+        chargeT: h.chargeT || 0,
+        chargeDur: h.chargeDur || 3.4,
+        inStrikeReach,
+        dodgeT: h.dodgeT || 0,
+        dodgeDur: h.dodgeDur || 0.38,
+        dodgeDir: h.dodgeDir || 1,
+        far,
+      });
+      if (raidAnimOut.isMeditating) {
         if (!h.wt) {
           h.wt = 1;
           if (showMonster) this.cb.pop(p.x, p.z, '🧘 โคจรลมปราณ');
@@ -23762,7 +20087,7 @@ export class SectSystem {
           const ang = Math.random() * Math.PI * 2;
           this.world.fx.qiWisp(
             p.x + Math.cos(ang) * 0.24,
-            p.y + 0.14 + Math.max(0, medS) * 0.06,
+            p.y + 0.14 + Math.max(0, Math.sin(k * 1.75 + i * 1.45)) * 0.06,
             p.z + Math.sin(ang) * 0.24,
             wCol,
             0.85,
@@ -23771,331 +20096,7 @@ export class SectSystem {
         }
       } else if (tt || isManualHero) {
         h.wt = 0;
-        if (!a.lp && (h.swt || 0) <= 0 && (a.jumpT || 0) <= 0 && (!isManualHero || raidManualInCombat)) {
-          const runMix = lpWalkEdge && far ? 1 : Math.min(1, (a.rwb || 0) * 1.15);
-          if (runMix < 0.99) {
-            const qG = { ...q };
-            if ((h.readyT || 0) > 0.18) {
-              this.waitingReadyPose(animGroup, k, i, qG, d.ln, h.wStyle ?? wProfCombat.style, shoulderXCombat);
-            } else {
-              this.guardPose(animGroup, br, qG, d.ln, h.wStyle ?? wProfCombat.style, shoulderXCombat);
-              if ((h.readyT || 0) > 0) {
-                qG.a1 -= 0.14 * (1 - Math.min(1, (h.readyT || 0) / 0.7));
-              }
-            }
-            q.lx = lerp(qG.lx, q.lx, runMix);
-            q.rx = lerp(qG.rx, q.rx, runMix);
-            q.a0 = lerp(qG.a0, q.a0, runMix);
-            q.a1 = lerp(qG.a1, q.a1, runMix);
-            q.wr = lerp(qG.wr, q.wr, runMix);
-            q.tw = lerp(qG.tw, q.tw, runMix);
-            q.ln = lerp(qG.ln, q.ln, runMix);
-            q.y = lerp(qG.y, q.y, runMix);
-            q.az0 = lerp(qG.az0, q.az0, runMix);
-            q.az1 = lerp(qG.az1, q.az1, runMix);
-            q.ay0 = lerp(qG.ay0, q.ay0, runMix);
-            q.ay1 = lerp(qG.ay1, q.ay1, runMix);
-            q.swy = lerp(qG.swy, q.swy, runMix);
-            q.swz = lerp(qG.swz, q.swz, runMix);
-            q.ea0 = lerp(qG.ea0, q.ea0, runMix);
-            q.ea1 = lerp(qG.ea1, q.ea1, runMix);
-          }
-        }
       }
-
-      if (h.landT > 0 && !a.lp && (a.jumpT || 0) <= 0) {
-        const ld_ = Math.pow(Math.sin((Math.min(0.42, h.landT) / 0.42) * Math.PI * 0.5), 1.2);
-        q.lx = lerp(q.lx, -0.44, ld_ * 0.72);
-        q.rx = lerp(q.rx, -0.3, ld_ * 0.72);
-        q.a0 = lerp(q.a0, -0.34, ld_ * 0.65);
-        q.a1 = lerp(q.a1, 0.18, ld_ * 0.65);
-        q.ln = lerp(q.ln, 0.24, ld_ * 0.7);
-        q.y -= 0.072 * ld_;
-        q.az0 = lerp(q.az0, -0.28, ld_ * 0.7);
-        q.az1 = lerp(q.az1, 0.28, ld_ * 0.7);
-      }
-      let qjCombatJump: ReturnType<typeof evalQinggongJump> | null = null;
-      let manualAirRes: ReturnType<typeof evalManualAirPose> | null = null;
-      let manualDashFx: { capeFlare: number } | null = null;
-      if (isManualHero && mcRaid.dashT > 0 && (h.swt || 0) <= 0 && !a.lp) {
-        const dU = Math.min(1, Math.max(0, 1 - mcRaid.dashT / Math.max(0.05, mcRaid.dashDur || MANUAL_DASH_DURATION)));
-        manualDashFx = evalManualDashPose(dU, q);
-      } else if (isManualHero && (mcRaid.jumpY > 0.005 || (a.jumpT || 0) > 0) && !a.lp) {
-        manualAirRes = evalManualAirPose(
-          {
-            airTime: k,
-            jumpCount: mcRaid.jumpCount,
-            jumpPhaseT: mcRaid.jumpPhaseT,
-            jumpVy: mcRaid.jumpVy,
-            gliding: mcRaid.gliding,
-            glideBlend: mcRaid.glideBlend,
-            mvI: far || rSpd > 0.06,
-            applyArms: (h.swt || 0) <= 0,
-            glideBank: mcRaid.glideBank,
-            glideAirSpeed: mcRaid.glideAirSpeed,
-            glideOpenT: mcRaid.glideOpenT,
-          },
-          q
-        );
-      } else if ((a.jumpT || 0) > 0 && !a.lp) {
-        const jU = 1 - (a.jumpT || 0) / (a.jumpDur || 0.96);
-        qjCombatJump = evalQinggongJump(jU, a.jumpType === 'slam' ? 1.22 : 1.32);
-        if ((h.swt || 0) <= 0) {
-          const crouchF = Math.max(qjCombatJump.prep * 0.85, qjCombatJump.land * 0.9);
-          q.lx = lerp(q.lx, -0.44, crouchF);
-          q.rx = lerp(q.rx, -0.3, crouchF);
-          q.y += -0.078 * qjCombatJump.prep - 0.068 * qjCombatJump.land + qjCombatJump.floatSway * 0.022 * qjCombatJump.env;
-          if (a.jumpType === 'dodge') {
-            q.lx = lerp(q.lx, -0.68 + qjCombatJump.ascent * 0.2, qjCombatJump.env);
-            q.rx = lerp(q.rx, 0.4 - qjCombatJump.ascent * 0.18, qjCombatJump.env);
-            q.ln = lerp(q.ln, -0.2 + qjCombatJump.floatSway * 0.05, qjCombatJump.env) + 0.16 * qjCombatJump.prep + 0.14 * qjCombatJump.land;
-            q.tw += qjCombatJump.env * Math.sin(jU * Math.PI) * 0.42 * (a.strafeDir || 1);
-            q.a0 = lerp(q.a0, -0.84 + qjCombatJump.floatSway * 0.08, qjCombatJump.env);
-            q.a1 = lerp(q.a1, -0.62 - qjCombatJump.floatSway * 0.06, qjCombatJump.env);
-            q.az0 = lerp(q.az0, -0.42, qjCombatJump.env) - 0.18 * qjCombatJump.land;
-            q.az1 = lerp(q.az1, 0.42, qjCombatJump.env) + 0.18 * qjCombatJump.land;
-          } else if (a.jumpType === 'slam') {
-            q.lx = lerp(q.lx, -0.82 + qjCombatJump.ascent * 0.24, qjCombatJump.env);
-            q.rx = lerp(q.rx, 0.54 - qjCombatJump.ascent * 0.2, qjCombatJump.env);
-            q.ln = lerp(q.ln, lerp(-0.14, 0.34, qjCombatJump.ascent), qjCombatJump.env) + 0.18 * qjCombatJump.prep + 0.16 * qjCombatJump.land;
-            q.a0 = lerp(q.a0, -1.12, qjCombatJump.env);
-            q.a1 = lerp(q.a1, -0.96, qjCombatJump.env);
-            q.az0 = lerp(q.az0, -0.32, qjCombatJump.env) - 0.2 * qjCombatJump.land;
-            q.az1 = lerp(q.az1, 0.32, qjCombatJump.env) + 0.2 * qjCombatJump.land;
-          } else {
-            q.lx = lerp(q.lx, -0.76 + qjCombatJump.ascent * 0.2, qjCombatJump.env);
-            q.rx = lerp(q.rx, 0.48 - qjCombatJump.ascent * 0.18, qjCombatJump.env);
-            q.ln = lerp(q.ln, 0.2 + qjCombatJump.floatSway * 0.05, qjCombatJump.env) + 0.16 * qjCombatJump.prep + 0.14 * qjCombatJump.land;
-            q.a0 = lerp(q.a0, -0.86 + qjCombatJump.floatSway * 0.08, qjCombatJump.env);
-            q.a1 = lerp(q.a1, -0.52 - qjCombatJump.floatSway * 0.06, qjCombatJump.env);
-            q.az0 = lerp(q.az0, -0.36, qjCombatJump.env) - 0.18 * qjCombatJump.land;
-            q.az1 = lerp(q.az1, 0.36, qjCombatJump.env) + 0.18 * qjCombatJump.land;
-          }
-        }
-      }
-      let lpBankZ = 0;
-      if (lpWalkEdge && !far) {
-        const ct = Math.max(0, Math.min(1, (a.lpCoilT || 0) / 0.26));
-        const coil = Math.sin(ct * Math.PI * 0.5);
-        q.lx = lerp(q.lx, -0.58, coil);
-        q.rx = lerp(q.rx, -0.44, coil);
-        q.a0 = lerp(q.a0, -0.34, coil);
-        q.a1 = lerp(q.a1, -0.26, coil);
-        q.az0 = lerp(q.az0, -0.36, coil);
-        q.az1 = lerp(q.az1, 0.36, coil);
-        q.ln = lerp(q.ln, 0.32, coil);
-        q.y = -0.11 * coil;
-        q.tw = 0;
-      } else if (a.lp) {
-        const u = Math.min(1, a.lp.t / Math.max(0.1, a.lp.du));
-        const qjLp = evalQinggongJump(u, 1.52);
-        const ssLp = (x: number) => {
-          const c = Math.max(0, Math.min(1, x));
-          return c * c * (3 - 2 * c);
-        };
-        if (u < 0.12) {
-          const spr = ssLp(u / 0.12);
-          q.lx = lerp(-0.56, -0.78, spr);
-          q.rx = lerp(-0.42, 0.48, spr);
-          q.a0 = lerp(-0.34, -0.92, spr);
-          q.a1 = lerp(-0.26, -0.28, spr);
-          q.wr = lerp(1.1, 0.45, spr);
-          q.tw = 0;
-          q.ln = lerp(0.32, 0.34, spr);
-          q.y = lerp(-0.11, 0.02, spr);
-          q.az0 = lerp(-0.34, -0.44, spr);
-          q.az1 = lerp(0.32, 0.36, spr);
-        } else if (u < 0.36) {
-          const sp = ssLp((u - 0.12) / 0.24);
-          q.lx = lerp(-0.78, -0.92, sp);
-          q.rx = lerp(0.48, 0.68, sp);
-          q.a0 = lerp(-0.92, -1.24, sp);
-          q.a1 = lerp(-0.28, -0.38, sp);
-          q.wr = lerp(0.45, 0.24, sp);
-          q.tw = sp * Math.PI * 0.08;
-          q.ln = lerp(0.34, 0.3, sp);
-          q.y = lerp(0.02, 0.015, sp);
-          q.az0 = lerp(-0.44, -0.52, sp);
-          q.az1 = lerp(0.36, 0.42, sp);
-          q.ay0 = lerp(0, 0.22, sp);
-          q.ay1 = lerp(0, -0.38, sp);
-          q.swz = lerp(0, -0.24, sp);
-          lpBankZ = sp * 0.05;
-        } else if (u < 0.8) {
-          const sway = qjLp.floatSway;
-          q.lx = -0.92 + qjLp.ascent * 0.18;
-          q.rx = 0.68 - qjLp.ascent * 0.16;
-          q.a0 = -1.24 + sway * 0.055;
-          q.a1 = -0.38 - sway * 0.045;
-          q.wr = 0.24;
-          q.tw = sway * 0.12;
-          q.ln = 0.3 + sway * 0.025;
-          q.y = sway * 0.028;
-          q.az0 = -0.52;
-          q.az1 = 0.42;
-          q.ay0 = 0.22;
-          q.ay1 = -0.38;
-          q.swz = -0.24;
-          lpBankZ = sway * 0.095 * qjLp.env;
-        } else {
-          const e = ssLp((u - 0.8) / 0.2);
-          q.lx = lerp(-0.74, -0.52, e);
-          q.rx = lerp(0.52, -0.4, e);
-          q.a0 = lerp(-1.24, -0.38, e);
-          q.a1 = lerp(-0.38, 0.14, e);
-          q.wr = lerp(0.24, 1.15, e);
-          q.tw = 0;
-          q.ln = lerp(0.3, 0.28, e);
-          q.y = -0.12 * Math.sin(e * Math.PI * 0.88);
-          q.az0 = lerp(-0.52, -0.34, e);
-          q.az1 = lerp(0.42, 0.34, e);
-          q.ay0 = lerp(0.22, 0, e);
-          q.ay1 = lerp(-0.38, 0, e);
-          q.swz = lerp(-0.24, 0, e);
-        }
-      }
-
-      const pGhost = p as GhostVector3;
-      if ((pGhost.ghost || 0) > 0 && !a.lp) {
-        const gDur = pGhost.ghostDur || 1.05;
-        const uGhost = 1 - Math.max(0, Math.min(1, (pGhost.ghost || 0) / gDur));
-        const qjV = evalQinggongJump(uGhost, 1.32);
-        const crouchF = Math.max(qjV.prep * 0.85, qjV.land * 0.9);
-        q.lx = lerp(q.lx, -0.4, crouchF);
-        q.rx = lerp(q.rx, -0.28, crouchF);
-        q.y += -0.065 * qjV.prep - 0.06 * qjV.land + qjV.floatSway * 0.02 * qjV.env;
-        q.a0 = lerp(q.a0, -0.72 + qjV.floatSway * 0.08, qjV.env);
-        q.a1 = lerp(q.a1, -0.34 - qjV.floatSway * 0.06, qjV.env);
-        q.az0 = lerp(q.az0, -0.34, qjV.env) - 0.18 * qjV.land;
-        q.az1 = lerp(q.az1, 0.34, qjV.env) + 0.18 * qjV.land;
-        q.wr = lerp(q.wr, 1.45, qjV.env);
-        q.lx = lerp(q.lx, -0.76 + qjV.ascent * 0.2, qjV.env);
-        q.rx = lerp(q.rx, 0.5 - qjV.ascent * 0.2, qjV.env);
-        q.ln = lerp(q.ln, 0.2 + qjV.floatSway * 0.04, qjV.env) + 0.14 * qjV.prep + 0.12 * qjV.land;
-      }
-      if ((h.swt || 0) > 0) {
-        const pp = 1 - (h.swt || 0) / (h.swD || 0.4);
-        const hPoseChoreo =
-          h.pendingCharge && h.chargeSeq
-            ? ((h.chargeSeq[h.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfCombat.specialAttack.choreo)
-            : wProfCombat.specialAttack.choreo;
-        const activeWeaponStyle = h.wStyle ?? wProfCombat.style;
-        const walkLxSw = q.lx;
-        const walkRxSw = q.rx;
-        this.swp(h.combo || 0, pp, q, animGroup, d.ln, h.pendingSkill?.slot, activeWeaponStyle, !!h.pendingCharge, hPoseChoreo, shoulderXCombat);
-        if (isManualHero && (far || rSpd > 0.06) && (a.jumpT || 0) <= 0 && mcRaid.jumpY <= 0.005) {
-          q.lx = walkLxSw;
-          q.rx = walkRxSw;
-        } else if ((qjCombatJump || manualAirRes) && !a.lp) {
-          q.y = Math.min(q.y, 0.06);
-          if (h.pendingSkill?.slot !== 'ult') {
-            if (qjCombatJump) {
-              q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjCombatJump.env);
-              q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjCombatJump.env);
-            }
-          }
-        }
-      } else if ((h.guardT || 0) > 0 && !a.lp) {
-        const guardU = 1 - (h.guardT || 0) / Math.max(0.2, h.guardDur || 1.0);
-        const walkLx = q.lx;
-        const walkRx = q.rx;
-        this.defenseGuardPose(animGroup, guardU, br, k, q, d.ln, h.guardDeflectT || 0, h.wStyle ?? wProfCombat.style, shoulderXCombat);
-        if ((far || rSpd > 0.06) && (a.jumpT || 0) <= 0 && (!isManualHero || mcRaid.jumpY <= 0.005)) {
-          q.lx = walkLx;
-          q.rx = walkRx;
-        }
-      } else if (h.chargeHold && inStrikeReach && !a.lp) {
-        const pChg = Math.max(0, Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)));
-        this.chargePose(pChg, k, q, animGroup, d.ln, wProfCombat.specialAttack.choreo, h.wStyle ?? wProfCombat.style, shoulderXCombat);
-      }
-
-      let raidDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
-      if ((h.dodgeT || 0) > 0 && !a.lp) {
-        raidDodgeFx = this.applyDodgePoseOffset(h.dodgeT || 0, h.dodgeDur || 0.38, h.dodgeDir || 1, q);
-      }
-
-      const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz, q.ea0, q.ea1, q.lz0, q.lz1];
-      const Z = h.pz && h.pz.length === 18 ? h.pz : (h.pz = R.slice());
-      const hSpinChoreo =
-        h.pendingCharge && h.chargeSeq
-          ? ((h.chargeSeq[h.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfCombat.specialAttack.choreo)
-          : wProfCombat.specialAttack.choreo;
-      const spinning =
-        !!a.lp ||
-        !!manualAirRes?.spinning ||
-        ((h.swt || 0) > 0 &&
-          this.isSpinMove(d.ln, h.combo || 0, h.pendingSkill?.slot, !!h.pendingCharge, hSpinChoreo));
-      if (!spinning) {
-        while (Z[5] - R[5] > Math.PI) Z[5] -= Math.PI * 2;
-        while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
-      }
-      const kz =
-        1 -
-        Math.exp(
-          -(
-            manualDashFx || (h.dodgeT || 0) > 0
-              ? 28
-              : manualAirRes
-              ? 22
-              : (h.swt || 0) > 0
-              ? 22
-              : (h.guardT || 0) > 0
-              ? 18
-              : h.chargeHold
-              ? 16
-              : a.lp
-              ? 10
-              : 14
-          ) * dt
-        );
-      for (let j = 0; j < 18; j++) Z[j] += (R[j] - Z[j]) * kz;
-      if (raidDodgeFx.latOffset !== 0) {
-        const gyaw = h.grp.rotation.y;
-        h.dodgeLatX = Math.cos(gyaw) * raidDodgeFx.latOffset;
-        h.dodgeLatZ = -Math.sin(gyaw) * raidDodgeFx.latOffset;
-        h.grp.position.x = p.x + h.dodgeLatX;
-        h.grp.position.z = p.z + h.dodgeLatZ;
-      } else {
-        h.dodgeLatX = 0;
-        h.dodgeLatZ = 0;
-      }
-      h.grp.rotation.x = 0;
-      h.grp.rotation.z =
-        (h.hurtT || 0) > 0 ? Math.sin(k * 45) * 0.14 : raidDodgeFx.rollZ + lpBankZ + (manualAirRes?.rz ?? 0);
-      if (h.cp) {
-        const chgCp = h.chargeHold ? 0.24 + 0.22 * Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)) : 0;
-        const q_ = a.lp
-          ? 0.56
-          : manualDashFx
-          ? manualDashFx.capeFlare
-          : manualAirRes
-          ? manualAirRes.capeFlare
-          : (h.dodgeT || 0) > 0
-          ? raidDodgeFx.capeFlare
-          : (a.jumpT || 0) > 0
-          ? 0.4
-          : (h.guardT || 0) > 0
-          ? 0.22 + ((h.guardDeflectT || 0) > 0 ? 0.26 : 0)
-          : h.chargeHold
-          ? chgCp
-          : far
-          ? 0.22
-          : 0.05;
-        h.cpk = (h.cpk || 0) + (q_ - (h.cpk || 0)) * Math.min(1, dt * 6);
-        h.cp.rotation.x = 0.1 + h.cpk + Math.sin(k * (a.lp ? 6 : h.chargeHold ? 7.2 : far ? 5.5 : 1.5) + i) * (a.lp ? 0.09 : h.chargeHold ? 0.055 : far ? 0.035 : 0.015);
-      }
-      if (h.blob) {
-        const raidSurf = this.resolveManualSurfaceAt(p.x, p.z);
-        if (raidSurf && raidSurf.kind !== 'raid_locked') {
-          const airHeight = Math.max(0, p.y - raidSurf.y);
-          h.blob.visible = true;
-          h.blob.position.y = 0.014 - airHeight / (0.37 * hMulRaid);
-          h.blob.scale.setScalar(0.84 * Math.max(0.3, 1 - airHeight * 0.35));
-        } else {
-          h.blob.visible = false;
-        }
-      }
-      this.applyRigPose(h, Z);
       if (showMonster && !onSect && !this.FAR) {
         this.world.fx.syncUltimateAura(`u:${i}`, p.x, o[1], p.z, dt);
       } else {
@@ -24208,6 +20209,7 @@ export class SectSystem {
       if (!u.wasVis && vis) {
         u.wasVis = true;
         u.slainT = 0;
+        u.vanishT = 0;
         u.ultCycle = 0;
         u.isUlt = false;
         u.atkPattern = 'sweep';
@@ -24255,14 +20257,26 @@ export class SectSystem {
           if (showMonster && !this.FAR) {
             this.world.fx.eternalMonsterSlainFx(u.px, c[1], u.pz, fxCol, 0xffe082, u.slainHitYaw, bossBaseScale * 1.15, true, false);
           }
+        } else if (o.hp > 0 && !pz && k > 0.3) {
+          u.vanishT = 0.44;
+          u.vanishDur = 0.44;
+          u.vanishX = u.px;
+          u.vanishZ = u.pz;
+          u.vanishYaw = u.baseYaw ?? b.rotation.y;
+          u.fadeDirty = true;
+          if (showMonster && !this.FAR) {
+            this.world.fx.eternalMonsterVanishFx(u.px, c[1] + 0.02, u.pz, fxCol, Math.max(1.0, bossBaseScale * 1.15));
+          }
         }
       }
 
       if ((u.spawnT || 0) > 0 && !pz) u.spawnT = Math.max(0, (u.spawnT || 0) - dt);
       if ((u.slainT || 0) > 0 && !pz) u.slainT = Math.max(0, (u.slainT || 0) - dt);
+      if ((u.vanishT || 0) > 0 && !pz) u.vanishT = Math.max(0, (u.vanishT || 0) - dt);
 
       const isDying = !vis && (u.slainT || 0) > 0;
-      b.visible = (vis || isDying) && showMonster;
+      const isVanishing = !vis && (u.vanishT || 0) > 0;
+      b.visible = (vis || isDying || isVanishing) && showMonster;
 
       let nearest: VillagerEntity | null = null;
       let nearScore = Infinity;
@@ -24335,7 +20349,7 @@ export class SectSystem {
         u.mvg = false;
         u.vx = 0;
         u.vz = 0;
-        if (!isDying) {
+        if (!isDying && !isVanishing) {
           u.px = c[0];
           u.pz = c[2];
         }
@@ -24894,29 +20908,36 @@ export class SectSystem {
       if (isDying) {
         const dur = Math.max(0.28, u.slainDur || 0.68);
         const du = 1 - Math.max(0, u.slainT || 0) / dur;
-        const collapseEase = 1 - Math.pow(1 - du, 2.5);
-        const dissolveFrac = du < 0.2 ? 0 : (du - 0.2) / 0.8;
-        const flashPeak = du < 0.18 ? 1 - du / 0.18 : 0;
-        const sxz = bossBaseScale * (du < 0.14 ? 1 + 0.14 * (du / 0.14) : lerp(1.14, 0.35, dissolveFrac));
-        const sy = bossBaseScale * (du < 0.14 ? 1 + 0.08 * (du / 0.14) : lerp(1.08, 0.14, Math.pow(dissolveFrac, 0.8)));
-        const kbEase = 1 - Math.pow(1 - Math.min(1, du / 0.45), 2.2);
         const kbYaw = u.slainHitYaw ?? u.baseYaw + Math.PI;
-        b.rotation.x = lerp(tiltX, -0.68, collapseEase);
-        b.rotation.z = 0.22 * collapseEase;
-        b.scale.set(sxz, sy, sxz);
-        b.position.set(
-          u.px + Math.sin(kbYaw) * 0.34 * kbEase,
-          c[1] + Math.sin(du * Math.PI) * 0.14 * (1 - du),
-          u.pz + Math.cos(kbYaw) * 0.34 * kbEase
+        this._raidBossSlainOpts.tiltXStart = tiltX;
+        applyMonsterSlainStep(
+          b,
+          u.px,
+          c[1],
+          u.pz,
+          u.baseYaw ?? 0,
+          kbYaw,
+          bossBaseScale,
+          fxCol,
+          du,
+          u.fadeMats,
+          this._raidBossSlainOpts
         );
         u.fadeDirty = true;
-        this.setEternalEnemyVisualFade(
+      } else if (isVanishing) {
+        const dur = Math.max(0.18, u.vanishDur || 0.44);
+        const du = 1 - Math.max(0, u.vanishT || 0) / dur;
+        applyMonsterVanishStep(
           b,
-          du < 0.16 ? 1 : Math.pow(Math.max(0, 1 - dissolveFrac), 1.4),
-          flashPeak > 0.05 ? 0xfff4d0 : fxCol,
-          flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - du),
+          u.vanishX ?? u.px,
+          c[1],
+          u.vanishZ ?? u.pz,
+          u.vanishYaw ?? u.baseYaw ?? 0,
+          bossBaseScale,
+          du,
           u.fadeMats
         );
+        u.fadeDirty = true;
       } else {
         u.curBodyYaw = (u.curBodyYaw || 0) + (bodyYaw - (u.curBodyYaw || 0)) * Math.min(1, dt * 14);
         b.rotation.y = (u.baseYaw ?? 0) + u.curBodyYaw;
@@ -24925,21 +20946,12 @@ export class SectSystem {
         let spawnMul = 1;
         let spawnLift = 0;
         if ((u.spawnT || 0) > 0) {
-          const sdur = Math.max(0.1, u.spawnDur || 0.52);
-          const su = 1 - (u.spawnT || 0) / sdur;
-          const sease = su * su * (3 - 2 * su);
-          spawnMul = lerp(0.24, 1.0, sease);
-          spawnLift = -0.14 * (1 - sease);
+          const intro = evalMonsterSpawnIntro(b, fxCol, u.spawnT || 0, u.spawnDur || 0.52, u.fadeMats);
+          spawnMul = intro.scaleMul;
+          spawnLift = intro.liftY;
           u.fadeDirty = true;
-          this.setEternalEnemyVisualFade(
-            b,
-            lerp(0.16, 1.0, Math.min(1, su * 1.25)),
-            fxCol,
-            0.45 * (1 - sease),
-            u.fadeMats
-          );
         } else if (u.fadeDirty) {
-          this.setEternalEnemyVisualFade(b, 1, undefined, 0, u.fadeMats);
+          resetMonsterVisualFade(b, u.fadeMats);
           u.fadeDirty = false;
         }
         const sy = Math.max(0.68, 1 + squashY);
@@ -24988,6 +21000,7 @@ export class SectSystem {
       if (!u.wasVis && vis) {
         u.wasVis = true;
         u.slainT = 0;
+        u.vanishT = 0;
         u.hop = 0;
         u.walkF = 0;
         u.curBodyYaw = 0;
@@ -25026,13 +21039,24 @@ export class SectSystem {
           if (showMonster && !this.FAR) {
             this.world.fx.eternalMonsterSlainFx(b.position.x, c[1], b.position.z, zCol, 0xffe082, u.slainYaw, Math.max(0.85, baseScale / 0.36), false, (u.k & 1) !== 0);
           }
+        } else if (o.hp > 0 && !pz && k > 0.3) {
+          u.vanishT = 0.44;
+          u.vanishDur = 0.44;
+          u.vanishX = b.position.x;
+          u.vanishZ = b.position.z;
+          u.vanishYaw = u.baseYaw ?? b.rotation.y;
+          u.fadeDirty = true;
+          if (showMonster && !this.FAR) {
+            this.world.fx.eternalMonsterVanishFx(b.position.x, c[1] + 0.02, b.position.z, zCol, Math.max(0.85, baseScale / 0.36));
+          }
         }
       }
 
       if ((u.spawnT || 0) > 0 && !pz) u.spawnT = Math.max(0, (u.spawnT || 0) - dt);
       if ((u.slainT || 0) > 0 && !pz) u.slainT = Math.max(0, (u.slainT || 0) - dt);
+      if ((u.vanishT || 0) > 0 && !pz) u.vanishT = Math.max(0, (u.vanishT || 0) - dt);
 
-      if (u.px == null || (!vis && (u.slainT || 0) <= 0)) {
+      if (u.px == null || (!vis && (u.slainT || 0) <= 0 && (u.vanishT || 0) <= 0)) {
         u.px = homeX;
         u.pz = homeZ;
         u.vx = 0;
@@ -25553,34 +21577,50 @@ export class SectSystem {
       u.hop = (u.hop || 0) + (targetHop - (u.hop || 0)) * Math.min(1, dt * 14);
 
       const isDying = !vis && (u.slainT || 0) > 0;
-      b.visible = (vis || isDying) && showMonster;
+      const isVanishing = !vis && (u.vanishT || 0) > 0;
+      b.visible = (vis || isDying || isVanishing) && showMonster;
 
       if (isDying) {
         const dur = Math.max(0.28, u.slainDur || 0.5);
         const du = 1 - Math.max(0, u.slainT || 0) / dur;
-        const collapseEase = 1 - Math.pow(1 - du, 2.5);
-        const dissolveFrac = du < 0.2 ? 0 : (du - 0.2) / 0.8;
-        const flashPeak = du < 0.18 ? 1 - du / 0.18 : 0;
-        const sxz = baseScale * (du < 0.14 ? 1 + 0.14 * (du / 0.14) : lerp(1.14, 0.35, dissolveFrac));
-        const sy = baseScale * (du < 0.14 ? 1 + 0.08 * (du / 0.14) : lerp(1.08, 0.14, Math.pow(dissolveFrac, 0.8)));
-        const kbEase = 1 - Math.pow(1 - Math.min(1, du / 0.45), 2.2);
         const kbYaw = u.slainYaw ?? (u.baseYaw ?? 0) + Math.PI;
-        b.rotation.x = lerp(tiltX, -0.68, collapseEase);
-        b.rotation.z = lerp(tiltZ, ((u.k & 1) === 0 ? 1 : -1) * 0.34, collapseEase);
-        b.scale.set(sxz, sy, sxz);
-        b.position.set(
-          (u.slainX ?? u.px) + Math.sin(kbYaw) * 0.24 * kbEase,
-          c[1] + Math.sin(du * Math.PI) * 0.12 * (1 - du),
-          (u.slainZ ?? u.pz) + Math.cos(kbYaw) * 0.24 * kbEase
-        );
-        u.fadeDirty = true;
-        this.setEternalEnemyVisualFade(
+        this._raidMinionSlainOpts.tiltXStart = tiltX;
+        this._raidMinionSlainOpts.tiltZStart = tiltZ;
+        this._raidMinionSlainOpts.tiltZEnd = ((u.k & 1) === 0 ? 1 : -1) * 0.34;
+        applyMonsterSlainStep(
           b,
-          du < 0.16 ? 1 : Math.pow(Math.max(0, 1 - dissolveFrac), 1.4),
-          flashPeak > 0.05 ? 0xfff4d0 : zCol,
-          flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - du),
+          u.slainX ?? u.px,
+          c[1],
+          u.slainZ ?? u.pz,
+          u.baseYaw ?? 0,
+          kbYaw,
+          baseScale,
+          zCol,
+          du,
+          u.fadeMats,
+          this._raidMinionSlainOpts
+        );
+        b.visible = showMonster;
+        u.fadeDirty = true;
+      } else if (isVanishing) {
+        const dur = Math.max(0.18, u.vanishDur || 0.44);
+        const du = 1 - Math.max(0, u.vanishT || 0) / dur;
+        applyMonsterVanishStep(
+          b,
+          u.vanishX ?? u.px,
+          c[1],
+          u.vanishZ ?? u.pz,
+          u.vanishYaw ?? u.baseYaw ?? 0,
+          baseScale,
+          du,
           u.fadeMats
         );
+        b.visible = showMonster;
+        if (mAnim?.blob) {
+          mAnim.blob.position.y = 0.015;
+          mAnim.blob.scale.setScalar(1);
+        }
+        u.fadeDirty = true;
       } else {
         u.curBodyYaw = (u.curBodyYaw || 0) + (bodyYaw - (u.curBodyYaw || 0)) * Math.min(1, dt * 15);
         b.rotation.y = (u.baseYaw ?? 0) + u.curBodyYaw;
@@ -25593,21 +21633,12 @@ export class SectSystem {
         let spawnMul = 1;
         let spawnLift = 0;
         if ((u.spawnT || 0) > 0) {
-          const sdur = Math.max(0.1, u.spawnDur || 0.52);
-          const su = 1 - (u.spawnT || 0) / sdur;
-          const sease = su * su * (3 - 2 * su);
-          spawnMul = lerp(0.24, 1.0, sease);
-          spawnLift = -0.14 * (1 - sease);
+          const intro = evalMonsterSpawnIntro(b, zCol, u.spawnT || 0, u.spawnDur || 0.52, u.fadeMats);
+          spawnMul = intro.scaleMul;
+          spawnLift = intro.liftY;
           u.fadeDirty = true;
-          this.setEternalEnemyVisualFade(
-            b,
-            lerp(0.16, 1.0, Math.min(1, su * 1.25)),
-            zCol,
-            0.45 * (1 - sease),
-            u.fadeMats
-          );
         } else if (u.fadeDirty) {
-          this.setEternalEnemyVisualFade(b, 1, undefined, 0, u.fadeMats);
+          resetMonsterVisualFade(b, u.fadeMats);
           u.fadeDirty = false;
         }
         b.position.y = c[1] + u.hop + spawnLift;
@@ -26001,33 +22032,8 @@ export class SectSystem {
     return 'สูสี';
   }
 
-  private prepareEternalEnemyMaterials(
-    root: THREE.Object3D
-  ): { mat: THREE.Material; isShadow: boolean }[] {
-    const out: { mat: THREE.Material; isShadow: boolean }[] = [];
-    root.traverse((ch) => {
-      const mesh = ch as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.material) return;
-      const isShadow = Boolean(mesh.userData?.noHit);
-      const cloneOne = (mat: THREE.Material): THREE.Material => {
-        const cloned = mat.clone();
-        cloned.userData = {
-          ...(mat.userData || {}),
-          baseOp: cloned.opacity,
-          baseTr: cloned.transparent,
-          baseEmHex:
-            cloned instanceof THREE.MeshStandardMaterial ? cloned.emissive.getHex() : 0,
-          baseEmInt:
-            cloned instanceof THREE.MeshStandardMaterial ? cloned.emissiveIntensity : 0,
-        };
-        out.push({ mat: cloned, isShadow });
-        return cloned;
-      };
-      mesh.material = Array.isArray(mesh.material)
-        ? mesh.material.map(cloneOne)
-        : cloneOne(mesh.material);
-    });
-    return out;
+  private prepareEternalEnemyMaterials(root: THREE.Object3D): MonsterFadeMatEntry[] {
+    return prepareMonsterFadeMaterials(root);
   }
 
   private setEternalEnemyVisualFade(
@@ -26035,40 +22041,9 @@ export class SectSystem {
     opacityMul: number,
     emissiveHex?: number,
     emissiveBoost = 0,
-    cachedMats?: { mat: THREE.Material; isShadow: boolean }[]
+    cachedMats?: MonsterFadeMatEntry[]
   ): void {
-    const op = Math.max(0, Math.min(1, opacityMul));
-    const emMix = Math.max(0, Math.min(1, emissiveBoost));
-    const applyMat = (mat: THREE.Material, isShadow: boolean) => {
-      const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 1;
-      const baseTr = Boolean(mat.userData?.baseTr);
-      mat.transparent = op < 0.995 ? true : baseTr;
-      mat.opacity = baseOp * op;
-      if (!isShadow && mat instanceof THREE.MeshStandardMaterial) {
-        const baseHex = typeof mat.userData?.baseEmHex === 'number' ? mat.userData.baseEmHex : 0;
-        const baseInt = typeof mat.userData?.baseEmInt === 'number' ? mat.userData.baseEmInt : 0;
-        if (emissiveHex != null && emMix > 0.005) {
-          mat.emissive.setHex(baseHex).lerp(this._wCol.setHex(emissiveHex), emMix);
-          mat.emissiveIntensity = baseInt + emMix * 1.45;
-        } else {
-          mat.emissive.setHex(baseHex);
-          mat.emissiveIntensity = baseInt;
-        }
-      }
-    };
-    if (cachedMats) {
-      for (let i = 0; i < cachedMats.length; i++) {
-        applyMat(cachedMats[i].mat, cachedMats[i].isShadow);
-      }
-      return;
-    }
-    root.traverse((ch) => {
-      const mesh = ch as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.material) return;
-      const isShadow = Boolean(mesh.userData?.noHit);
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const mat of mats) applyMat(mat, isShadow);
-    });
+    applyMonsterVisualFade(root, opacityMul, emissiveHex, emissiveBoost, cachedMats);
   }
 
   private spawnEternalEnemyVisual(
@@ -26286,7 +22261,7 @@ export class SectSystem {
       rig.blob.position.y = 0.014;
       rig.blob.scale.setScalar(0.84);
     }
-    this.applyRigPose(rig, Z);
+    applyRigPose(rig, Z);
   }
 
   private poseCrossIslandJump(
@@ -26344,7 +22319,7 @@ export class SectSystem {
       rig.blob.position.y = 0.014 - Math.max(0, airHeight) / 0.37;
       rig.blob.scale.setScalar(0.84 * Math.max(0.28, 1 - Math.max(0, airHeight) * 0.28));
     }
-    this.applyRigPose(rig, Z);
+    applyRigPose(rig, Z);
   }
 
   private clearTowerArenaVisuals(): void {
@@ -26760,7 +22735,7 @@ export class SectSystem {
     v.hulkFormT = 0;
     v.hulkScale = 1;
     if (!rig) return;
-    this.setHulkAvatarTint(rig, false);
+    setHulkAvatarTint(rig, false);
     rig.hulkVisualMul = 1;
     rig.grp.scale.setScalar(0.37);
     rig.grp.rotation.set(0, 0, 0);
@@ -27298,7 +23273,7 @@ export class SectSystem {
           continue;
         }
 
-        const hMulTower = this.stepHulkRigVisual(v, rig, dt, 0.37);
+        const hMulTower = stepHulkRigVisual(v, rig, dt, 0.37);
         if (this.FAR) {
           rig.grp.visible = false;
           const lg = this.lodOf(rig, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
@@ -27314,28 +23289,21 @@ export class SectSystem {
         rig.grp.rotation.x = 0;
         rig.grp.position.set(pv.x + knockX, pv.y, pv.z + knockZ);
         turn(rig.grp, pv.yaw, 1 - Math.exp(-12 * dt));
-        rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(Math.min(1, pv.hurtT / 0.24) * Math.PI) * 0.08 : 0;
 
-        if (d.ln === 4) {
-          if (!rig.tur) {
-            rig.tur = createTacticianTurret(0.78, d.eq?.weapon?.fxColor ?? LN[4].c);
-            rig.tur.userData.isTower = true;
-            this.scene.add(rig.tur);
-          }
-          rig.tur.visible = true;
-          if ((rig.turRecoil || 0) > 0) rig.turRecoil = Math.max(0, (rig.turRecoil || 0) - dt * 5);
-          const turYaw = Math.atan2(pv.tx - (pv.x - 0.65), pv.tz - (pv.z + 0.52));
-          const kick = (rig.turRecoil || 0) * 0.12;
-          rig.tur.position.set(pv.x - 0.65 - Math.sin(turYaw) * kick, surfY, pv.z + 0.52 - Math.cos(turYaw) * kick);
-          rig.tur.rotation.y = turYaw;
-          const halo = rig.tur.getObjectByName('turHalo');
-          if (halo) {
-            const pMem = this.towerRun.party.find((pm) => pm.vsIdx === pv.vsIdx);
-            halo.rotation.y += dt * ((pMem?.turretOverdriveT || 0) > 0 ? 7.2 : 2.4);
-          }
-        } else if (rig.tur) {
-          rig.tur.visible = false;
-        }
+        syncTacticianTurret(
+          this.scene,
+          rig,
+          d,
+          pv.x,
+          surfY,
+          pv.z,
+          pv.tx,
+          pv.tz,
+          true,
+          (member.turretOverdriveT || 0) > 0,
+          dt,
+          { scale: 0.78, offsetX: -0.65, offsetZ: 0.52, kickDist: 0.12, isTower: true }
+        );
 
         const mcTowerPose = this.world.manualControl;
         const isManualTowerPose = mcTowerPose.active && mcTowerPose.vsIdx === pv.vsIdx && !d.ko;
@@ -27352,230 +23320,74 @@ export class SectSystem {
         if (rig.swL) rig.swL.visible = towerManualInCombat;
         const wProf = getWeaponCombatProfile(d);
         const animGroup = getWeaponAnimGroup(d);
-        const shoulderXPv = Math.abs(rig.arm[1]?.position.x || 0.26);
         const rSpd = Math.hypot(pv.vx, pv.vz);
         const moving = rSpd > 0.06 && pv.jumpT <= 0 && (pv.swt <= 0 || isManualTowerPose);
         pv.rwb += ((moving ? Math.min(1, rSpd / 0.56) : 0) - pv.rwb) * (1 - Math.exp(-12 * dt));
         pv.rph += dt * (6.8 * Math.max(0.5, rSpd)) * (0.55 + 0.45 * pv.rwb);
-        const w = Math.sin(pv.rph) * pv.rwb;
-        const br = Math.sin(time * 3 + i * 2);
-        const q = {
-          lx: w * 0.84,
-          rx: -w * 0.84,
-          a0: lerp(-0.15 + br * 0.05, -w * 0.62, pv.rwb),
-          a1: lerp(-0.35 + br * 0.07, -0.5 + w * 0.35, pv.rwb),
-          wr: 1.15,
-          tw: 0,
-          ln: 0.2 * pv.rwb,
-          y: lerp(Math.max(0, br * 0.012), Math.abs(Math.cos(pv.rph)) * 0.055, pv.rwb),
-          az0: -0.12,
-          az1: 0.12,
-          ay0: 0,
-          ay1: 0,
-          swy: animGroup === 'shield' ? -Math.PI * 0.5 : 0,
-          swz: 0,
-          ea0: lerp(-0.22, -0.44 - Math.max(0, -w) * 0.32, pv.rwb),
-          ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, pv.rwb),
-        };
-
         const isWaitingMonster =
           pv.waitingRespawn || pv.introPhase === 'spawn_wait' || (pv.entryWaitT || 0) > 0;
         rig.towerWt = isWaitingMonster && !moving ? 1 : 0;
-        if (pv.swt <= 0 && pv.jumpT <= 0 && pv.introPhase !== 'walk' && (!isManualTowerPose || towerManualInCombat)) {
-          const runMix = Math.min(1, pv.rwb * 1.15);
-          if (runMix < 0.99) {
-            const qG = { ...q };
-            if (isWaitingMonster) {
-              this.waitingReadyPose(animGroup, time, i, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
-            } else {
-              this.guardPose(animGroup, br, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
-              if (pv.readyT > 0) qG.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
-            }
-            q.lx = lerp(qG.lx, q.lx, runMix);
-            q.rx = lerp(qG.rx, q.rx, runMix);
-            q.a0 = lerp(qG.a0, q.a0, runMix);
-            q.a1 = lerp(qG.a1, q.a1, runMix);
-            q.wr = lerp(qG.wr, q.wr, runMix);
-            q.tw = lerp(qG.tw, q.tw, runMix);
-            q.ln = lerp(qG.ln, q.ln, runMix);
-            q.y = lerp(qG.y, q.y, runMix);
-            q.az0 = lerp(qG.az0, q.az0, runMix);
-            q.az1 = lerp(qG.az1, q.az1, runMix);
-            q.ay0 = lerp(qG.ay0, q.ay0, runMix);
-            q.ay1 = lerp(qG.ay1, q.ay1, runMix);
-            q.swy = lerp(qG.swy, q.swy, runMix);
-            q.swz = lerp(qG.swz, q.swz, runMix);
-            q.ea0 = lerp(qG.ea0, q.ea0, runMix);
-            q.ea1 = lerp(qG.ea1, q.ea1, runMix);
-          }
-        }
-        if (pv.landT > 0 && pv.jumpT <= 0) {
-          const ld_ = Math.pow(Math.sin((Math.min(0.42, pv.landT) / 0.42) * Math.PI * 0.5), 1.2);
-          q.lx = lerp(q.lx, -0.44, ld_ * 0.72);
-          q.rx = lerp(q.rx, -0.3, ld_ * 0.72);
-          q.a0 = lerp(q.a0, -0.34, ld_ * 0.65);
-          q.a1 = lerp(q.a1, 0.18, ld_ * 0.65);
-          q.ln = lerp(q.ln, 0.24, ld_ * 0.7);
-          q.y -= 0.072 * ld_;
-        }
-        let qjJump: ReturnType<typeof evalQinggongJump> | null = null;
-        let manualTowerAirRes: ReturnType<typeof evalManualAirPose> | null = null;
-        let manualTowerDashFx: { capeFlare: number } | null = null;
-        if (isManualTowerPose && mcTowerPose.dashT > 0 && pv.swt <= 0) {
-          const dU = Math.min(
-            1,
-            Math.max(0, 1 - mcTowerPose.dashT / Math.max(0.05, mcTowerPose.dashDur || MANUAL_DASH_DURATION))
-          );
-          manualTowerDashFx = evalManualDashPose(dU, q);
-        } else if (isManualTowerPose && (mcTowerPose.jumpY > 0.005 || pv.jumpT > 0)) {
-          manualTowerAirRes = evalManualAirPose(
-            {
-              airTime: time,
-              jumpCount: mcTowerPose.jumpCount,
-              jumpPhaseT: mcTowerPose.jumpPhaseT,
-              jumpVy: mcTowerPose.jumpVy,
-              gliding: mcTowerPose.gliding,
-              glideBlend: mcTowerPose.glideBlend,
-              mvI: moving || rSpd > 0.06,
-              applyArms: pv.swt <= 0,
-              glideBank: mcTowerPose.glideBank,
-              glideAirSpeed: mcTowerPose.glideAirSpeed,
-              glideOpenT: mcTowerPose.glideOpenT,
-            },
-            q
-          );
-        } else if (pv.jumpT > 0) {
-          const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
-          qjJump = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
-          if (pv.swt <= 0) {
-            const crouchF = Math.max(qjJump.prep * 0.85, qjJump.land * 0.9);
-            q.lx = lerp(q.lx, -0.74 + qjJump.ascent * 0.2, qjJump.env) - 0.18 * crouchF;
-            q.rx = lerp(q.rx, 0.48 - qjJump.ascent * 0.18, qjJump.env) - 0.18 * crouchF;
-            q.ln = lerp(q.ln, pv.jumpType === 'dodge' ? -0.18 : 0.2, qjJump.env) + 0.16 * qjJump.prep + 0.14 * qjJump.land;
-            q.a0 = lerp(q.a0, -0.84, qjJump.env);
-            q.a1 = lerp(q.a1, -0.58, qjJump.env);
-            q.az0 = lerp(q.az0, -0.36, qjJump.env);
-            q.az1 = lerp(q.az1, 0.36, qjJump.env);
-            q.ea0 = lerp(q.ea0, -0.24, qjJump.env);
-            q.ea1 = lerp(q.ea1, -0.22, qjJump.env);
-            q.y += -0.072 * qjJump.prep - 0.064 * qjJump.land + qjJump.floatSway * 0.02 * qjJump.env;
-          }
-        }
-        if (pv.swt > 0) {
-          const pp = 1 - pv.swt / Math.max(0.08, pv.swD || 0.4);
-          const pvPoseChoreo =
-            pv.pendingCharge && pv.chargeSeq
-              ? ((pv.chargeSeq[pv.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProf.specialAttack.choreo)
-              : wProf.specialAttack.choreo;
-          const pvWeaponStyle = rig.wStyle ?? wProf.style;
-          const walkLxSw = q.lx;
-          const walkRxSw = q.rx;
-          this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, pvWeaponStyle, !!pv.pendingCharge, pvPoseChoreo, shoulderXPv);
-          if (isManualTowerPose && (moving || rSpd > 0.06) && pv.jumpT <= 0 && mcTowerPose.jumpY <= 0.005) {
-            q.lx = walkLxSw;
-            q.rx = walkRxSw;
-          } else if (qjJump || manualTowerAirRes) {
-            q.y = Math.min(q.y, 0.06);
-            if (pv.pendingSkill?.slot !== 'ult' && qjJump) {
-              q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
-              q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjJump.env);
-            }
-          }
-        } else if (pv.guardT > 0) {
-          const guardU = 1 - pv.guardT / Math.max(0.2, pv.guardDur || 1.0);
-          const walkLx = q.lx;
-          const walkRx = q.rx;
-          this.defenseGuardPose(animGroup, guardU, br, time, q, d.ln, pv.guardDeflectT || 0, rig.wStyle ?? wProf.style, shoulderXPv);
-          if ((moving || rSpd > 0.06) && pv.jumpT <= 0 && (!isManualTowerPose || mcTowerPose.jumpY <= 0.005)) {
-            q.lx = walkLx;
-            q.rx = walkRx;
-          }
-        } else if (pv.chargeHold) {
-          const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
-          this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo, rig.wStyle ?? wProf.style, shoulderXPv);
-        }
-
-        let towerDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
-        if (pv.dodgeT > 0) {
-          towerDodgeFx = this.applyDodgePoseOffset(pv.dodgeT, pv.dodgeDur || 0.38, pv.dodgeDir || 1, q);
-        }
-
-        const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz, q.ea0, q.ea1];
-        const Z = pv.pz && pv.pz.length === 16 ? pv.pz : (pv.pz = R.slice());
-        const pvSpinChoreo =
+        rig.hurtT = pv.hurtT;
+        const towerSurf = this.resolveManualSurfaceAt(pv.x, pv.z);
+        const towerAirHeight =
+          towerSurf && towerSurf.kind !== 'raid_locked' ? Math.max(0, pv.y - towerSurf.y) : null;
+        const pvActiveStep =
           pv.pendingCharge && pv.chargeSeq
-            ? ((pv.chargeSeq[pv.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProf.specialAttack.choreo)
-            : wProf.specialAttack.choreo;
-        const spinning =
-          !!manualTowerAirRes?.spinning ||
-          (pv.swt > 0 &&
-            this.isSpinMove(d.ln, pv.combo, pv.pendingSkill?.slot, !!pv.pendingCharge, pvSpinChoreo));
-        if (!spinning) {
-          while (Z[5] - R[5] > Math.PI) Z[5] -= Math.PI * 2;
-          while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
-        }
-        const kz =
-          1 -
-          Math.exp(
-            -(
-              manualTowerDashFx || pv.dodgeT > 0
-                ? 28
-                : manualTowerAirRes
-                ? 22
-                : pv.swt > 0
-                ? 22
-                : pv.guardT > 0
-                ? 18
-                : pv.chargeHold
-                ? 16
-                : 14
-            ) * dt
-          );
-        for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
-        if (towerDodgeFx.latOffset !== 0) {
-          const gyaw = rig.grp.rotation.y;
-          rig.grp.position.x = pv.x + knockX + Math.cos(gyaw) * towerDodgeFx.latOffset;
-          rig.grp.position.z = pv.z + knockZ - Math.sin(gyaw) * towerDodgeFx.latOffset;
-        }
-        rig.grp.rotation.z =
-          pv.hurtT > 0
-            ? Math.sin(Math.min(1, pv.hurtT / 0.24) * Math.PI) * 0.08
-            : towerDodgeFx.rollZ + (manualTowerAirRes?.rz ?? 0);
-        if (rig.cp) {
-          const chgCp = pv.chargeHold ? 0.24 + 0.22 * Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)) : 0;
-          const q_ =
-            manualTowerDashFx
-              ? manualTowerDashFx.capeFlare
-              : manualTowerAirRes
-              ? manualTowerAirRes.capeFlare
-              : pv.dodgeT > 0
-              ? towerDodgeFx.capeFlare
-              : pv.jumpT > 0
-              ? 0.4
-              : pv.guardT > 0
-              ? 0.22 + (pv.guardDeflectT > 0 ? 0.26 : 0)
-              : pv.chargeHold
-              ? chgCp
-              : moving
-              ? 0.22
+            ? (pv.chargeSeq[pv.chargeStepIdx ?? 0] as ChargedComboStep | undefined)
+            : undefined;
+        stepCombatAvatarAnimation({
+          rig,
+          d,
+          pzHost: pv,
+          time,
+          dt,
+          seedIdx: i,
+          posX: pv.x + knockX,
+          posZ: pv.z + knockZ,
+          baseScale: 0.37,
+          hulkMul: hMulTower,
+          speed: rSpd,
+          moving,
+          walkBlend: pv.rwb,
+          walkPhase: pv.rph,
+          animGroup,
+          weaponStyle: rig.wStyle ?? wProf.style,
+          defaultChoreo: wProf.specialAttack.choreo,
+          showWeapon: towerManualInCombat,
+          airHeight: towerAirHeight,
+          idleMode:
+            pv.introPhase === 'walk'
+              ? 'walk_only'
               : isWaitingMonster
-              ? 0.12
-              : 0.05;
-          rig.cpk = (rig.cpk || 0) + (q_ - (rig.cpk || 0)) * Math.min(1, dt * 6);
-          rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : isWaitingMonster ? 2.4 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.035);
-        }
-        if (rig.blob) {
-          const towerSurf = this.resolveManualSurfaceAt(pv.x, pv.z);
-          if (towerSurf && towerSurf.kind !== 'raid_locked') {
-            const airHeight = Math.max(0, pv.y - towerSurf.y);
-            rig.blob.visible = true;
-            rig.blob.position.y = 0.014 - airHeight / (0.37 * hMulTower);
-            rig.blob.scale.setScalar(0.84 * Math.max(0.3, 1 - airHeight * 0.35));
-          } else {
-            rig.blob.visible = false;
-          }
-        }
-        this.applyRigPose(rig, Z);
+              ? 'waiting'
+              : 'guard',
+          readyT: pv.readyT,
+          landT: pv.landT,
+          jumpT: pv.jumpT,
+          jumpDur: pv.jumpDur || 0.96,
+          jumpType: pv.jumpType || 'leap',
+          strafeDir: 1,
+          isManual: isManualTowerPose,
+          mc: mcTowerPose,
+          swt: pv.swt,
+          swD: pv.swD || 0.4,
+          moveId: pv.combo,
+          skillSlot: pv.pendingSkill?.slot,
+          isCharged: !!pv.pendingCharge,
+          poseChoreo: pvActiveStep?.choreo ?? wProf.specialAttack.choreo,
+          guardT: pv.guardT || 0,
+          guardDur: pv.guardDur || 1.0,
+          guardDeflectT: pv.guardDeflectT || 0,
+          chargeHold: !!pv.chargeHold,
+          chargeT: pv.chargeT,
+          chargeDur: pv.chargeDur || 3.4,
+          inStrikeReach: true,
+          dodgeT: pv.dodgeT,
+          dodgeDur: pv.dodgeDur || 0.38,
+          dodgeDir: pv.dodgeDir || 1,
+          hurtRollZ: pv.hurtT > 0 ? Math.sin(Math.min(1, pv.hurtT / 0.24) * Math.PI) * 0.08 : 0,
+          far: false,
+        });
         if (!this.FAR) {
           this.world.fx.syncUltimateAura(`u:${pv.vsIdx}`, pv.x, surfY, pv.z, dt);
         } else {
@@ -27687,14 +23499,17 @@ export class SectSystem {
             ev.despawnT = (ev.despawnT || 0) + dt;
             const dur = Math.max(0.25, ev.despawnDur || 0.52);
             const u = Math.min(1, ev.despawnT / dur);
-            const ease = 1 - Math.pow(1 - u, 2.4);
-            ev.mesh.visible = u < 0.99;
-            ev.mesh.scale.setScalar(ev.baseScale * lerp(1, 0.52, ease));
-            ev.mesh.position.set(ev.x, surfY + ev.hoverY + ease * 0.28, ev.z);
-            ev.mesh.rotation.y += dt * 1.1;
-            ev.mesh.rotation.x = (ev.curRotX || 0) * (1 - ease);
+            applyMonsterVanishStep(
+              ev.mesh,
+              ev.x,
+              surfY + ev.hoverY,
+              ev.z,
+              ev.yaw,
+              ev.baseScale,
+              u,
+              ev.fadeMats
+            );
             ev.fadeDirty = true;
-            this.setEternalEnemyVisualFade(ev.mesh, Math.pow(Math.max(0, 1 - u), 1.35), 0xb8a4ff, 0.28 * (1 - u), ev.fadeMats);
             if (u >= 1) {
               this.scene.remove(ev.mesh);
               this.world.fx.disposeObjectTree(ev.mesh);
@@ -27724,32 +23539,23 @@ export class SectSystem {
           const dur = Math.max(0.28, ev.despawnDur || 0.52);
           const u = Math.min(1, ev.despawnT / dur);
           const hitYaw = ev.slainYaw ?? ev.yaw + Math.PI;
-          const kbEase = 1 - Math.pow(1 - Math.min(1, u / 0.45), 2.2);
-          const kbDist = (ev.isBoss ? 0.34 : 0.24) * kbEase;
-          const kbX = ev.x + Math.sin(hitYaw) * kbDist;
-          const kbZ = ev.z + Math.cos(hitYaw) * kbDist;
-          const collapseEase = 1 - Math.pow(1 - u, 2.5);
-          const dissolveFrac = u < 0.2 ? 0 : (u - 0.2) / 0.8;
-          const flashPeak = u < 0.18 ? 1 - u / 0.18 : 0;
-          const sxz = ev.baseScale * (u < 0.14 ? 1 + 0.14 * (u / 0.14) : lerp(1.14, 0.35, dissolveFrac));
-          const sy = ev.baseScale * (u < 0.14 ? 1 + 0.08 * (u / 0.14) : lerp(1.08, 0.14, Math.pow(dissolveFrac, 0.8)));
-          ev.mesh.visible = u < 0.99;
-          ev.mesh.scale.set(sxz, sy, sxz);
-          ev.mesh.position.set(
-            kbX,
-            surfY + Math.max(0.02, ev.hoverY * (1 - collapseEase * 0.85)),
-            kbZ
-          );
-          ev.mesh.rotation.x = -0.68 * collapseEase;
-          ev.mesh.rotation.z = (ev.isBoss ? 0.22 : 0.34) * collapseEase;
-          ev.fadeDirty = true;
-          this.setEternalEnemyVisualFade(
+          this._towerSlainOpts.kbDist = ev.isBoss ? 0.34 : 0.24;
+          this._towerSlainOpts.tiltZEnd = ev.isBoss ? 0.22 : 0.34;
+          this._towerSlainOpts.towerHoverY = ev.hoverY;
+          applyMonsterSlainStep(
             ev.mesh,
-            u < 0.16 ? 1 : Math.pow(Math.max(0, 1 - dissolveFrac), 1.4),
-            flashPeak > 0.05 ? 0xfff4d0 : ev.slainFxCol ?? ev.colorHex,
-            flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - u),
-            ev.fadeMats
+            ev.x,
+            surfY,
+            ev.z,
+            ev.yaw,
+            hitYaw,
+            ev.baseScale,
+            ev.slainFxCol ?? ev.colorHex,
+            u,
+            ev.fadeMats,
+            this._towerSlainOpts
           );
+          ev.fadeDirty = true;
           if (u >= 1) {
             this.scene.remove(ev.mesh);
             this.world.fx.disposeObjectTree(ev.mesh);
@@ -27763,21 +23569,18 @@ export class SectSystem {
         let introLift = 0;
         if ((ev.spawnIntroT || 0) > 0) {
           ev.spawnIntroT = Math.max(0, (ev.spawnIntroT || 0) - dt);
-          const dur = Math.max(0.1, ev.spawnIntroDur || 0.52);
-          const u = 1 - ev.spawnIntroT / dur;
-          const ease = u * u * (3 - 2 * u);
-          introScale = lerp(0.24, 1.0, ease);
-          introLift = -0.14 * (1 - ease);
-          ev.fadeDirty = true;
-          this.setEternalEnemyVisualFade(
+          const intro = evalMonsterSpawnIntro(
             ev.mesh,
-            lerp(0.16, 1.0, Math.min(1, u * 1.25)),
             ev.colorHex,
-            0.45 * (1 - ease),
+            ev.spawnIntroT,
+            ev.spawnIntroDur || 0.52,
             ev.fadeMats
           );
+          introScale = intro.scaleMul;
+          introLift = intro.liftY;
+          ev.fadeDirty = true;
         } else if (ev.fadeDirty) {
-          this.setEternalEnemyVisualFade(ev.mesh, 1, undefined, 0, ev.fadeMats);
+          resetMonsterVisualFade(ev.mesh, ev.fadeMats);
           ev.fadeDirty = false;
         }
         const chargePulse = ev.windupP > 0 ? 1 + Math.sin(ev.windupP * Math.PI) * 0.11 : 1;
@@ -29576,7 +25379,7 @@ export class SectSystem {
         const pvActiveChoreo = pvChargeStep ? pvChargeStep.choreo : wProf.specialAttack.choreo;
         const hitAt =
           (isManualTower ? pv.phaseSpec?.hitAt : undefined) ??
-          this.hitPeakOf(
+          hitPeakOf(
             pv.combo,
             animGroup,
             d.ln,

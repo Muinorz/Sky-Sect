@@ -42,7 +42,24 @@ import {
   type AbyssMobGrade,
 } from './abyss';
 import type { SfxKey, SfxOptions } from './audio';
-import { getLineageSkills, getWeaponCategoryPerk, LN } from './constants';
+import {
+  createWeaponFxPoints,
+  emitChargeChannelFx,
+  emitChargedWeaponFx,
+  emitCombatFx,
+  getChargeHoldDuration,
+  type CombatFxContext,
+} from './combatFx';
+import { getLineageSkills, getWeaponCategoryPerk, LN, MV } from './constants';
+import {
+  hideRigTurret,
+  hitPeakOf,
+  pickChargedComboChain,
+  stepCombatAvatarAnimation,
+  stepHulkRigVisual,
+  syncTacticianTurret,
+  type ChargedComboStep,
+} from './discipleRigAnimator';
 import {
   ARMOR_SLOTS,
   evalManualDashSpeedMul,
@@ -51,7 +68,9 @@ import {
   getDiscipleMoveSpeed,
   getDiscipleWeaponCategory,
   getManualWalkSpeed,
+  getWeaponAnimGroup,
   getWeaponCombatProfile,
+  getWeaponFxColor,
   MANUAL_AIR_SPEED_MUL,
   MANUAL_ATTACK_WALK_MUL,
   MANUAL_DASH_DURATION,
@@ -78,16 +97,47 @@ import {
   type AbyssMonsterRig,
   type EclipseIsleHandle,
 } from './models/abyssIsle';
+import {
+  applyMonsterSlainStep,
+  applyMonsterVanishStep,
+  evalMonsterSpawnIntro,
+  resetMonsterVisualFade,
+  type MonsterSlainAnimOpts,
+  type MonsterVanishAnimOpts,
+} from './monsterLifecycleAnim';
 import { disposeNonSharedSubtree } from './materials';
-import { computeAvatarMinBodyY } from './models/characters';
 import type { FxSystem } from './models/fx';
 import {
-  evalManualAirPose,
-  evalManualDashPose,
+  evalQinggongJump,
   stepManualGlideVelocity,
   type ManualControlState,
-  type ManualMotionPoseTarget,
 } from './world';
+
+const STEER_RAY_FRACS: readonly number[] = [0.32, 0.66, 1.0];
+const STEER_SWEEP_ANGLES: readonly number[] = [0.42, 0.82, 1.24, 1.66, 2.08, 2.5, 2.88];
+const STEER_SIGNS: readonly (1 | -1)[] = [1, -1];
+const SKILL_PRIORITY_SLOTS: readonly number[] = [1, 0];
+const ABYSS_VANISH_OPTS: MonsterVanishAnimOpts = {
+  lift: 0.34,
+  minScale: 0.18,
+  totalYawSpin: 1.65,
+  glowHex: 0xc4b5fd,
+  emBoost: 0.35,
+};
+const ABYSS_SLAIN_BOSS_OPTS: MonsterSlainAnimOpts = {
+  kbDist: 0.42,
+  tiltXEnd: -0.68,
+  tiltZEnd: 0.34,
+  wobbleYaw: true,
+  hopStyle: 'abyss',
+};
+const ABYSS_SLAIN_MOB_OPTS: MonsterSlainAnimOpts = {
+  kbDist: 0.32,
+  tiltXEnd: -0.68,
+  tiltZEnd: 0.34,
+  wobbleYaw: true,
+  hopStyle: 'abyss',
+};
 
 export interface AbyssEnemyRuntime {
   id: number;
@@ -211,6 +261,21 @@ export interface AbyssSquadMember {
   weaponHoldT?: number;
   chg?: number;
   pendingCharge?: boolean;
+  chargeHold?: boolean;
+  chargeT?: number;
+  chargeDur?: number;
+  chargeFxCd?: number;
+  chargeSeq?: ChargedComboStep[] | null;
+  chargeStepIdx?: number;
+  comboPause?: number;
+  jumpT?: number;
+  jumpDur?: number;
+  jumpH?: number;
+  jumpType?: 'leap' | 'slam';
+  landT?: number;
+  moveId?: number;
+  pz?: number[];
+  readyT?: number;
 }
 
 export interface AbyssInteractPrompt {
@@ -286,9 +351,47 @@ export class AbyssRuntime {
   private enemyGroup: THREE.Group;
   private dyingEnemies: AbyssDyingEnemy[] = [];
   private lastVisible = false;
+  private readonly weaponPts = createWeaponFxPoints();
+  private readonly combatFxCtx: CombatFxContext;
+
+  // Pre-allocated zero-GC scratch containers for hot simulation loops
+  private readonly _clampOut = { x: 0, z: 0 };
+  private readonly _clampGoalOut = { x: 0, z: 0 };
+  private readonly _clampCandOut = { x: 0, z: 0 };
+  private readonly _steerOut = { ux: 0, uz: 1, yieldMul: 1 };
+  private readonly _nearestOut: { enemy: AbyssEnemyRuntime; dist: number } = {
+    enemy: null as unknown as AbyssEnemyRuntime,
+    dist: Infinity,
+  };
+  private readonly _glideOut = { vx: 0, vz: 0, yaw: 0 };
+  private readonly _moveStepIn = {
+    vx: 0,
+    vz: 0,
+    inputX: 0,
+    inputZ: 0,
+    maxSpeed: 1,
+    isAirborne: false,
+    isCombatLocked: false,
+    turnLagT: 0,
+    dt: 0.016,
+  };
+  private readonly _squadIterScratch: AbyssSquadMember[] = [];
+  private readonly _squadIdsScratch: number[] = [];
+  private readonly _activeVScratch: VillagerEntity[] = [];
+  private readonly _enemyHitScratch: AbyssEnemyRuntime[] = [];
+  private readonly _enemyDistScratch: number[] = [];
+  private readonly _skillTargetsScratch: AbyssEnemyRuntime[] = [];
+  private readonly _freeChestsScratch: number[] = [];
+  private _chargeSpecScratch: WeaponSpecialAttack | null = null;
 
   constructor(host: AbyssHost) {
     this.host = host;
+    this.combatFxCtx = {
+      fx: host.fx,
+      skins: host.st.skins,
+      pts: this.weaponPts,
+      sfx: (key, x, z, opts) => host.sfx(key, x, z, opts),
+    };
     this.host.st.abyss = normalizeAbyssState(this.host.st.abyss);
     this.isle = createEclipseIsle(host.scene);
     this.enemyGroup = new THREE.Group();
@@ -298,6 +401,46 @@ export class AbyssRuntime {
 
     // Seed initial pack of mysterious creatures & 1 starter Rift Chest to invite immediate discovery
     this.seedInitialEntities();
+  }
+
+  private getCombatFxCtx(): CombatFxContext {
+    this.combatFxCtx.skins = this.host.st.skins;
+    return this.combatFxCtx;
+  }
+
+  private syncRigForCombatFx(m: AbyssSquadMember, v: VillagerEntity, isManual: boolean): AvatarRig {
+    const rig = this.host.ensureAvatar(v);
+    const mc = this.host.getManualControl();
+    const manualJumpY = isManual ? Math.max(0, mc.jumpY || 0) : 0;
+    let aiJumpY = 0;
+    if ((m.jumpT || 0) > 0) {
+      const jDur = m.jumpDur || 0.96;
+      const jU = Math.max(0, Math.min(1, 1 - (m.jumpT || 0) / jDur));
+      aiJumpY = evalQinggongJump(jU, m.jumpType === 'slam' ? 1.22 : 1.32).arc * (m.jumpH || 0.56);
+    }
+    const wy = this.surfaceY + Math.max(manualJumpY, aiJumpY);
+    const scale = 0.37 * ((v.hulkFormT || 0) > 0 ? v.hulkScale || 1.52 : 1);
+    rig.grp.position.set(m.x, wy, m.z);
+    rig.grp.rotation.set(0, m.yaw, 0);
+    rig.grp.scale.setScalar(scale);
+    if (!this.host.isFar()) {
+      rig.grp.visible = true;
+    }
+    if (rig.sw) rig.sw.visible = true;
+    if (rig.swL) rig.swL.visible = true;
+    return rig;
+  }
+
+  private getAbyssEnemyStatusHex(en: AbyssEnemyRuntime): number {
+    if ((en.stunT || 0) > 0) return 0xfacc15;
+    if ((en.burnT || 0) > 0) return 0xf97316;
+    if ((en.poisonT || 0) > 0) return 0x22c55e;
+    if ((en.bleedT || 0) > 0) return 0xef4444;
+    if ((en.armorBreakT || 0) > 0) return 0x38bdf8;
+    if ((en.vulnT || 0) > 0) return 0xa855f7;
+    if ((en.markT || 0) > 0) return 0xf43f5e;
+    if ((en.weakenT || 0) > 0) return 0x94a3b8;
+    return 0;
   }
 
   public get state(): AbyssSaveState {
@@ -384,6 +527,7 @@ export class AbyssRuntime {
       en.rig.body.rotation.set(0, 0, 0);
       en.rig.body.scale.set(1, 1, 1);
       if (en.rig.shieldGroup) en.rig.shieldGroup.visible = false;
+      if (en.rig.statusAura) en.rig.statusAura.visible = false;
       this.dyingEnemies.push({
         mode: 'vanish',
         mesh: en.mesh,
@@ -464,10 +608,15 @@ export class AbyssRuntime {
   }
 
   public syncSavedSquadIndices(): void {
-    this.state.squadIndices = Array.from(this.squad.keys()).slice(0, ABYSS_MAX_SQUAD);
+    const out = this.state.squadIndices;
+    out.length = 0;
+    for (const k of this.squad.keys()) {
+      if (out.length >= ABYSS_MAX_SQUAD) break;
+      out.push(k);
+    }
   }
 
-  public clampToIsland(x: number, z: number, pad = 0.58): { x: number; z: number } {
+  private clampToIslandInto(x: number, z: number, pad: number, out: { x: number; z: number }): void {
     let lx = x - this.cx;
     let lz = z - this.cz;
     const maxR = ABYSS_PLAYABLE_RADIUS - Math.max(0.78, pad);
@@ -481,7 +630,6 @@ export class AbyssRuntime {
         lx = (lx / r) * maxR;
         lz = (lz / r) * maxR;
       }
-      // Push outside 3 obelisk plinths
       for (let i = 0; i < ABYSS_OBELISK_LOCAL.length; i++) {
         const ob = ABYSS_OBELISK_LOCAL[i];
         const dx = lx - ob.x;
@@ -493,7 +641,6 @@ export class AbyssRuntime {
           lz = ob.z + Math.sin(ang) * minOb;
         }
       }
-      // Push outside the 8 Dragon-Fang gate pillars at the outer rim
       for (let i = 0; i < ABYSS_GATE_PILLARS.length; i++) {
         const gp = ABYSS_GATE_PILLARS[i];
         const dx = lx - gp.x;
@@ -506,7 +653,6 @@ export class AbyssRuntime {
           lz = gp.z + Math.sin(ang) * minGp;
         }
       }
-      // Push outside active Rift Chests
       for (const slotIdx of this.activeChests) {
         const slot = ABYSS_CHEST_SLOTS[slotIdx];
         if (!slot) continue;
@@ -519,7 +665,6 @@ export class AbyssRuntime {
           lz = slot[1] + Math.sin(ang) * minChest;
         }
       }
-      // Keep all actors outside the central Eclipse Altar dais & 4 iron spires
       const ar = Math.hypot(lx, lz);
       if (ar < minAltar) {
         const ang = ar > 1e-4 ? Math.atan2(lz, lx) : Math.PI / 2;
@@ -532,7 +677,13 @@ export class AbyssRuntime {
         lz = (lz / rEnd) * maxR;
       }
     }
-    return { x: this.cx + lx, z: this.cz + lz };
+    out.x = this.cx + lx;
+    out.z = this.cz + lz;
+  }
+
+  public clampToIsland(x: number, z: number, pad = 0.58): { x: number; z: number } {
+    this.clampToIslandInto(x, z, pad, this._clampOut);
+    return { x: this._clampOut.x, z: this._clampOut.z };
   }
 
   private isWorldBlocked(
@@ -589,6 +740,30 @@ export class AbyssRuntime {
     return minGap;
   }
 
+  private isRayBlocked(
+    x: number,
+    z: number,
+    ang: number,
+    lookLen: number,
+    lenScale: number,
+    bodyPad: number,
+    ignoreObeliskId?: number | null,
+    ignoreChestId?: number | null
+  ): boolean {
+    const sx = Math.sin(ang);
+    const sz = Math.cos(ang);
+    const L = lookLen * lenScale;
+    for (let i = 0; i < STEER_RAY_FRACS.length; i++) {
+      const f = STEER_RAY_FRACS[i];
+      const px = x + sx * L * f;
+      const pz = z + sz * L * f;
+      if (this.isWorldBlocked(px, pz, bodyPad, ignoreObeliskId, ignoreChestId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private steerPath(
     x: number,
     z: number,
@@ -604,18 +779,21 @@ export class AbyssRuntime {
       lastCheckZ?: number;
     },
     dt: number,
-    opts?: {
-      isSquad?: boolean;
-      selfVsIdx?: number;
-      selfEnemyId?: number;
-      ignoreObeliskId?: number | null;
-      ignoreChestId?: number | null;
-    }
+    isSquad: boolean,
+    selfVsIdx: number,
+    selfEnemyId: number,
+    ignoreObeliskId?: number | null,
+    ignoreChestId?: number | null
   ): { ux: number; uz: number; yieldMul: number } {
     const dx = tx - x;
     const dz = tz - z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 1e-4) return { ux: 0, uz: 0, yieldMul: 1 };
+    if (dist < 1e-4) {
+      this._steerOut.ux = 0;
+      this._steerOut.uz = 0;
+      this._steerOut.yieldMul = 1;
+      return this._steerOut;
+    }
 
     let ux = dx / dist;
     let uz = dz / dist;
@@ -626,9 +804,9 @@ export class AbyssRuntime {
     // 1. Peer-to-peer avoidance & natural queue yielding (prevent body stacking)
     let pax = 0;
     let paz = 0;
-    if (opts?.isSquad) {
+    if (isSquad) {
       for (const peer of this.squad.values()) {
-        if (peer.vsIdx === opts.selfVsIdx || peer.downT > 0) continue;
+        if (peer.vsIdx === selfVsIdx || peer.downT > 0) continue;
         const pdx = x - peer.x;
         const pdz = z - peer.z;
         const pd = Math.hypot(pdx, pdz);
@@ -636,7 +814,7 @@ export class AbyssRuntime {
         if (pd > 1e-4 && pd < avoidR) {
           const rx = pdx / pd;
           const rz = pdz / pd;
-          const aheadDot = baseUx * -rx + baseUz * -rz; // +1 if peer is directly ahead of us
+          const aheadDot = baseUx * -rx + baseUz * -rz;
           const side = baseUx * -rz + baseUz * rx >= 0 ? 1 : -1;
           const w = ((avoidR - pd) / avoidR) * (aheadDot > 0.25 ? 1.25 : 0.72);
           pax += (rx * 0.62 - rz * side * 0.86) * w;
@@ -646,8 +824,8 @@ export class AbyssRuntime {
           }
         }
       }
-      // Also steer cleanly around non-target enemies so disciples don't ghost through mobs
-      for (const en of this.enemies) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
         if (en.hp <= 0) continue;
         const edx = x - en.x;
         const edz = z - en.z;
@@ -662,9 +840,10 @@ export class AbyssRuntime {
           paz += (rz * 0.55 + rx * side * 0.85) * w;
         }
       }
-    } else if (opts?.selfEnemyId != null) {
-      for (const other of this.enemies) {
-        if (other.id === opts.selfEnemyId || other.hp <= 0) continue;
+    } else if (selfEnemyId >= 0) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const other = this.enemies[i];
+        if (other.id === selfEnemyId || other.hp <= 0) continue;
         const edx = x - other.x;
         const edz = z - other.z;
         const ed = Math.hypot(edx, edz);
@@ -695,19 +874,6 @@ export class AbyssRuntime {
       actor.steerSide = Math.random() < 0.5 ? 1 : -1;
     }
     const lookLen = Math.min(2.35, Math.max(0.65, dist * 0.88));
-    const isRayBlocked = (ang: number, lenScale = 1): boolean => {
-      const sx = Math.sin(ang);
-      const sz = Math.cos(ang);
-      const L = lookLen * lenScale;
-      for (const f of [0.32, 0.66, 1.0]) {
-        const px = x + sx * L * f;
-        const pz = z + sz * L * f;
-        if (this.isWorldBlocked(px, pz, bodyPad, opts?.ignoreObeliskId, opts?.ignoreChestId)) {
-          return true;
-        }
-      }
-      return false;
-    };
 
     // 3. Stuck detection & persistent detour commitment
     if (actor.lastCheckX == null || actor.lastCheckZ == null) {
@@ -727,21 +893,21 @@ export class AbyssRuntime {
       actor.lastCheckZ = z;
       actor.stuckT = 0;
       if (movedDist < 0.11 && dist > 0.75) {
-        // Pick the open detour angle that advances best without hitting obstacles
-        let bestCand: number | null = null;
+        let bestCand = -999;
         let bestScore = -1e9;
         for (let k = 0; k < 12; k++) {
           const ca = (k / 12) * Math.PI * 2;
-          if (!isRayBlocked(ca, 0.85)) {
-            const align = Math.cos(clampAngleDiff(baseAim, ca));
-            const sc = align + (actor.steerSide === (clampAngleDiff(baseAim, ca) >= 0 ? 1 : -1) ? 0.25 : 0);
+          if (!this.isRayBlocked(x, z, ca, lookLen, 0.85, bodyPad, ignoreObeliskId, ignoreChestId)) {
+            const angDiff = clampAngleDiff(baseAim, ca);
+            const align = Math.cos(angDiff);
+            const sc = align + (actor.steerSide === (angDiff >= 0 ? 1 : -1) ? 0.25 : 0);
             if (sc > bestScore) {
               bestScore = sc;
               bestCand = ca;
             }
           }
         }
-        if (bestCand != null) {
+        if (bestCand > -900) {
           actor.detourYaw = bestCand;
           actor.detourT = 0.85;
           actor.steerSide = clampAngleDiff(baseAim, bestCand) >= 0 ? 1 : -1;
@@ -750,28 +916,30 @@ export class AbyssRuntime {
     }
 
     if ((actor.detourT || 0) > 0 && actor.detourYaw != null) {
-      if (actor.detourT! < 0.4 && !isRayBlocked(baseAim, 1.0)) {
+      if (actor.detourT! < 0.4 && !this.isRayBlocked(x, z, baseAim, lookLen, 1.0, bodyPad, ignoreObeliskId, ignoreChestId)) {
         actor.detourT = 0;
-      } else if (!isRayBlocked(actor.detourYaw, 0.65)) {
-        return {
-          ux: Math.sin(actor.detourYaw),
-          uz: Math.cos(actor.detourYaw),
-          yieldMul,
-        };
+      } else if (!this.isRayBlocked(x, z, actor.detourYaw, lookLen, 0.65, bodyPad, ignoreObeliskId, ignoreChestId)) {
+        this._steerOut.ux = Math.sin(actor.detourYaw);
+        this._steerOut.uz = Math.cos(actor.detourYaw);
+        this._steerOut.yieldMul = yieldMul;
+        return this._steerOut;
       } else {
         actor.detourT = 0;
       }
     }
 
     let chosenAng = baseAim;
-    if (isRayBlocked(baseAim)) {
-      let bestAng: number | null = null;
+    if (this.isRayBlocked(x, z, baseAim, lookLen, 1, bodyPad, ignoreObeliskId, ignoreChestId)) {
+      let bestAng = -999;
       let bestScore = -1e9;
-      for (const m of [0.42, 0.82, 1.24, 1.66, 2.08, 2.5, 2.88]) {
-        for (const sg of [actor.steerSide, -actor.steerSide] as (1 | -1)[]) {
+      const prefSign = actor.steerSide;
+      for (let mi = 0; mi < STEER_SWEEP_ANGLES.length; mi++) {
+        const m = STEER_SWEEP_ANGLES[mi];
+        for (let si = 0; si < STEER_SIGNS.length; si++) {
+          const sg = si === 0 ? prefSign : (-prefSign as 1 | -1);
           const candA = baseAim + sg * m;
-          if (!isRayBlocked(candA)) {
-            const sideBias = sg === actor.steerSide ? 0.22 : 0;
+          if (!this.isRayBlocked(x, z, candA, lookLen, 1, bodyPad, ignoreObeliskId, ignoreChestId)) {
+            const sideBias = sg === prefSign ? 0.22 : 0;
             const sc = Math.cos(m) + sideBias - m * 0.2;
             if (sc > bestScore) {
               bestScore = sc;
@@ -779,14 +947,13 @@ export class AbyssRuntime {
             }
           }
         }
-        if (bestAng !== null && m <= 0.85) break;
+        if (bestAng > -900 && m <= 0.85) break;
       }
-      if (bestAng !== null) {
+      if (bestAng > -900) {
         const diff = clampAngleDiff(baseAim, bestAng);
         if (Math.abs(diff) > 0.22) actor.steerSide = diff >= 0 ? 1 : -1;
         chosenAng = bestAng;
       } else {
-        // Boxed in: probe 12 directions for maximum obstacle clearance
         let bestClear = -1e9;
         for (let k = 0; k < 12; k++) {
           const ca = (k / 12) * Math.PI * 2;
@@ -801,11 +968,10 @@ export class AbyssRuntime {
       }
     }
 
-    return {
-      ux: Math.sin(chosenAng),
-      uz: Math.cos(chosenAng),
-      yieldMul,
-    };
+    this._steerOut.ux = Math.sin(chosenAng);
+    this._steerOut.uz = Math.cos(chosenAng);
+    this._steerOut.yieldMul = yieldMul;
+    return this._steerOut;
   }
 
   public deployDisciple(
@@ -881,8 +1047,14 @@ export class AbyssRuntime {
       rig.blob.visible = true;
       rig.blob.position.y = 0.014;
     }
+    if (rig.bar) {
+      rig.bar.visible = vis && !far;
+    }
 
-    const activeWaiters = Array.from(this.squad.values()).filter((m) => (m.deployWaitT || 0) > 0).length;
+    let activeWaiters = 0;
+    for (const m of this.squad.values()) {
+      if ((m.deployWaitT || 0) > 0) activeWaiters++;
+    }
     const waitSec = deployDelaySec ?? 0.22 + activeWaiters * 0.55;
 
     this.squad.set(vsIdx, {
@@ -930,6 +1102,7 @@ export class AbyssRuntime {
     const mem = this.squad.get(vsIdx)!;
     this.squad.delete(vsIdx);
     this.syncSavedSquadIndices();
+    hideRigTurret(this.host.getVillagers()[vsIdx]?.av2);
 
     if (!silent && this.host.isViewingAbyss()) {
       this.host.fx.wave(mem.x, mem.z, 0xc084fc, 0.8, this.surfaceY + 0.08);
@@ -945,14 +1118,17 @@ export class AbyssRuntime {
   /** Remove tracking when another system (e.g. manual warp or lineage ceremony) takes the disciple away. */
   public releaseMember(vsIdx: number): void {
     if (this.squad.delete(vsIdx)) {
+      hideRigTurret(this.host.getVillagers()[vsIdx]?.av2);
       this.syncSavedSquadIndices();
     }
   }
 
   public recallAll(): void {
-    const ids = Array.from(this.squad.keys());
-    for (const id of ids) {
-      this.recallDisciple(id, true);
+    const ids = this._squadIdsScratch;
+    ids.length = 0;
+    for (const id of this.squad.keys()) ids.push(id);
+    for (let i = 0; i < ids.length; i++) {
+      this.recallDisciple(ids[i], true);
     }
     this.syncSavedSquadIndices();
     this.host.toast('⛩️ เรียกทีมสำรวจเกาะสุริยคราสกลับสำนักแล้ว');
@@ -1008,9 +1184,12 @@ export class AbyssRuntime {
     }
     if (this.squad.size >= ABYSS_MAX_SQUAD) {
       // Automatically recall the last AI teammate so the manual hero always has room to enter
-      const candidates = Array.from(this.squad.keys()).filter((id) => id !== vsIdx);
-      if (candidates.length > 0) {
-        this.recallDisciple(candidates[candidates.length - 1], true);
+      let lastNonManual = -1;
+      for (const id of this.squad.keys()) {
+        if (id !== vsIdx) lastNonManual = id;
+      }
+      if (lastNonManual >= 0) {
+        this.recallDisciple(lastNonManual, true);
       }
     }
     return this.deployDisciple(vsIdx, prefX, prefZ, true);
@@ -1075,7 +1254,10 @@ export class AbyssRuntime {
     const spec = ABYSS_OBELISK_LOCAL[id];
     const wx = this.cx + spec.x;
     const wz = this.cz + spec.z;
-    const litCount = this.obeliskLit.filter(Boolean).length;
+    let litCount = 0;
+    for (let i = 0; i < this.obeliskLit.length; i++) {
+      if (this.obeliskLit[i]) litCount++;
+    }
 
     if (this.host.isViewingAbyss()) {
       this.host.fx.beam(wx, this.surfaceY, wz, 0xfbbf24, 0.42, 16, 0.75);
@@ -1235,10 +1417,11 @@ export class AbyssRuntime {
     return this.interactObelisk(prompt.id, v ? this.host.getHeroName(v, vsIdx) : undefined);
   }
 
-  public getNearestEnemy(x: number, z: number): { enemy: AbyssEnemyRuntime; dist: number } | null {
+  private getNearestEnemyInto(x: number, z: number): { enemy: AbyssEnemyRuntime; dist: number } | null {
     let best: AbyssEnemyRuntime | null = null;
     let bestD = Infinity;
-    for (const en of this.enemies) {
+    for (let i = 0; i < this.enemies.length; i++) {
+      const en = this.enemies[i];
       if (en.hp <= 0) continue;
       const d = Math.hypot(en.x - x, en.z - z);
       if (d < bestD) {
@@ -1246,7 +1429,15 @@ export class AbyssRuntime {
         best = en;
       }
     }
-    return best ? { enemy: best, dist: bestD } : null;
+    if (!best) return null;
+    this._nearestOut.enemy = best;
+    this._nearestOut.dist = bestD;
+    return this._nearestOut;
+  }
+
+  public getNearestEnemy(x: number, z: number): { enemy: AbyssEnemyRuntime; dist: number } | null {
+    const res = this.getNearestEnemyInto(x, z);
+    return res ? { enemy: res.enemy, dist: res.dist } : null;
   }
 
   public upgradeRelic(id: AbyssRelicId): { ok: boolean; msg: string } {
@@ -1345,22 +1536,43 @@ export class AbyssRuntime {
   }
 
   private spawnMob(skipIntro = false): void {
-    const nonBossCount = this.enemies.filter((e) => !e.isBoss).length;
+    let nonBossCount = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      if (!this.enemies[i].isBoss) nonBossCount++;
+    }
     if (nonBossCount >= ABYSS_MAX_MOBS) return;
     const kind = ABYSS_MOB_POOL[Math.floor(Math.random() * ABYSS_MOB_POOL.length)];
     const grade = rollAbyssMobGrade(this.state.depth, this.getPhaseId());
-    let pos = this.clampToIsland(this.cx + 6.5, this.cz + 6.5, 0.9);
+    this.clampToIslandInto(this.cx + 6.5, this.cz + 6.5, 0.9, this._clampOut);
+    let posX = this._clampOut.x;
+    let posZ = this._clampOut.z;
     for (let attempt = 0; attempt < 12; attempt++) {
       const ang = Math.random() * Math.PI * 2;
       const rad = randRange(ABYSS_ALTAR_RADIUS + 2.1, ABYSS_PLAYABLE_RADIUS - 2.3);
-      const cand = this.clampToIsland(this.cx + Math.cos(ang) * rad, this.cz + Math.sin(ang) * rad, 0.9);
-      const crowded =
-        this.enemies.some((e) => Math.hypot(e.x - cand.x, e.z - cand.z) < 2.2) ||
-        Array.from(this.squad.values()).some((m) => Math.hypot(m.x - cand.x, m.z - cand.z) < 2.4);
-      pos = cand;
+      this.clampToIslandInto(this.cx + Math.cos(ang) * rad, this.cz + Math.sin(ang) * rad, 0.9, this._clampCandOut);
+      const cxCand = this._clampCandOut.x;
+      const czCand = this._clampCandOut.z;
+      let crowded = false;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (Math.hypot(e.x - cxCand, e.z - czCand) < 2.2) {
+          crowded = true;
+          break;
+        }
+      }
+      if (!crowded) {
+        for (const m of this.squad.values()) {
+          if (Math.hypot(m.x - cxCand, m.z - czCand) < 2.4) {
+            crowded = true;
+            break;
+          }
+        }
+      }
+      posX = cxCand;
+      posZ = czCand;
       if (!crowded) break;
     }
-    this.spawnEnemy(kind, grade, pos.x, pos.z, skipIntro);
+    this.spawnEnemy(kind, grade, posX, posZ, skipIntro);
   }
 
   private spawnEnemy(
@@ -1620,12 +1832,14 @@ export class AbyssRuntime {
     this.grantShards(shards);
 
     // Share EXP across active squad members
-    const aliveIds = Array.from(this.squad.values())
-      .filter((m) => m.downT <= 0)
-      .map((m) => m.vsIdx);
+    const aliveIds = this._squadIdsScratch;
+    aliveIds.length = 0;
+    for (const m of this.squad.values()) {
+      if (m.downT <= 0) aliveIds.push(m.vsIdx);
+    }
     const shareCount = Math.max(1, aliveIds.length);
-    for (const sid of aliveIds) {
-      const sv = vs[sid];
+    for (let i = 0; i < aliveIds.length; i++) {
+      const sv = vs[aliveIds[i]];
       if (sv?.sx) this.host.grantExp(sv, Math.max(1, Math.round((totalExp / shareCount) * 1.25)));
     }
 
@@ -1777,10 +1991,20 @@ export class AbyssRuntime {
       }
 
       // 3. Step Squad (Manual Hero + Auto-Farm Disciples)
-      for (const [vsIdx, m] of Array.from(this.squad.entries())) {
+      const squadIds = this._squadIdsScratch;
+      squadIds.length = 0;
+      for (const vsIdx of this.squad.keys()) {
+        squadIds.push(vsIdx);
+      }
+      for (let i = 0; i < squadIds.length; i++) {
+        const vsIdx = squadIds[i];
+        const m = this.squad.get(vsIdx);
+        if (!m) continue;
         const v = vs[vsIdx];
         const d = v?.sx;
         if (!v || v.wk || !d || d.st !== 'abyss') {
+          hideRigTurret(v?.av2);
+          this.host.fx.cancelUltimateAura(`u:${vsIdx}`);
           this.squad.delete(vsIdx);
           continue;
         }
@@ -1800,7 +2024,8 @@ export class AbyssRuntime {
     // 5. Update 3D Visuals when visible (or flush dying queues cleanly when hidden)
     if (visible) {
       this.isle.update(safeDt, time, this.getPhaseId(), this.obeliskLit, this.activeChests, bossAlive, perfLow);
-      for (const en of this.enemies) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
         if (!paused && (en.spawnIntroT || 0) > 0) {
           en.spawnIntroT = Math.max(0, (en.spawnIntroT || 0) - safeDt);
         }
@@ -1814,23 +2039,27 @@ export class AbyssRuntime {
           en.swingT,
           en.hurtT,
           en.shieldT > 0,
-          en.stunT || 0
+          en.stunT || 0,
+          this.getAbyssEnemyStatusHex(en)
         );
         if ((en.spawnIntroT || 0) > 0) {
-          const dur = Math.max(0.1, en.spawnIntroDur || 0.52);
-          const p = 1 - (en.spawnIntroT || 0) / dur;
-          const ease = p * p * (3 - 2 * p);
-          en.mesh.position.set(en.x, this.surfaceY - (1 - ease) * 0.14, en.z);
-          en.mesh.scale.setScalar(en.scale * (0.24 + 0.76 * ease));
+          const st = evalMonsterSpawnIntro(
+            en.rig.root,
+            en.accentHex,
+            en.spawnIntroT || 0,
+            en.spawnIntroDur || 0.52,
+            en.rig.fadeMats
+          );
+          en.mesh.position.set(en.x, this.surfaceY + st.liftY, en.z);
+          en.mesh.scale.setScalar(en.scale * st.scaleMul);
           en.mesh.rotation.set(0, en.yaw, 0);
-          setAbyssMonsterVisualFade(en.rig, 0.16 + 0.84 * ease, en.accentHex, (1 - ease) * 0.45);
           en.fadeDirty = true;
         } else {
           en.mesh.position.set(en.x, this.surfaceY, en.z);
           en.mesh.scale.setScalar(en.scale);
           en.mesh.rotation.set(0, en.yaw, 0);
           if (en.fadeDirty) {
-            setAbyssMonsterVisualFade(en.rig, 1, en.accentHex, 0);
+            resetMonsterVisualFade(en.rig.root, en.rig.fadeMats);
             en.fadeDirty = false;
           }
         }
@@ -1844,28 +2073,171 @@ export class AbyssRuntime {
       for (const [vsIdx, m] of this.squad.entries()) {
         const v = vs[vsIdx];
         if (!v || !v.sx) continue;
+        const d = v.sx;
         const rig = this.host.ensureAvatar(v);
         const isManual = mc.active && mc.vsIdx === vsIdx;
-        if (isManual && mc.warpCast) continue;
-        const jumpY = isManual ? Math.max(0, mc.jumpY || 0) : 0;
+        if (isManual && mc.warpCast) {
+          if (rig.bar) rig.bar.visible = false;
+          hideRigTurret(rig);
+          this.host.fx.cancelUltimateAura(`u:${vsIdx}`);
+          continue;
+        }
+        const manualJumpY = isManual ? Math.max(0, mc.jumpY || 0) : 0;
+        let aiJumpY = 0;
+        if ((m.jumpT || 0) > 0) {
+          const jDur = m.jumpDur || 0.96;
+          const jU = Math.max(0, Math.min(1, 1 - (m.jumpT || 0) / jDur));
+          aiJumpY = evalQinggongJump(jU, m.jumpType === 'slam' ? 1.22 : 1.32).arc * (m.jumpH || 0.56);
+        }
+        const jumpY = Math.max(manualJumpY, aiJumpY);
         const wy = this.surfaceY + jumpY;
-        const scale = 0.37 * (v.hulkScale || 1);
         v.m.visible = false;
         v.m.position.set(m.x, wy, m.z);
         v.m.rotation.y = m.yaw;
 
+        const hMulAbyss = stepHulkRigVisual(v, rig, safeDt, 0.37);
         rig.grp.position.set(m.x, wy, m.z);
         rig.grp.rotation.set(0, m.yaw, 0);
-        rig.grp.scale.setScalar(scale);
         rig.grp.visible = visible && !far;
+        rig.landT = Math.max(0, (rig.landT || 0) - safeDt);
+        if (m.landT && m.landT > 0) {
+          m.landT = Math.max(0, m.landT - safeDt);
+        }
+        if (rig.bar) {
+          rig.bar.visible = visible && !far && m.downT <= 0;
+        }
         if (rig.lod) {
           rig.lod.position.set(m.x, wy, m.z);
           rig.lod.scale.setScalar(0.76);
           rig.lod.visible = visible && far;
         }
-        if (visible && !far) {
-          this.animateDiscipleRig(rig, m, time, jumpY, isManual, v, mc, safeDt);
+        if (!visible || far) {
+          hideRigTurret(rig);
+          this.host.fx.cancelUltimateAura(`u:${vsIdx}`);
+          continue;
         }
+
+        const isGuard = (v.guardT || 0) > 0;
+        const showWeapon =
+          m.downT <= 0 &&
+          (!isManual ||
+            (m.swT || 0) > 0 ||
+            isGuard ||
+            !!m.chargeHold ||
+            !!m.chargeSeq ||
+            (m.weaponHoldT || 0) > 0);
+        if (rig.sw) rig.sw.visible = showWeapon;
+        if (rig.swL) rig.swL.visible = showWeapon;
+
+        if (m.downT > 0) {
+          hideRigTurret(rig);
+          this.host.fx.cancelUltimateAura(`u:${vsIdx}`);
+          if (rig.body) {
+            rig.body.position.y = -0.32;
+            rig.body.rotation.set(0.52, 0, 0);
+          }
+          rig.grp.rotation.z = 0;
+          rig.leg[0].rotation.set(-0.9, 0, 0);
+          rig.leg[1].rotation.set(0.7, 0, 0);
+          rig.arm[0].rotation.set(-0.3, 0, 0);
+          rig.arm[1].rotation.set(-0.3, 0, 0);
+          continue;
+        }
+
+        let aimEn: AbyssEnemyRuntime | null = null;
+        if (m.targetEnemyId != null) {
+          for (let i = 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            if (e.id === m.targetEnemyId && e.hp > 0) {
+              aimEn = e;
+              break;
+            }
+          }
+        }
+        if (!aimEn) {
+          aimEn = this.getNearestEnemyInto(m.x, m.z)?.enemy ?? null;
+        }
+        const aimTx = aimEn ? aimEn.x : m.x + Math.sin(m.yaw) * 4;
+        const aimTz = aimEn ? aimEn.z : m.z + Math.cos(m.yaw) * 4;
+        syncTacticianTurret(
+          this.host.scene,
+          rig,
+          d,
+          m.x,
+          this.surfaceY,
+          m.z,
+          aimTx,
+          aimTz,
+          true,
+          (v.turretOverdriveT || 0) > 0,
+          safeDt,
+          { scale: 1, offsetX: -0.9, offsetZ: 0.7, kickDist: 0.14, isTower: false }
+        );
+
+        const spd = Math.hypot(m.vx, m.vz);
+        const moving = spd > 0.12 && (m.jumpT || 0) <= 0;
+        const targetBlend = moving && jumpY <= 0.05 ? Math.min(1, spd / 0.65) : 0;
+        m.walkBlend =
+          (m.walkBlend || 0) +
+          (targetBlend - (m.walkBlend || 0)) * (1 - Math.exp(-12 * Math.max(0.008, safeDt)));
+        const wProf = getWeaponCombatProfile(d, this.host.st.skins);
+        const animGroup = getWeaponAnimGroup(d);
+        const abyssIdleMode =
+          isManual || m.targetEnemyId != null
+            ? (m.readyT || 0) > 0.18
+              ? 'waiting'
+              : 'guard'
+            : 'walk_only';
+        const activeChargeStep =
+          m.pendingCharge && m.chargeSeq ? m.chargeSeq[m.chargeStepIdx ?? 0] : undefined;
+        stepCombatAvatarAnimation({
+          rig,
+          d,
+          pzHost: m,
+          time,
+          dt: safeDt,
+          seedIdx: m.vsIdx,
+          posX: m.x,
+          posZ: m.z,
+          baseScale: 0.37,
+          hulkMul: hMulAbyss,
+          speed: spd,
+          moving,
+          walkBlend: m.walkBlend || 0,
+          walkPhase: m.walkPhase,
+          animGroup,
+          weaponStyle: rig.wStyle ?? wProf.style,
+          defaultChoreo: wProf.specialAttack.choreo,
+          showWeapon,
+          airHeight: jumpY,
+          idleMode: abyssIdleMode,
+          readyT: m.readyT || 0,
+          landT: Math.max(m.landT || 0, rig.landT || 0),
+          jumpT: isManual ? (mc.jumpT > 0 ? mc.jumpT : m.jumpT || 0) : m.jumpT || 0,
+          jumpDur: isManual && mc.jumpT > 0 ? 0.56 : m.jumpDur || 0.96,
+          jumpType: m.jumpType || 'leap',
+          strafeDir: m.strafeDir || 1,
+          isManual,
+          mc,
+          swt: m.swT || 0,
+          swD: m.swD || 0.4,
+          moveId: m.moveId || 0,
+          skillSlot: m.pendingSkillSlot ?? null,
+          isCharged: !!m.pendingCharge,
+          poseChoreo: activeChargeStep?.choreo ?? wProf.specialAttack.choreo,
+          guardT: v.guardT || 0,
+          guardDur: v.guardDur || 1.0,
+          guardDeflectT: rig.guardDeflectT || 0,
+          chargeHold: !!m.chargeHold,
+          chargeT: m.chargeT || 0,
+          chargeDur: m.chargeDur || 1.7,
+          inStrikeReach: m.targetEnemyId != null,
+          dodgeT: rig.dodgeT || 0,
+          dodgeDur: rig.dodgeDur || 0.38,
+          dodgeDir: rig.dodgeDir || 1,
+          far: false,
+        });
+        this.host.fx.syncUltimateAura(`u:${vsIdx}`, m.x, this.surfaceY, m.z, safeDt);
       }
     }
   }
@@ -1887,32 +2259,33 @@ export class AbyssRuntime {
         continue;
       }
       d.mesh.visible = true;
+      if (d.rig.statusAura) d.rig.statusAura.visible = false;
       const p = 1 - d.t / Math.max(0.1, d.dur);
-      const ease = p * p * (3 - 2 * p);
       if (d.mode === 'vanish') {
-        d.mesh.position.set(d.x, this.surfaceY + ease * 0.34, d.z);
-        d.mesh.rotation.set(0, d.yaw + ease * 1.65, 0);
-        d.mesh.scale.setScalar(d.baseScale * Math.max(0.18, 1 - ease * 0.82));
-        setAbyssMonsterVisualFade(d.rig, 1 - ease, 0xc4b5fd, (1 - ease) * 0.35);
-      } else {
-        const flashPeak = Math.max(0, 1 - p * 3.8);
-        const popS = p < 0.16 ? 1 + (p / 0.16) * 0.14 : Math.max(0.24, 1.14 - ((p - 0.16) / 0.84) * 0.9);
-        const kb = Math.min(1, p * 2.4) * (d.isBoss ? 0.42 : 0.32);
-        const hopY = p < 0.18 ? Math.sin((p / 0.18) * Math.PI) * 0.18 : -(p - 0.18) * 0.18;
-        d.mesh.position.set(d.x + Math.sin(d.hitYaw) * kb, this.surfaceY + hopY, d.z + Math.cos(d.hitYaw) * kb);
-        const collapse = Math.min(1, p * 1.55);
-        d.mesh.rotation.set(-collapse * 0.68, d.yaw + Math.sin(p * 10) * 0.12 * (1 - p), collapse * 0.34);
-        d.mesh.scale.set(
-          d.baseScale * (1 + ease * 0.16) * popS,
-          d.baseScale * Math.max(0.14, (1 - ease * 0.84) * popS),
-          d.baseScale * (1 + ease * 0.16) * popS
+        applyMonsterVanishStep(
+          d.mesh,
+          d.x,
+          this.surfaceY,
+          d.z,
+          d.yaw,
+          d.baseScale,
+          p,
+          d.rig.fadeMats,
+          ABYSS_VANISH_OPTS
         );
-        const op = p < 0.12 ? 1 : Math.max(0, 1 - Math.pow((p - 0.12) / 0.88, 1.15));
-        setAbyssMonsterVisualFade(
-          d.rig,
-          op,
-          flashPeak > 0.05 ? 0xfff4d0 : d.accentHex,
-          flashPeak > 0.05 ? 0.72 * flashPeak : (1 - ease) * 0.25
+      } else {
+        applyMonsterSlainStep(
+          d.mesh,
+          d.x,
+          this.surfaceY,
+          d.z,
+          d.yaw,
+          d.hitYaw,
+          d.baseScale,
+          d.accentHex,
+          p,
+          d.rig.fadeMats,
+          d.isBoss ? ABYSS_SLAIN_BOSS_OPTS : ABYSS_SLAIN_MOB_OPTS
         );
       }
     }
@@ -1923,19 +2296,34 @@ export class AbyssRuntime {
     if (!m) return;
     m.swT = 0;
     m.swingT = 0;
+    m.moveId = 0;
     m.atkCd = 0;
     m.phaseSpec = null;
     m.lungeDone = false;
     m.pendingSkillIdx = -1;
     m.pendingSkillSlot = null;
     m.pendingCharge = false;
+    m.chargeHold = false;
+    m.chargeT = 0;
+    m.chargeDur = 0;
+    m.chargeFxCd = 0;
+    m.chargeSeq = null;
+    m.chargeStepIdx = 0;
+    m.comboPause = 0;
   }
 
   private spawnRandomOuterChest(): void {
-    const outerActive = [0, 1, 2, 3, 4].filter((i) => this.activeChests.has(i));
-    if (outerActive.length >= 2) return;
-    const free = [0, 1, 2, 3, 4].filter((i) => !this.activeChests.has(i));
-    if (free.length === 0) return;
+    let outerActiveCount = 0;
+    const free = this._freeChestsScratch;
+    free.length = 0;
+    for (let i = 0; i < 5; i++) {
+      if (this.activeChests.has(i)) {
+        outerActiveCount++;
+      } else {
+        free.push(i);
+      }
+    }
+    if (outerActiveCount >= 2 || free.length === 0) return;
     const pick = free[Math.floor(Math.random() * free.length)];
     this.activeChests.add(pick);
     if (this.host.isViewingAbyss()) {
@@ -1960,6 +2348,20 @@ export class AbyssRuntime {
     if (m.atkCd > 0) m.atkCd = Math.max(0, m.atkCd - dt);
     if (m.swingT > 0) m.swingT = Math.max(0, m.swingT - dt * 3.4);
     if (m.sealCd > 0) m.sealCd = Math.max(0, m.sealCd - dt);
+    if ((m.readyT || 0) > 0) m.readyT = Math.max(0, (m.readyT || 0) - dt);
+    const prevMJump = m.jumpT || 0;
+    if (prevMJump > 0) {
+      m.jumpT = Math.max(0, prevMJump - dt);
+      if (m.jumpT <= 0 && !isManual) {
+        m.landT = 0.34;
+        if (visible && !this.host.isFar()) {
+          this.host.fx.jumpWind(m.x, this.surfaceY + 0.03, m.z, 0xe8f7ff, 0.5, 'land');
+        }
+      }
+    }
+    if ((m.comboPause || 0) > 0) {
+      m.comboPause = Math.max(0, (m.comboPause || 0) - dt);
+    }
 
     // Auto-warp back to sect resting quarters whenever HP runs out on Abyss Isle
     if (m.downT > 0 || d.hp <= 0) {
@@ -1967,6 +2369,12 @@ export class AbyssRuntime {
       m.downT = 0;
       m.vx = 0;
       m.vz = 0;
+      m.chargeHold = false;
+      m.chargeSeq = null;
+      m.chargeStepIdx = 0;
+      m.pendingCharge = false;
+      hideRigTurret(v.av2);
+      this.host.fx.cancelUltimateAura(`u:${m.vsIdx}`);
       this.squad.delete(m.vsIdx);
       this.syncSavedSquadIndices();
       if (isManual) {
@@ -1993,6 +2401,53 @@ export class AbyssRuntime {
       d.hp = Math.min(maxHp, d.hp + (v.regenPerSec || 0) * dt);
     }
 
+    // สายค่ายกล (ln === 4): ป้อมกลยิงรัวเสริมระหว่างติด Overdrive
+    if (d.ln === 4 && (v.turretOverdriveT || 0) > 0) {
+      v.turretFireCd = (v.turretFireCd || 0) - dt;
+      if (v.turretFireCd <= 0) {
+        let turTarget: AbyssEnemyRuntime | null = null;
+        if (m.targetEnemyId != null) {
+          for (let i = 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            if (e.id === m.targetEnemyId && e.hp > 0) {
+              turTarget = e;
+              break;
+            }
+          }
+        }
+        if (!turTarget) {
+          turTarget = this.getNearestEnemyInto(m.x, m.z)?.enemy ?? null;
+        }
+        if (turTarget && Math.hypot(turTarget.x - m.x, turTarget.z - m.z) <= 13.5) {
+          v.turretFireCd = 0.65;
+          const teamAtkMulT = this.hasActiveTeamAtkBuff() ? 1.28 : 1;
+          const turDmg = this.host.getSkillPower(d) * 0.44 * teamAtkMulT;
+          if (v.av2) v.av2.turRecoil = 1;
+          if (visible && !this.host.isFar()) {
+            const turObj = v.av2?.tur;
+            const sxTur = turObj && turObj.visible ? turObj.position.x : m.x - 0.9;
+            const szTur = turObj && turObj.visible ? turObj.position.z : m.z + 0.7;
+            this.host.fx.bolt(
+              sxTur,
+              this.surfaceY + 0.3,
+              szTur,
+              turTarget.x,
+              this.surfaceY + (turTarget.isBoss ? 0.8 : 0.4),
+              turTarget.z,
+              0xffcf48,
+              0.055,
+              19,
+              false,
+              { kind: 'cannon' }
+            );
+          }
+          this.damageEnemy(turTarget, turDmg, v, true, visible, 0);
+        } else {
+          v.turretFireCd = 0.25;
+        }
+      }
+    }
+
     // Calibrated AI movement speed matching Sect/Raid/Tower pacing + subtle per-disciple stride variation
     const moveMul = Math.max(0.86, Math.min(1.24, getDiscipleMoveSpeed(d).totalMul));
     const aiMoveSpd = 1.66 * moveMul * (m.strideMul ?? 1);
@@ -2015,11 +2470,19 @@ export class AbyssRuntime {
       if (mc.dashT > 0 && mc.combatPhase !== 'startup' && mc.combatPhase !== 'active' && (m.swT || 0) > 0.005) {
         m.swT = 0;
         m.swingT = 0;
+        m.moveId = 0;
         m.phaseSpec = null;
         m.lungeDone = false;
         m.pendingSkillIdx = -1;
         m.pendingSkillSlot = undefined;
         m.pendingCharge = false;
+        m.chargeHold = false;
+        m.chargeT = 0;
+        m.chargeDur = 0;
+        m.chargeFxCd = 0;
+        m.chargeSeq = null;
+        m.chargeStepIdx = 0;
+        m.comboPause = 0;
       }
       if (!v.av2) {
         this.host.ensureAvatar(v);
@@ -2070,12 +2533,25 @@ export class AbyssRuntime {
               );
             }
           } else if (m.pendingCharge) {
+            const isChargeFinisherM = !m.chargeSeq || (m.chargeStepIdx ?? 0) >= m.chargeSeq.length - 1;
             const hitCount = this.performChargedAttack(m, v, d, reach + 0.85, m.swD || atkInterval, visible, true);
             if (hitCount > 0) {
-              triggerManualHitstop(mc, spec?.hitstopFrames ?? COMBAT_PHYSICS_CONFIG.HITSTOP_HEAVY_FRAMES);
+              triggerManualHitstop(
+                mc,
+                spec?.hitstopFrames ??
+                  (isChargeFinisherM
+                    ? COMBAT_PHYSICS_CONFIG.HITSTOP_HEAVY_FRAMES
+                    : COMBAT_PHYSICS_CONFIG.HITSTOP_LIGHT_FRAMES)
+              );
             }
             if (visible) {
-              this.host.onShake(hitCount > 0 ? Math.max(0.08, spec?.shakeAmt ?? 0.11) : 0.04);
+              this.host.onShake(
+                hitCount > 0
+                  ? Math.max(isChargeFinisherM ? 0.11 : 0.06, spec?.shakeAmt ?? 0.08)
+                  : isChargeFinisherM
+                  ? 0.045
+                  : 0.025
+              );
             }
           } else {
             const isHeavyCombo = (m.comboStep || 1) >= 3;
@@ -2101,15 +2577,85 @@ export class AbyssRuntime {
         }
 
         if ((m.swT || 0) <= 0) {
-          m.swT = 0;
-          m.swingT = 0;
-          m.phaseSpec = null;
-          m.lungeDone = false;
-          m.pendingSkillIdx = -1;
-          m.pendingSkillSlot = null;
-          m.pendingCharge = false;
-          mc.combatPhase = 'idle';
-          mc.lateRecoveryCancel = false;
+          if (m.chargeSeq) {
+            const nextIdx = (m.chargeStepIdx ?? 0) + 1;
+            if (nextIdx < m.chargeSeq.length) {
+              const step = m.chargeSeq[nextIdx];
+              const wProfC = getWeaponCombatProfile(d, this.host.st.skins);
+              const nextSpec = resolveAttackPhaseSpec(
+                step.moveId,
+                undefined,
+                true,
+                nextIdx === m.chargeSeq.length - 1,
+                atkSpd.animScale * step.durMul
+              );
+              const nearestC = this.getNearestEnemyInto(m.x, m.z);
+              if (nearestC && nearestC.dist <= reach + 2.8) {
+                const ay = Math.atan2(nearestC.enemy.x - m.x, nearestC.enemy.z - m.z);
+                m.yaw = ay;
+                mc.aimYaw = ay;
+              }
+              m.chargeStepIdx = nextIdx;
+              m.moveId = step.moveId;
+              m.pendingSkillIdx = -1;
+              m.pendingSkillSlot = null;
+              m.pendingCharge = true;
+              m.weaponHoldT = 3.0;
+              m.readyT = 0.9;
+              m.swD = m.swT = nextSpec.totalDur;
+              m.atkCd = nextSpec.totalDur;
+              m.swingHitDone = false;
+              m.lungeDone = false;
+              m.phaseSpec = nextSpec;
+              mc.combatPhase = 'startup';
+              mc.lateRecoveryCancel = false;
+              if (step.hop && !isAirborne && (m.jumpT || 0) <= 0.05) {
+                m.jumpDur = Math.max(0.56, Math.min(0.76, nextSpec.totalDur * 1.1));
+                m.jumpT = m.jumpDur;
+                m.jumpH = nextIdx === m.chargeSeq.length - 1 ? 0.68 : 0.48;
+                m.jumpType = step.choreo === 'cleave' ? 'slam' : 'leap';
+                if (visible && !this.host.isFar()) {
+                  this.host.fx.jumpWind(m.x, this.surfaceY + 0.04, m.z, 0xe4f7ff, 0.5, 'takeoff');
+                  this.host.sfx('jump', m.x, m.z, { vol: 0.4 });
+                }
+              }
+              const specAtk = wProfC.specialAttack;
+              const tag =
+                nextIdx === m.chargeSeq.length - 1
+                  ? `${nextIdx + 1}/${m.chargeSeq.length} ปิดฉาก`
+                  : `${nextIdx + 1}/${m.chargeSeq.length}`;
+              v.atkMove = {
+                name: `${specAtk.icon} [${tag}] ${specAtk.name}`,
+                t: Math.max(nextSpec.totalDur + 0.25, 0.75),
+                hv: true,
+                isCharged: true,
+              };
+            } else {
+              m.swT = 0;
+              m.swingT = 0;
+              m.moveId = 0;
+              m.phaseSpec = null;
+              m.lungeDone = false;
+              m.pendingSkillIdx = -1;
+              m.pendingSkillSlot = null;
+              m.pendingCharge = false;
+              m.chargeSeq = null;
+              m.chargeStepIdx = 0;
+              mc.combatPhase = 'idle';
+              mc.lateRecoveryCancel = false;
+            }
+          } else {
+            m.swT = 0;
+            m.swingT = 0;
+            m.moveId = 0;
+            m.phaseSpec = null;
+            m.lungeDone = false;
+            m.pendingSkillIdx = -1;
+            m.pendingSkillSlot = null;
+            m.pendingCharge = false;
+            mc.combatPhase = 'idle';
+            mc.lateRecoveryCancel = false;
+          }
         }
       } else {
         mc.combatPhase = 'idle';
@@ -2133,7 +2679,9 @@ export class AbyssRuntime {
       if (mc.gliding && !dashActive) {
         mc.turnLagT = 0;
         const baseAbyssSpd = getManualWalkSpeed(d) * swingSlow * guardSlow;
-        const glideOut = { vx: m.vx, vz: m.vz, yaw: m.yaw };
+        this._glideOut.vx = m.vx;
+        this._glideOut.vz = m.vz;
+        this._glideOut.yaw = m.yaw;
         stepManualGlideVelocity(
           m.vx,
           m.vz,
@@ -2145,10 +2693,10 @@ export class AbyssRuntime {
           MANUAL_GLIDE_MIN_SPEED_MUL,
           heroDt,
           mc,
-          glideOut
+          this._glideOut
         );
-        m.vx = glideOut.vx;
-        m.vz = glideOut.vz;
+        m.vx = this._glideOut.vx;
+        m.vz = this._glideOut.vz;
       } else if (dashActive) {
         mc.turnLagT = 0;
         mc.glideBank *= Math.exp(-9 * heroDt);
@@ -2164,26 +2712,26 @@ export class AbyssRuntime {
         const stillSwinging = (m.swT || 0) > 0.005;
         const inActiveLunge = stillSwinging && mc.combatPhase === 'active';
         const isCombatLocked = stillSwinging && mc.combatPhase !== 'active';
-        const moved = stepWeightedIsometricMovement({
-          vx: m.vx,
-          vz: m.vz,
-          inputX: inActiveLunge ? 0 : mc.moveX,
-          inputZ: inActiveLunge ? 0 : mc.moveZ,
-          maxSpeed: walkSpd,
-          isAirborne,
-          isCombatLocked,
-          turnLagT: mc.turnLagT,
-          dt: heroDt,
-        });
+        const mi = this._moveStepIn;
+        mi.vx = m.vx;
+        mi.vz = m.vz;
+        mi.inputX = inActiveLunge ? 0 : mc.moveX;
+        mi.inputZ = inActiveLunge ? 0 : mc.moveZ;
+        mi.maxSpeed = walkSpd;
+        mi.isAirborne = isAirborne;
+        mi.isCombatLocked = isCombatLocked;
+        mi.turnLagT = mc.turnLagT;
+        mi.dt = heroDt;
+        const moved = stepWeightedIsometricMovement(mi);
         m.vx = moved.vx;
         m.vz = moved.vz;
         mc.turnLagT = moved.turnLagT;
       }
 
       if (!inHitstop) {
-        const next = this.clampToIsland(m.x + m.vx * heroDt, m.z + m.vz * heroDt);
-        m.x = next.x;
-        m.z = next.z;
+        this.clampToIslandInto(m.x + m.vx * heroDt, m.z + m.vz * heroDt, 0.58, this._clampOut);
+        m.x = this._clampOut.x;
+        m.z = this._clampOut.z;
         const spd = Math.hypot(m.vx, m.vz);
         if ((m.swT || 0) > 0.005) {
           m.yaw += clampAngleDiff(m.yaw, mc.aimYaw ?? m.yaw) * Math.min(1, dt * 24);
@@ -2231,12 +2779,11 @@ export class AbyssRuntime {
       }
 
       // Skill request (starts Startup phase)
-      if (mc.reqSkillT > 0 && (m.swT || 0) <= 0 && d.ln >= 0) {
+      if (mc.reqSkillT > 0 && (m.swT || 0) <= 0 && !m.chargeSeq && d.ln >= 0) {
         const sIdx = mc.reqSkillIdx;
         if ((v.skCds?.[sIdx] || 0) <= 0.05) {
           clearManualBuffer(mc);
-          const skills = getLineageSkills(d.ln).slice(1);
-          const sk = skills[sIdx];
+          const sk = getLineageSkills(d.ln)[sIdx + 1];
           if (sk) {
             if (!v.skCds) v.skCds = [0, 0, 0];
             v.skCds[sIdx] = Math.max(2.0, sk.cd * Math.max(0.52, Math.min(1.25, atkSpd.skillCdScale)));
@@ -2247,7 +2794,7 @@ export class AbyssRuntime {
               sk.slot === 'ult',
               atkSpd.animScale
             );
-            const nearest = this.getNearestEnemy(m.x, m.z);
+            const nearest = this.getNearestEnemyInto(m.x, m.z);
             const hasIn = Math.hypot(mc.moveX, mc.moveZ) > 0.06;
             const aimY =
               nearest && nearest.dist <= reach + 3.2
@@ -2258,10 +2805,12 @@ export class AbyssRuntime {
             m.yaw = aimY;
             mc.aimYaw = aimY;
             m.weaponHoldT = 3.0;
+            m.readyT = 0.9;
             m.swD = m.swT = spec.totalDur;
             m.atkCd = spec.totalDur;
             m.swingHitDone = false;
             m.lungeDone = false;
+            m.moveId = sk.moveId ?? 2;
             m.pendingSkillIdx = sIdx;
             m.pendingSkillSlot = sk.slot;
             m.pendingCharge = false;
@@ -2273,34 +2822,70 @@ export class AbyssRuntime {
         }
       }
 
-      // Basic attack or Charged Strike request (starts Startup phase)
-      if (mc.reqAtkT > 0 && (m.swT || 0) <= 0 && m.atkCd <= 0) {
+      // Basic attack or Charged 3-step Combo request (starts Startup phase)
+      if (mc.reqAtkT > 0 && (m.swT || 0) <= 0 && m.atkCd <= 0 && !m.chargeSeq) {
         clearManualBuffer(mc);
         const wProf = getWeaponCombatProfile(d, this.host.st.skins);
+        const nearest = this.getNearestEnemyInto(m.x, m.z);
+        const hasIn = Math.hypot(mc.moveX, mc.moveZ) > 0.06;
+        const aimY =
+          nearest && nearest.dist <= reach + 2.2
+            ? Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z)
+            : hasIn
+            ? Math.atan2(mc.moveX, mc.moveZ)
+            : m.yaw;
+        m.yaw = aimY;
+        mc.aimYaw = aimY;
+        m.weaponHoldT = 3.0;
+        m.readyT = 0.9;
         const useCharged = (m.chg || 0) >= atkSpd.chargeStacks && !!wProf.specialAttack;
         let spec: AttackPhaseSpec;
         if (useCharged) {
+          m.chg = 0;
+          const sp = wProf.specialAttack;
+          const chain = pickChargedComboChain(sp.choreo);
+          const first = chain[0];
+          m.chargeSeq = chain;
+          m.chargeStepIdx = 0;
           m.pendingCharge = true;
+          m.moveId = first.moveId;
           spec = resolveAttackPhaseSpec(
-            2,
+            first.moveId,
             undefined,
             true,
-            true,
-            atkSpd.animScale * 1.04
+            chain.length <= 1,
+            atkSpd.animScale * first.durMul
           );
+          if (first.hop && !isAirborne && (m.jumpT || 0) <= 0.05) {
+            m.jumpDur = Math.max(0.56, Math.min(0.76, spec.totalDur * 1.1));
+            m.jumpT = m.jumpDur;
+            m.jumpH = chain.length <= 1 ? 0.68 : 0.48;
+            m.jumpType = first.choreo === 'cleave' ? 'slam' : 'leap';
+            if (visible && !this.host.isFar()) {
+              this.host.fx.jumpWind(m.x, this.surfaceY + 0.04, m.z, 0xe4f7ff, 0.5, 'takeoff');
+              this.host.sfx('jump', m.x, m.z, { vol: 0.4 });
+            }
+          }
           v.atkMove = {
-            name: `${wProf.specialAttack.icon} ${wProf.specialAttack.name}`,
-            t: spec.totalDur,
+            name: `${sp.icon} [1/${chain.length}] ${sp.name}`,
+            t: Math.max(spec.totalDur + 0.25, 0.8),
             hv: true,
             isCharged: true,
           };
           if (visible && !this.host.isFar()) {
-            this.host.sfx('charge_ready', m.x, m.z, { vol: 0.72, pitch: 1.08 });
+            const auraCol = v.av2?.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
+            this.host.fx.ultimateAura(m.x, this.surfaceY, m.z, auraCol, 'charge', aimY, 1.05, `u:${m.vsIdx}`);
+            this.host.fx.flash(m.x, this.surfaceY + 0.56, m.z, auraCol, 0.75, 0.22);
+            this.host.sfx('charge_ready', m.x, m.z, { vol: 0.8, pitch: 1.06 });
+            this.host.pop(m.x, m.z, `⚡ คอมโบชาร์จ! ${sp.name}`);
           }
         } else {
+          m.chargeSeq = null;
+          m.chargeStepIdx = 0;
           m.pendingCharge = false;
           m.comboStep = ((m.comboStep || 0) % 3) + 1;
           const isHeavyCombo = m.comboStep === 3;
+          m.moveId = isHeavyCombo ? 2 : m.comboStep === 2 ? 1 : 0;
           spec = resolveAttackPhaseSpec(
             isHeavyCombo ? 2 : 0,
             undefined,
@@ -2314,17 +2899,6 @@ export class AbyssRuntime {
             hv: isHeavyCombo,
           };
         }
-        const nearest = this.getNearestEnemy(m.x, m.z);
-        const hasIn = Math.hypot(mc.moveX, mc.moveZ) > 0.06;
-        const aimY =
-          nearest && nearest.dist <= reach + 2.2
-            ? Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z)
-            : hasIn
-            ? Math.atan2(mc.moveX, mc.moveZ)
-            : m.yaw;
-        m.yaw = aimY;
-        mc.aimYaw = aimY;
-        m.weaponHoldT = 3.0;
         m.swD = m.swT = spec.totalDur;
         m.atkCd = spec.totalDur;
         m.swingHitDone = false;
@@ -2347,6 +2921,85 @@ export class AbyssRuntime {
     }
 
     // --- AUTO-FARM AI ---
+    if ((m.swT || 0) > 0.005) {
+      m.swT = Math.max(0, (m.swT || 0) - dt);
+      if (m.pendingCharge && m.chargeSeq) {
+        const pp = 1 - (m.swT || 0) / Math.max(0.08, m.swD || 0.4);
+        const activeStep = m.chargeSeq[m.chargeStepIdx ?? 0];
+        const wProfStep = getWeaponCombatProfile(d, this.host.st.skins);
+        const activeChoreo = activeStep ? activeStep.choreo : wProfStep.specialAttack.choreo;
+        const hitAt = hitPeakOf(m.moveId || 0, getWeaponAnimGroup(d), d.ln, null, true, activeChoreo);
+        if (pp >= hitAt && !m.swingHitDone) {
+          m.swingHitDone = true;
+          const aiRange = Math.max(1.25, rangeInfo.effectiveRange + 0.35) + (bossAlive ? 1.85 : 0.95);
+          this.performChargedAttack(m, v, d, aiRange, m.swD || atkInterval, visible, true);
+        }
+      }
+      if ((m.swT || 0) <= 0) {
+        if (m.chargeSeq) {
+          const nextIdx = (m.chargeStepIdx ?? 0) + 1;
+          if (nextIdx < m.chargeSeq.length) {
+            const step = m.chargeSeq[nextIdx];
+            const M = MV[step.moveId];
+            const wProfC = getWeaponCombatProfile(d, this.host.st.skins);
+            const sp = wProfC.specialAttack;
+            const swDur = Math.max(0.24, M.d * Math.max(0.68, atkSpd.animScale) * step.durMul);
+            m.chargeStepIdx = nextIdx;
+            m.moveId = step.moveId;
+            m.pendingSkillIdx = -1;
+            m.pendingSkillSlot = null;
+            m.pendingCharge = true;
+            m.swD = m.swT = swDur;
+            m.atkCd = swDur;
+            m.swingHitDone = false;
+            m.swingT = 1.0;
+            m.weaponHoldT = 3.0;
+            m.readyT = 0.9;
+            const nearestStep = this.getNearestEnemyInto(m.x, m.z);
+            if (nearestStep && nearestStep.dist <= reach + 3.0) {
+              m.yaw = Math.atan2(nearestStep.enemy.x - m.x, nearestStep.enemy.z - m.z);
+            }
+            if (step.hop && (m.jumpT || 0) <= 0.05) {
+              m.jumpDur = Math.max(0.56, Math.min(0.76, swDur * 1.1));
+              m.jumpT = m.jumpDur;
+              m.jumpH = nextIdx === m.chargeSeq.length - 1 ? 0.68 : 0.48;
+              m.jumpType = step.choreo === 'cleave' ? 'slam' : 'leap';
+              if (visible && !this.host.isFar()) {
+                this.host.fx.jumpWind(m.x, this.surfaceY + 0.04, m.z, 0xe4f7ff, 0.5, 'takeoff');
+                this.host.sfx('jump', m.x, m.z, { vol: 0.36 });
+              }
+            }
+            const tag =
+              nextIdx === m.chargeSeq.length - 1
+                ? `${nextIdx + 1}/${m.chargeSeq.length} ปิดฉาก`
+                : `${nextIdx + 1}/${m.chargeSeq.length}`;
+            v.atkMove = {
+              name: `${sp.icon} [${tag}] ${sp.name}`,
+              t: Math.max(swDur + 0.28, 0.8),
+              hv: true,
+              isCharged: true,
+            };
+          } else {
+            m.swT = 0;
+            m.moveId = 0;
+            m.pendingSkillIdx = -1;
+            m.pendingSkillSlot = null;
+            m.pendingCharge = false;
+            m.chargeSeq = null;
+            m.chargeStepIdx = 0;
+            m.comboPause = randRange(0.7, 1.1) * atkSpd.intervalScale;
+          }
+        } else {
+          m.swT = 0;
+          m.moveId = 0;
+          m.pendingSkillIdx = -1;
+          m.pendingSkillSlot = null;
+          m.pendingCharge = false;
+        }
+      }
+    } else if ((v.guardT || 0) <= 0 && !m.chargeHold) {
+      m.weaponHoldT = Math.max(0, (m.weaponHoldT || 0) - dt);
+    }
     // Track combat seconds when fighting
     const cs = (d.cStats ||= { dmg: 0, taken: 0, heal: 0, combatSec: 0 });
     const nearChest = this.getNearbyInteract(m.x, m.z);
@@ -2355,7 +3008,7 @@ export class AbyssRuntime {
     }
 
     // Staggered deployment wait: let teammates step onto the island one by one instead of stampeding
-    const nearestImmediate = this.getNearestEnemy(m.x, m.z);
+    const nearestImmediate = this.getNearestEnemyInto(m.x, m.z);
     if ((m.deployWaitT || 0) > 0) {
       if (nearestImmediate && nearestImmediate.dist <= 2.65) {
         m.deployWaitT = 0;
@@ -2379,10 +3032,17 @@ export class AbyssRuntime {
     // Pick target: Sovereign Boss first when alive; otherwise spread squad across available mobs
     let target: AbyssEnemyRuntime | null = null;
     if (bossAlive) {
-      target = this.enemies.find((e) => e.isBoss && e.hp > 0) ?? null;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (e.isBoss && e.hp > 0) {
+          target = e;
+          break;
+        }
+      }
     } else {
       let bestScore = Infinity;
-      for (const en of this.enemies) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
         if (en.hp <= 0) continue;
         let crowd = 0;
         for (const peer of this.squad.values()) {
@@ -2404,19 +3064,27 @@ export class AbyssRuntime {
     // Assign at most 1 disciple per unlit obelisk when no enemy is aggressively close
     const targetDist = target ? Math.hypot(target.x - m.x, target.z - m.z) : Infinity;
     let assignedObelisk = -1;
-    if (!bossAlive && this.bossCooldown <= 0.1 && targetDist > 4.2) {
+    if (!bossAlive && this.bossCooldown <= 0.1 && targetDist > 4.2 && !m.chargeHold && !m.chargeSeq) {
       let bestObDist = Infinity;
-      for (const spec of ABYSS_OBELISK_LOCAL) {
+      for (let oi = 0; oi < ABYSS_OBELISK_LOCAL.length; oi++) {
+        const spec = ABYSS_OBELISK_LOCAL[oi];
         if (this.obeliskLit[spec.id]) continue;
         const ox = this.cx + spec.x;
         const oz = this.cz + spec.z;
         const myDist = Math.hypot(ox - m.x, oz - m.z);
-        const takenByCloserPeer = Array.from(this.squad.values()).some((peer) => {
-          if (peer.vsIdx === m.vsIdx || peer.downT > 0) return false;
-          if (peer.targetObeliskId === spec.id) return true;
+        let takenByCloserPeer = false;
+        for (const peer of this.squad.values()) {
+          if (peer.vsIdx === m.vsIdx || peer.downT > 0) continue;
+          if (peer.targetObeliskId === spec.id) {
+            takenByCloserPeer = true;
+            break;
+          }
           const pd = Math.hypot(ox - peer.x, oz - peer.z);
-          return pd + 0.5 < myDist && (peer.deployWaitT || 0) <= 0;
-        });
+          if (pd + 0.5 < myDist && (peer.deployWaitT || 0) <= 0) {
+            takenByCloserPeer = true;
+            break;
+          }
+        }
         if (!takenByCloserPeer && myDist < bestObDist) {
           bestObDist = myDist;
           assignedObelisk = spec.id;
@@ -2440,9 +3108,7 @@ export class AbyssRuntime {
           m.sealCd = 4.5;
         }
       } else {
-        this.moveToward(m, ox, oz, aiMoveSpd, dt, {
-          ignoreObeliskId: assignedObelisk,
-        });
+        this.moveToward(m, ox, oz, aiMoveSpd, dt, assignedObelisk);
       }
       return;
     }
@@ -2460,23 +3126,24 @@ export class AbyssRuntime {
       const wProf = getWeaponCombatProfile(d, this.host.st.skins);
       const isRanged = wProf.isRanged;
       const desiredRange = reach + (target.isBoss ? 0.95 : 0.12);
-      const flankRadius = Math.max(
-        isRanged ? Math.max(1.85, reach * 0.85) : 1.05,
-        Math.min(desiredRange - 0.1, isRanged ? reach * 0.9 : 1.55)
-      ) + (target.isBoss ? 0.85 : 0);
+      const flankRadius =
+        Math.max(
+          isRanged ? Math.max(1.85, reach * 0.85) : 1.05,
+          Math.min(desiredRange - 0.1, isRanged ? reach * 0.9 : 1.55)
+        ) + (target.isBoss ? 0.85 : 0);
 
       let goalX = target.x + Math.cos(m.flankA) * flankRadius;
       let goalZ = target.z + Math.sin(m.flankA) * flankRadius;
-      const clampedGoal = this.clampToIsland(goalX, goalZ, 0.6);
-      if (Math.hypot(clampedGoal.x - goalX, clampedGoal.z - goalZ) > 0.35) {
+      this.clampToIslandInto(goalX, goalZ, 0.6, this._clampGoalOut);
+      if (Math.hypot(this._clampGoalOut.x - goalX, this._clampGoalOut.z - goalZ) > 0.35) {
         // Rotate flank angle away from obstacle/rim if chosen spot is blocked
         m.flankA += m.strafeDir * dt * 1.45;
       }
-      goalX = clampedGoal.x;
-      goalZ = clampedGoal.z;
+      goalX = this._clampGoalOut.x;
+      goalZ = this._clampGoalOut.z;
 
       const goalDist = Math.hypot(goalX - m.x, goalZ - m.z);
-      if (targetDist > desiredRange || (goalDist > 0.55 && m.atkCd > 0.15)) {
+      if (!m.chargeHold && !m.chargeSeq && (targetDist > desiredRange || (goalDist > 0.55 && m.atkCd > 0.15))) {
         if (targetDist <= desiredRange + 0.65) {
           m.flankA += m.strafeDir * dt * (isRanged ? 0.22 : 0.16);
         }
@@ -2491,16 +3158,104 @@ export class AbyssRuntime {
         }
         m.yaw += clampAngleDiff(m.yaw, Math.atan2(target.x - m.x, target.z - m.z)) * Math.min(1, dt * 12);
 
+        if (m.chargeHold && (m.swT || 0) <= 0) {
+          m.comboPause = 0;
+          m.weaponHoldT = 3.0;
+          m.readyT = 0.9;
+          const sp = wProf.specialAttack;
+          const dur = m.chargeDur || getChargeHoldDuration(d) * 0.86;
+          m.chargeDur = dur;
+          m.chargeT = Math.min(dur, (m.chargeT || 0) + dt);
+          const pChg = Math.max(0, Math.min(1, m.chargeT / Math.max(0.1, dur)));
+          m.chargeFxCd = (m.chargeFxCd || 0) - dt;
+          if (m.chargeFxCd <= 0) {
+            m.chargeFxCd = pChg >= 0.72 ? 0.28 : 0.42;
+            if (visible && !this.host.isFar()) {
+              const rig = this.syncRigForCombatFx(m, v, false);
+              emitChargeChannelFx(this.getCombatFxCtx(), d, rig, m.x, this.surfaceY, m.z, pChg, true);
+            }
+          }
+          v.atkMove = {
+            name: `${sp.icon} ${sp.name}`,
+            t: 0.35,
+            hv: false,
+            isCharging: true,
+          };
+          if (m.chargeT >= dur) {
+            m.chargeHold = false;
+            m.chargeT = 0;
+            m.chargeDur = 0;
+            m.chargeFxCd = 0;
+            m.chg = 0;
+            const chain = pickChargedComboChain(sp.choreo);
+            const first = chain[0];
+            const M = MV[first.moveId];
+            const swDur = Math.max(0.24, M.d * Math.max(0.68, atkSpd.animScale) * first.durMul);
+            m.chargeSeq = chain;
+            m.chargeStepIdx = 0;
+            m.moveId = first.moveId;
+            m.pendingSkillIdx = -1;
+            m.pendingSkillSlot = null;
+            m.pendingCharge = true;
+            m.swD = m.swT = swDur;
+            m.atkCd = swDur;
+            m.swingHitDone = false;
+            m.swingT = 1.0;
+            m.comboPause = 0;
+            if (first.hop && (m.jumpT || 0) <= 0.05) {
+              m.jumpDur = Math.max(0.56, Math.min(0.76, swDur * 1.1));
+              m.jumpT = m.jumpDur;
+              m.jumpH = chain.length <= 1 ? 0.68 : 0.48;
+              m.jumpType = first.choreo === 'cleave' ? 'slam' : 'leap';
+              if (visible && !this.host.isFar()) {
+                this.host.fx.jumpWind(m.x, this.surfaceY + 0.04, m.z, 0xe4f7ff, 0.5, 'takeoff');
+                this.host.sfx('jump', m.x, m.z, { vol: 0.36 });
+              }
+            }
+            if (visible && !this.host.isFar()) {
+              const auraCol = v.av2?.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
+              let totalChgDur = 0.55;
+              for (let ci = 0; ci < chain.length; ci++) {
+                totalChgDur += MV[chain[ci].moveId].d * Math.max(0.68, atkSpd.animScale) * chain[ci].durMul;
+              }
+              this.host.fx.ultimateAura(m.x, this.surfaceY, m.z, auraCol, 'charge', m.yaw, totalChgDur, `u:${m.vsIdx}`);
+              this.host.fx.flash(m.x, this.surfaceY + 0.56, m.z, auraCol, 0.72, 0.22);
+              this.host.sfx('charge_ready', m.x, m.z, { vol: 0.78, pitch: 1.06 });
+              this.host.pop(m.x, m.z, `⚡ คอมโบชาร์จ! ${sp.name}`);
+            }
+            v.atkMove = {
+              name: `${sp.icon} [1/${chain.length}] ${sp.name}`,
+              t: Math.max(swDur + 0.28, 0.8),
+              hv: true,
+              isCharged: true,
+            };
+          }
+          if (v.av2) {
+            v.av2.swt = m.swT || 0;
+            v.av2.swD = m.swD || Math.max(0.28, atkInterval);
+            v.av2.cd = Math.max(0, m.atkCd - (m.swT || 0));
+            v.av2.chg = m.chg || 0;
+            v.av2.pendingCharge = !!m.pendingCharge;
+          }
+          return;
+        }
+
         // AI Auto-Guard against imminent enemy strike / boss special
         const defProf = this.host.getDefenseProfile(d);
-        if ((v.guardT || 0) <= 0 && (v.guardCd || 0) <= 0.05 && (m.swT || 0) <= 0) {
-          const imminentThreat = this.enemies.some(
-            (e) =>
+        if ((v.guardT || 0) <= 0 && (v.guardCd || 0) <= 0.05 && (m.swT || 0) <= 0 && !m.chargeSeq) {
+          let imminentThreat = false;
+          for (let ei = 0; ei < this.enemies.length; ei++) {
+            const e = this.enemies[ei];
+            if (
               e.hp > 0 &&
               (e.stunT || 0) <= 0 &&
               Math.hypot(e.x - m.x, e.z - m.z) <= (e.isBoss ? 4.4 : 2.35) &&
               (e.atkCd <= 0.42 || (e.isBoss && e.specialCd <= 0.45))
-          );
+            ) {
+              imminentThreat = true;
+              break;
+            }
+          }
           if (imminentThreat && (d.hp < maxHp * 0.86 || target.isBoss || target.isElite)) {
             m.weaponHoldT = 3.0;
             v.guardDur = defProf.guardDur;
@@ -2531,23 +3286,39 @@ export class AbyssRuntime {
           return;
         }
 
-        // Smart AI skill rotation (prioritizes emergency heal/shield & team buffs)
-        if (d.ln >= 0) {
-          const skills = getLineageSkills(d.ln).slice(1);
-          const pickSi = this.pickAiAbyssSkillSlot(v, d, maxHp, skills, target);
-          if (pickSi >= 0) {
-            this.castDiscipleSkill(m, v, d, pickSi, visible);
-            return;
+        // Smart AI skill rotation & charge combo
+        if (!m.chargeSeq && (m.swT || 0) <= 0 && (m.comboPause || 0) <= 0) {
+          if (d.ln >= 0) {
+            const skills = getLineageSkills(d.ln);
+            const pickSi = this.pickAiAbyssSkillSlot(v, d, maxHp, skills, target);
+            if (pickSi >= 0) {
+              this.castDiscipleSkill(m, v, d, pickSi, visible);
+              return;
+            }
           }
-        }
-        if (m.atkCd <= 0) {
-          const wProfAi = getWeaponCombatProfile(d, this.host.st.skins);
-          if ((m.chg || 0) >= atkSpd.chargeStacks && wProfAi.specialAttack) {
-            this.performChargedAttack(m, v, d, desiredRange + 0.85, atkInterval * 1.15, visible);
-          } else {
-            const hitCount = this.performBasicAttack(m, v, d, desiredRange + 0.35, atkInterval, visible);
-            if (hitCount > 0) {
-              m.chg = Math.min(atkSpd.chargeStacks, (m.chg || 0) + 1);
+          if (m.atkCd <= 0) {
+            if ((m.chg || 0) >= atkSpd.chargeStacks && wProf.specialAttack) {
+              const dur = getChargeHoldDuration(d) * 0.86;
+              m.chargeHold = true;
+              m.chargeT = 0.001;
+              m.chargeDur = dur;
+              m.chargeFxCd = 0;
+              m.weaponHoldT = 3.0;
+              m.readyT = 0.9;
+              v.atkMove = {
+                name: `${wProf.specialAttack.icon} ${wProf.specialAttack.name}`,
+                t: dur + 0.35,
+                hv: false,
+                isCharging: true,
+              };
+            } else {
+              const hitCount = this.performBasicAttack(m, v, d, desiredRange + 0.35, atkInterval, visible);
+              if (hitCount > 0) {
+                m.chg = Math.min(atkSpd.chargeStacks, (m.chg || 0) + 1);
+                if (m.chg >= atkSpd.chargeStacks && visible && !this.host.isFar()) {
+                  this.host.sfx('charge_ready', m.x, m.z, { vol: 0.45, pitch: 1.24 });
+                }
+              }
             }
           }
         }
@@ -2567,19 +3338,29 @@ export class AbyssRuntime {
     m.roamT -= dt;
     const roamDist = Math.hypot(m.roamX - m.x, m.roamZ - m.z);
     if (m.roamT <= 0 || roamDist < 0.7) {
-      let bestSpot = this.clampToIsland(m.x, m.z, 0.9);
+      this.clampToIslandInto(m.x, m.z, 0.9, this._clampOut);
+      let bestX = this._clampOut.x;
+      let bestZ = this._clampOut.z;
       for (let attempt = 0; attempt < 8; attempt++) {
         const a = Math.random() * Math.PI * 2;
         const r = randRange(ABYSS_ALTAR_RADIUS + 1.4, ABYSS_PLAYABLE_RADIUS - 2.4);
-        const cand = this.clampToIsland(this.cx + Math.cos(a) * r, this.cz + Math.sin(a) * r, 0.9);
-        const crowded = Array.from(this.squad.values()).some(
-          (peer) => peer.vsIdx !== m.vsIdx && Math.hypot(peer.roamX - cand.x, peer.roamZ - cand.z) < 2.4
-        );
-        bestSpot = cand;
+        this.clampToIslandInto(this.cx + Math.cos(a) * r, this.cz + Math.sin(a) * r, 0.9, this._clampCandOut);
+        let crowded = false;
+        for (const peer of this.squad.values()) {
+          if (
+            peer.vsIdx !== m.vsIdx &&
+            Math.hypot(peer.roamX - this._clampCandOut.x, peer.roamZ - this._clampCandOut.z) < 2.4
+          ) {
+            crowded = true;
+            break;
+          }
+        }
+        bestX = this._clampCandOut.x;
+        bestZ = this._clampCandOut.z;
         if (!crowded) break;
       }
-      m.roamX = bestSpot.x;
-      m.roamZ = bestSpot.z;
+      m.roamX = bestX;
+      m.roamZ = bestZ;
       m.roamT = 2.8 + Math.random() * 2.6;
     }
     this.moveToward(m, m.roamX, m.roamZ, aiMoveSpd * 0.68, dt);
@@ -2591,7 +3372,8 @@ export class AbyssRuntime {
     tz: number,
     speed: number,
     dt: number,
-    opts?: { ignoreObeliskId?: number | null; ignoreChestId?: number | null }
+    ignoreObeliskId?: number | null,
+    ignoreChestId?: number | null
   ): void {
     const dx = tx - m.x;
     const dz = tz - m.z;
@@ -2606,12 +3388,7 @@ export class AbyssRuntime {
       }
       return;
     }
-    const steered = this.steerPath(m.x, m.z, tx, tz, 0.58, m, dt, {
-      isSquad: true,
-      selfVsIdx: m.vsIdx,
-      ignoreObeliskId: opts?.ignoreObeliskId,
-      ignoreChestId: opts?.ignoreChestId,
-    });
+    const steered = this.steerPath(m.x, m.z, tx, tz, 0.58, m, dt, true, m.vsIdx, -1, ignoreObeliskId, ignoreChestId);
     const approachRamp = Math.min(1, Math.max(0.32, d / 0.85));
     const targetSpd = speed * approachRamp * steered.yieldMul;
     const kv = 1 - Math.exp(-9.5 * dt);
@@ -2623,13 +3400,46 @@ export class AbyssRuntime {
     const stepLen = Math.hypot(m.vx, m.vz) * dt;
     const rawX = stepLen > d && d > 1e-4 ? tx : m.x + m.vx * dt;
     const rawZ = stepLen > d && d > 1e-4 ? tz : m.z + m.vz * dt;
-    const next = this.clampToIsland(rawX, rawZ, 0.58);
-    m.x = next.x;
-    m.z = next.z;
+    this.clampToIslandInto(rawX, rawZ, 0.58, this._clampOut);
+    m.x = this._clampOut.x;
+    m.z = this._clampOut.z;
     const actualSpd = Math.hypot(m.x - prevX, m.z - prevZ) / Math.max(0.001, dt);
     const ty = Math.atan2(steered.ux, steered.uz);
     m.yaw += clampAngleDiff(m.yaw, ty) * Math.min(1, dt * 10);
     m.walkPhase += dt * (5.6 * Math.max(0.45, actualSpd));
+  }
+
+  private collectNearestEnemies(
+    ox: number,
+    oz: number,
+    baseReach: number,
+    bossPad: number,
+    mobPad: number,
+    maxTargets: number
+  ): AbyssEnemyRuntime[] {
+    const out = this._enemyHitScratch;
+    const dists = this._enemyDistScratch;
+    out.length = 0;
+    dists.length = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) continue;
+      const d = Math.hypot(e.x - ox, e.z - oz);
+      if (d > baseReach + (e.isBoss ? bossPad : mobPad)) continue;
+      let pos = out.length;
+      while (pos > 0 && dists[pos - 1] > d) {
+        pos--;
+      }
+      if (pos >= maxTargets) continue;
+      const end = Math.min(out.length, maxTargets - 1);
+      for (let j = end; j > pos; j--) {
+        out[j] = out[j - 1];
+        dists[j] = dists[j - 1];
+      }
+      out[pos] = e;
+      dists[pos] = d;
+    }
+    return out;
   }
 
   private performBasicAttack(
@@ -2642,10 +3452,20 @@ export class AbyssRuntime {
     preserveTiming = false
   ): number {
     if (!preserveTiming) {
+      const aiSwD = Math.max(0.28, Math.min(0.62, interval * 0.85));
       m.atkCd = interval;
       m.swingT = 1.0;
+      m.comboStep = ((m.comboStep || 0) % 3) + 1;
+      m.swD = aiSwD;
+      m.swT = aiSwD;
+      m.moveId = m.comboStep === 3 ? 2 : m.comboStep === 2 ? 1 : 0;
+      m.pendingSkillIdx = -1;
+      m.pendingSkillSlot = null;
+      m.pendingCharge = false;
+      m.weaponHoldT = 3.0;
+      m.readyT = 0.9;
     }
-    const nearest = this.getNearestEnemy(m.x, m.z);
+    const nearest = this.getNearestEnemyInto(m.x, m.z);
     if (!preserveTiming && nearest && nearest.dist <= reach + 2.2) {
       m.yaw = Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z);
     }
@@ -2653,28 +3473,47 @@ export class AbyssRuntime {
     const col =
       wProf.specialAttack.fxColor ||
       (d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xe2e8f0);
-    if (visible && !this.host.isFar()) {
-      this.host.fx.arc(
-        m.x + Math.sin(m.yaw) * 0.55,
-        this.surfaceY + 0.65,
-        m.z + Math.cos(m.yaw) * 0.55,
-        m.yaw,
-        col,
-        false,
-        Math.min(1.6, reach * 0.72)
-      );
-      this.host.sfx('hit', m.x, m.z, { vol: 0.24, pitch: randRange(0.95, 1.15) });
-    }
-
     const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
     const teamAtkMul = this.hasActiveTeamAtkBuff() ? 1.28 : 1;
     const hulkBasicMul = (v.hulkFormT || 0) > 0 ? 1.25 : 1;
     const atk = this.host.getCombatAtk(d) * (wProf.dmgMul || 1) * catPerk.basicDmgMul * teamAtkMul * hulkBasicMul;
     const maxTargets = Math.max(catPerk.aoeMinTargets, (wProf.aoeTargets || 1) + catPerk.aoeExtraTargets);
-    const candidates = this.enemies
-      .filter((e) => e.hp > 0 && Math.hypot(e.x - m.x, e.z - m.z) <= reach + (e.isBoss ? 1.15 : 0.55))
-      .sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))
-      .slice(0, maxTargets);
+    const candidates = this.collectNearestEnemies(m.x, m.z, reach, 1.15, 0.55, maxTargets);
+
+    const mc = this.host.getManualControl();
+    const isManual = mc.active && mc.vsIdx === m.vsIdx;
+    const manualJumpY = isManual ? Math.max(0, mc.jumpY || 0) : 0;
+    let aiJumpY = 0;
+    if ((m.jumpT || 0) > 0) {
+      const jU = Math.max(0, Math.min(1, 1 - (m.jumpT || 0) / (m.jumpDur || 0.96)));
+      aiJumpY = evalQinggongJump(jU, m.jumpType === 'slam' ? 1.22 : 1.32).arc * (m.jumpH || 0.56);
+    }
+    const jumpY = Math.max(manualJumpY, aiJumpY);
+    const airSwing = isManual && jumpY > 0.05 && candidates.length === 0;
+    const fxTarget = candidates.length > 0 ? candidates[0] : nearest && nearest.dist <= reach + 2.4 ? nearest.enemy : null;
+    const fxTx = fxTarget ? fxTarget.x : m.x + Math.sin(m.yaw) * Math.min(4.2, reach);
+    const fxTz = fxTarget ? fxTarget.z : m.z + Math.cos(m.yaw) * Math.min(4.2, reach);
+
+    if (visible && !this.host.isFar()) {
+      const rig = this.syncRigForCombatFx(m, v, isManual);
+      emitCombatFx(
+        this.getCombatFxCtx(),
+        d,
+        rig,
+        m.x,
+        this.surfaceY + jumpY,
+        m.z,
+        fxTx,
+        this.surfaceY,
+        fxTz,
+        m.yaw,
+        Math.max(0, (m.comboStep || 1) - 1),
+        col,
+        null,
+        true,
+        airSwing
+      );
+    }
 
     if (candidates.length === 0) return 0;
 
@@ -2688,8 +3527,7 @@ export class AbyssRuntime {
         v,
         false,
         visible,
-        (wProf.critBonus || 0) + catPerk.critBonus,
-        { armorPenPct: catPerk.armorPenPct, critMulAdd: catPerk.critDmgAdd }
+        (wProf.critBonus || 0) + catPerk.critBonus
       );
     }
 
@@ -2736,37 +3574,30 @@ export class AbyssRuntime {
     preserveTiming = false
   ): number {
     if (!preserveTiming) {
+      const aiSwD = Math.max(0.38, Math.min(0.75, interval * 0.88));
       m.atkCd = interval;
       m.swingT = 1.0;
+      m.swD = aiSwD;
+      m.swT = aiSwD;
+      m.moveId = 2;
+      m.pendingSkillIdx = -1;
+      m.pendingSkillSlot = null;
+      m.pendingCharge = true;
+      m.weaponHoldT = 3.0;
+      m.readyT = 0.9;
     }
+    const activeStep = m.chargeSeq ? m.chargeSeq[m.chargeStepIdx ?? 0] : undefined;
+    const dmgRatio = activeStep ? activeStep.dmgRatio : 1;
+    const isChargeFinisher = !m.chargeSeq || (m.chargeStepIdx ?? 0) >= m.chargeSeq.length - 1;
     m.chg = 0;
-    m.pendingCharge = false;
-    const nearest = this.getNearestEnemy(m.x, m.z);
+    const nearest = this.getNearestEnemyInto(m.x, m.z);
     if (!preserveTiming && nearest && nearest.dist <= reach + 2.4) {
       m.yaw = Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z);
     }
     const wProf = getWeaponCombatProfile(d, this.host.st.skins);
     const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
     const spec = wProf.specialAttack;
-    const col = spec.fxColor || (d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xfbbf24);
-    const tx = m.x + Math.sin(m.yaw) * 1.15;
-    const tz = m.z + Math.cos(m.yaw) * 1.15;
-
-    if (visible && !this.host.isFar()) {
-      this.host.fx.arc(
-        m.x + Math.sin(m.yaw) * 0.65,
-        this.surfaceY + 0.72,
-        m.z + Math.cos(m.yaw) * 0.65,
-        m.yaw,
-        col,
-        true,
-        Math.min(2.35, reach * 0.88)
-      );
-      this.host.fx.wave(tx, tz, col, Math.min(3.4, reach * 0.92), this.surfaceY + 0.14);
-      this.host.fx.burst(tx, this.surfaceY + 0.75, tz, col, 14, 2.5, 0.085);
-      this.host.pop(m.x, m.z, `${spec.icon} ${spec.name}!`);
-      this.host.sfx('lvl', m.x, m.z, { vol: 0.44, pitch: 1.14 });
-    }
+    const activeChoreo = activeStep ? activeStep.choreo : spec.choreo;
 
     const teamAtkMul = this.hasActiveTeamAtkBuff() ? 1.28 : 1;
     const atk =
@@ -2774,13 +3605,59 @@ export class AbyssRuntime {
       (wProf.dmgMul || 1) *
       catPerk.basicDmgMul *
       teamAtkMul *
-      Math.max(1.6, spec.mul || 1.75);
+      Math.max(1.6, spec.mul || 1.75) *
+      dmgRatio;
     const maxTargets = Math.max(3, (wProf.aoeTargets || 1) + 2 + catPerk.aoeExtraTargets);
-    const candidates = this.enemies
-      .filter((e) => e.hp > 0 && Math.hypot(e.x - m.x, e.z - m.z) <= reach + (e.isBoss ? 1.35 : 0.75))
-      .sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))
-      .slice(0, maxTargets);
+    const candidates = this.collectNearestEnemies(m.x, m.z, reach, 1.35, 0.75, maxTargets);
 
+    const mc = this.host.getManualControl();
+    const isManual = mc.active && mc.vsIdx === m.vsIdx;
+    const manualJumpY = isManual ? Math.max(0, mc.jumpY || 0) : 0;
+    let aiJumpY = 0;
+    if ((m.jumpT || 0) > 0) {
+      const jU = Math.max(0, Math.min(1, 1 - (m.jumpT || 0) / (m.jumpDur || 0.96)));
+      aiJumpY = evalQinggongJump(jU, m.jumpType === 'slam' ? 1.22 : 1.32).arc * (m.jumpH || 0.56);
+    }
+    const jumpY = Math.max(manualJumpY, aiJumpY);
+    const airSwing = isManual && jumpY > 0.05 && candidates.length === 0;
+    const fxTarget = candidates.length > 0 ? candidates[0] : nearest && nearest.dist <= reach + 2.8 ? nearest.enemy : null;
+    const fxTx = fxTarget ? fxTarget.x : m.x + Math.sin(m.yaw) * Math.min(4.8, Math.max(1.35, reach));
+    const fxTz = fxTarget ? fxTarget.z : m.z + Math.cos(m.yaw) * Math.min(4.8, Math.max(1.35, reach));
+
+    if (visible && !this.host.isFar()) {
+      const rig = this.syncRigForCombatFx(m, v, isManual);
+      let fxSpec = spec;
+      if (activeChoreo !== spec.choreo) {
+        if (!this._chargeSpecScratch) {
+          this._chargeSpecScratch = { ...spec, choreo: activeChoreo };
+        } else {
+          Object.assign(this._chargeSpecScratch, spec);
+          this._chargeSpecScratch.choreo = activeChoreo;
+        }
+        fxSpec = this._chargeSpecScratch;
+      }
+      emitChargedWeaponFx(
+        this.getCombatFxCtx(),
+        d,
+        rig,
+        m.x,
+        this.surfaceY + jumpY,
+        m.z,
+        fxTx,
+        this.surfaceY,
+        fxTz,
+        m.yaw,
+        fxSpec,
+        true,
+        airSwing
+      );
+      if (isChargeFinisher) {
+        this.host.pop(m.x, m.z, `${spec.icon} ${spec.name}!`);
+      }
+    }
+
+    const armorPen = isChargeFinisher ? Math.min(0.8, catPerk.armorPenPct + 0.25) : Math.min(0.6, catPerk.armorPenPct + 0.14);
+    const critBonus = (isChargeFinisher ? 0.22 : 0.12) + (wProf.critBonus || 0) + catPerk.critBonus;
     for (let idx = 0; idx < candidates.length; idx++) {
       const target = candidates[idx];
       const aoeMul = idx === 0 ? 1 : Math.max(0.82, wProf.aoeRatio || 0.82);
@@ -2791,42 +3668,44 @@ export class AbyssRuntime {
         v,
         true,
         visible,
-        0.22 + (wProf.critBonus || 0) + catPerk.critBonus,
+        critBonus,
         {
-          guaranteeCrit: !!spec.guaranteeCrit,
-          armorPenPct: Math.min(0.8, catPerk.armorPenPct + 0.25),
+          guaranteeCrit: !!spec.guaranteeCrit && isChargeFinisher,
+          armorPenPct: armorPen,
           critMulAdd: catPerk.critDmgAdd,
         }
       );
     }
 
     const mhp = this.host.maxHpOf(d);
-    const sustainPct = Math.max(spec.selfHealPct || wProf.selfHealPct || 0, 0.04);
+    const sustainPct = Math.max(spec.selfHealPct || wProf.selfHealPct || 0, 0.04) * (isChargeFinisher ? 1 : 0.45);
     const healAmt = Math.max(1, Math.round(mhp * sustainPct * catPerk.healMul));
     d.hp = Math.min(mhp, d.hp + healAmt);
     if (d.cStats) d.cStats.heal += healAmt;
 
-    if (spec.teamHealPct) {
-      const vs = this.host.getVillagers();
-      for (const mem of this.squad.values()) {
-        if (mem.downT > 0) continue;
-        const mv = vs[mem.vsIdx];
-        if (!mv?.sx) continue;
-        const tmhp = this.host.maxHpOf(mv.sx);
-        const tHeal = Math.max(1, Math.round(tmhp * spec.teamHealPct * catPerk.healMul));
-        mv.sx.hp = Math.min(tmhp, mv.sx.hp + tHeal);
-        if (d.cStats) d.cStats.heal += tHeal;
+    if (isChargeFinisher) {
+      if (spec.teamHealPct) {
+        const vs = this.host.getVillagers();
+        for (const mem of this.squad.values()) {
+          if (mem.downT > 0) continue;
+          const mv = vs[mem.vsIdx];
+          if (!mv?.sx) continue;
+          const tmhp = this.host.maxHpOf(mv.sx);
+          const tHeal = Math.max(1, Math.round(tmhp * spec.teamHealPct * catPerk.healMul));
+          mv.sx.hp = Math.min(tmhp, mv.sx.hp + tHeal);
+          if (d.cStats) d.cStats.heal += tHeal;
+        }
       }
-    }
-    if (spec.shieldSec) {
-      v.shieldT = Math.max(v.shieldT || 0, spec.shieldSec);
-    }
-    if (spec.teamAtkBuffSec) {
-      const vs = this.host.getVillagers();
-      for (const mem of this.squad.values()) {
-        if (mem.downT > 0) continue;
-        const mv = vs[mem.vsIdx];
-        if (mv?.sx) mv.teamAtkBuffT = Math.max(mv.teamAtkBuffT || 0, spec.teamAtkBuffSec);
+      if (spec.shieldSec) {
+        v.shieldT = Math.max(v.shieldT || 0, spec.shieldSec);
+      }
+      if (spec.teamAtkBuffSec) {
+        const vs = this.host.getVillagers();
+        for (const mem of this.squad.values()) {
+          if (mem.downT > 0) continue;
+          const mv = vs[mem.vsIdx];
+          if (mv?.sx) mv.teamAtkBuffT = Math.max(mv.teamAtkBuffT || 0, spec.teamAtkBuffSec);
+        }
       }
     }
 
@@ -2840,8 +3719,14 @@ export class AbyssRuntime {
     skills: LineageSkillDef[],
     target: AbyssEnemyRuntime
   ): number {
-    const cds = v.skCds || [0, 0, 0];
-    const canUse = (idx: number) => Boolean(skills[idx] && d.lv >= skills[idx].unlockLv && (cds[idx] || 0) <= 0.05);
+    const cds = v.skCds;
+    const sk0 = skills[1];
+    const sk1 = skills[2];
+    const sk2 = skills[3];
+    const can0 = Boolean(sk0 && d.lv >= sk0.unlockLv && ((cds ? cds[0] : 0) || 0) <= 0.05);
+    const can1 = Boolean(sk1 && d.lv >= sk1.unlockLv && ((cds ? cds[1] : 0) || 0) <= 0.05);
+    const can2 = Boolean(sk2 && d.lv >= sk2.unlockLv && ((cds ? cds[2] : 0) || 0) <= 0.05);
+
     const selfHpPct = d.hp / Math.max(1, selfMaxHp);
     const vs = this.host.getVillagers();
     let minTeamHpPct = selfHpPct;
@@ -2854,18 +3739,20 @@ export class AbyssRuntime {
     }
 
     if (minTeamHpPct < 0.72 || selfHpPct < 0.65) {
-      if (canUse(2)) {
-        const ult = skills[2];
+      if (can2 && sk2) {
         if (
-          (minTeamHpPct < 0.58 && ((ult.teamHealPct || 0) > 0 || ult.teamShield)) ||
-          (selfHpPct < 0.45 && ((ult.selfHealPct || 0) > 0 || (ult.berserkImmuneSec || 0) > 0))
+          (minTeamHpPct < 0.58 && ((sk2.teamHealPct || 0) > 0 || sk2.teamShield)) ||
+          (selfHpPct < 0.45 && ((sk2.selfHealPct || 0) > 0 || (sk2.berserkImmuneSec || 0) > 0))
         ) {
           return 2;
         }
       }
-      for (const idx of [1, 0]) {
-        if (!canUse(idx)) continue;
-        const sk = skills[idx];
+      for (let pi = 0; pi < SKILL_PRIORITY_SLOTS.length; pi++) {
+        const idx = SKILL_PRIORITY_SLOTS[pi];
+        const isReady = idx === 1 ? can1 : can0;
+        if (!isReady) continue;
+        const sk = idx === 1 ? sk1 : sk0;
+        if (!sk) continue;
         const healsAlly = minTeamHpPct < 0.78 && ((sk.teamHealPct || 0) > 0 || sk.teamRegen);
         const healsSelf =
           selfHpPct < 0.68 &&
@@ -2877,24 +3764,27 @@ export class AbyssRuntime {
     }
 
     if (!this.hasActiveTeamAtkBuff()) {
-      for (const idx of [1, 0]) {
-        const sk = skills[idx];
-        if (canUse(idx) && ((sk.teamAtkBuffSec || 0) > 0 || (sk.teamHaste && (sk.hastePct || 0) > 0))) {
+      for (let pi = 0; pi < SKILL_PRIORITY_SLOTS.length; pi++) {
+        const idx = SKILL_PRIORITY_SLOTS[pi];
+        const isReady = idx === 1 ? can1 : can0;
+        if (!isReady) continue;
+        const sk = idx === 1 ? sk1 : sk0;
+        if (sk && ((sk.teamAtkBuffSec || 0) > 0 || (sk.teamHaste && (sk.hastePct || 0) > 0))) {
           return idx;
         }
       }
     }
 
-    if (canUse(2)) {
-      const ult = skills[2];
-      const isMajorTeamHeal = (ult.teamHealPct || 0) >= 0.2;
+    if (can2 && sk2) {
+      const isMajorTeamHeal = (sk2.teamHealPct || 0) >= 0.2;
       if (!isMajorTeamHeal || minTeamHpPct < 0.86 || target.isBoss) {
         return 2;
       }
     }
 
-    for (const idx of [1, 0]) {
-      if (canUse(idx)) return idx;
+    for (let pi = 0; pi < SKILL_PRIORITY_SLOTS.length; pi++) {
+      const idx = SKILL_PRIORITY_SLOTS[pi];
+      if (idx === 1 ? can1 : can0) return idx;
     }
     return -1;
   }
@@ -2906,8 +3796,7 @@ export class AbyssRuntime {
     slotIdx: number,
     visible: boolean
   ): number {
-    const skills = getLineageSkills(d.ln).slice(1);
-    const sk = skills[slotIdx];
+    const sk = getLineageSkills(d.ln)[slotIdx + 1];
     if (!sk) return 0;
     const atkSpd = getDiscipleAttackSpeed(d);
     if (!v.skCds) v.skCds = [0, 0, 0];
@@ -2915,8 +3804,17 @@ export class AbyssRuntime {
       v.skCds[slotIdx] = Math.max(2.0, sk.cd * Math.max(0.52, Math.min(1.25, atkSpd.skillCdScale)));
     }
     if ((m.swT || 0) <= 0) {
+      const aiSwD = Math.max(0.36, Math.min(0.68, slotIdx === 2 ? 0.62 : 0.46));
       m.swingT = 1.0;
       m.atkCd = Math.max(m.atkCd, 0.32);
+      m.swD = aiSwD;
+      m.swT = aiSwD;
+      m.moveId = sk.moveId ?? 2;
+      m.pendingSkillIdx = slotIdx;
+      m.pendingSkillSlot = sk.slot;
+      m.pendingCharge = false;
+      m.weaponHoldT = 3.0;
+      m.readyT = 0.9;
     }
 
     const wProf = getWeaponCombatProfile(d, this.host.st.skins);
@@ -2932,7 +3830,7 @@ export class AbyssRuntime {
     const power = this.host.getSkillPower(d) * Math.max(1.2, sk.mul || 1.6) * teamAtkMul * berserkScale;
     const aoeR = slotIdx === 2 ? 4.4 : 2.9;
 
-    const nearest = this.getNearestEnemy(m.x, m.z);
+    const nearest = this.getNearestEnemyInto(m.x, m.z);
     if (nearest) {
       m.yaw = Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z);
     }
@@ -2940,16 +3838,45 @@ export class AbyssRuntime {
     const cz = nearest && nearest.dist <= 5.5 ? nearest.enemy.z : m.z + Math.cos(m.yaw) * 1.4;
 
     if (visible) {
-      this.host.fx.wave(cx, cz, col, aoeR, this.surfaceY + 0.14);
+      if (!this.host.isFar()) {
+        const mc = this.host.getManualControl();
+        const isManual = mc.active && mc.vsIdx === m.vsIdx;
+        const jumpY = isManual ? Math.max(0, mc.jumpY || 0) : 0;
+        const rig = this.syncRigForCombatFx(m, v, isManual);
+        emitCombatFx(
+          this.getCombatFxCtx(),
+          d,
+          rig,
+          m.x,
+          this.surfaceY + jumpY,
+          m.z,
+          cx,
+          this.surfaceY,
+          cz,
+          m.yaw,
+          sk.moveId ?? 2,
+          col,
+          sk,
+          true,
+          false
+        );
+      } else {
+        this.host.fx.wave(cx, cz, col, aoeR, this.surfaceY + 0.14);
+        this.host.sfx('lvl', cx, cz, { vol: slotIdx === 2 ? 0.45 : 0.28, pitch: 1.0 + slotIdx * 0.12 });
+      }
       if (slotIdx === 2) {
-        this.host.fx.beam(cx, this.surfaceY, cz, col, 0.52, 10, 0.55);
         this.host.onShake(0.18);
       }
-      this.host.sfx('lvl', cx, cz, { vol: slotIdx === 2 ? 0.45 : 0.28, pitch: 1.0 + slotIdx * 0.12 });
     }
 
     // Utility: Self Heal, Team Heal, Shield, ATK Buff, Regen, Haste, Dodge, Reflect, Immune, CD Refund, Transform
-    const activeMembers = Array.from(this.squad.values()).filter((mem) => mem.downT <= 0 && vs[mem.vsIdx]?.sx);
+    const activeVs = this._activeVScratch;
+    activeVs.length = 0;
+    for (const mem of this.squad.values()) {
+      if (mem.downT > 0) continue;
+      const mv = vs[mem.vsIdx];
+      if (mv?.sx) activeVs.push(mv);
+    }
     if (sk.selfHealPct) {
       const healAmt = Math.max(1, Math.round(mhp * sk.selfHealPct * catPerk.healMul));
       const actualHeal = Math.min(Math.max(0, mhp - d.hp), healAmt);
@@ -2959,9 +3886,9 @@ export class AbyssRuntime {
     }
     if (sk.teamHealPct) {
       let totalHealed = 0;
-      for (const mem of activeMembers) {
-        const mv = vs[mem.vsIdx];
-        if (!mv?.sx) continue;
+      for (let ai = 0; ai < activeVs.length; ai++) {
+        const mv = activeVs[ai];
+        if (!mv.sx) continue;
         const mmhp = this.host.maxHpOf(mv.sx);
         const gain = mmhp * sk.teamHealPct * catPerk.healMul;
         const actual = Math.min(Math.max(0, mmhp - mv.sx.hp), gain);
@@ -2975,9 +3902,8 @@ export class AbyssRuntime {
     }
     if (sk.shieldSec) {
       if (sk.teamShield) {
-        for (const mem of activeMembers) {
-          const mv = vs[mem.vsIdx];
-          if (mv) mv.shieldT = Math.max(mv.shieldT || 0, sk.shieldSec);
+        for (let ai = 0; ai < activeVs.length; ai++) {
+          activeVs[ai].shieldT = Math.max(activeVs[ai].shieldT || 0, sk.shieldSec);
         }
         v.shieldT = Math.max(v.shieldT || 0, sk.shieldSec);
         if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🛡️ เกราะปราณทั้งทีม!');
@@ -2987,30 +3913,39 @@ export class AbyssRuntime {
       }
     }
     if (sk.teamAtkBuffSec) {
-      for (const mem of activeMembers) {
-        const mv = vs[mem.vsIdx];
-        if (mv) mv.teamAtkBuffT = Math.max(mv.teamAtkBuffT || 0, sk.teamAtkBuffSec);
+      for (let ai = 0; ai < activeVs.length; ai++) {
+        activeVs[ai].teamAtkBuffT = Math.max(activeVs[ai].teamAtkBuffT || 0, sk.teamAtkBuffSec);
       }
       v.teamAtkBuffT = Math.max(v.teamAtkBuffT || 0, sk.teamAtkBuffSec);
       if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🔥 บัฟทีม +28%');
     }
     if (sk.regenPct && sk.regenSec) {
-      const regenTargets = sk.teamRegen ? activeMembers.map((mem) => vs[mem.vsIdx]).filter(Boolean) : [v];
-      for (const rv of regenTargets) {
-        if (!rv?.sx) continue;
-        rv.regenT = Math.max(rv.regenT || 0, sk.regenSec);
-        rv.regenPerSec = Math.max(rv.regenPerSec || 0, this.host.maxHpOf(rv.sx) * sk.regenPct * catPerk.healMul);
+      if (sk.teamRegen) {
+        for (let ai = 0; ai < activeVs.length; ai++) {
+          const rv = activeVs[ai];
+          if (!rv.sx) continue;
+          rv.regenT = Math.max(rv.regenT || 0, sk.regenSec);
+          rv.regenPerSec = Math.max(rv.regenPerSec || 0, this.host.maxHpOf(rv.sx) * sk.regenPct * catPerk.healMul);
+        }
+      } else if (v.sx) {
+        v.regenT = Math.max(v.regenT || 0, sk.regenSec);
+        v.regenPerSec = Math.max(v.regenPerSec || 0, this.host.maxHpOf(v.sx) * sk.regenPct * catPerk.healMul);
       }
       if (visible && !this.host.isFar()) {
         this.host.pop(m.x, m.z, sk.teamRegen ? '🌿 ฟื้นฟูทีมต่อเนื่อง!' : '🌿 ฟื้นฟูต่อเนื่อง!');
       }
     }
     if (sk.hastePct && sk.hasteSec) {
-      const hasteTargets = sk.teamHaste ? activeMembers.map((mem) => vs[mem.vsIdx]).filter(Boolean) : [v];
-      for (const hv of hasteTargets) {
-        if (!hv?.sx) continue;
-        hv.hasteT = Math.max(hv.hasteT || 0, sk.hasteSec);
-        hv.hastePct = Math.max(hv.hastePct || 0, sk.hastePct);
+      if (sk.teamHaste) {
+        for (let ai = 0; ai < activeVs.length; ai++) {
+          const hv = activeVs[ai];
+          if (!hv.sx) continue;
+          hv.hasteT = Math.max(hv.hasteT || 0, sk.hasteSec);
+          hv.hastePct = Math.max(hv.hastePct || 0, sk.hastePct);
+        }
+      } else if (v.sx) {
+        v.hasteT = Math.max(v.hasteT || 0, sk.hasteSec);
+        v.hastePct = Math.max(v.hastePct || 0, sk.hastePct);
       }
       if (visible && !this.host.isFar()) {
         this.host.pop(m.x, m.z, sk.teamHaste ? `⚡ เร่งทีม +${Math.round(sk.hastePct * 100)}%` : `⚡ เร่งตี +${Math.round(sk.hastePct * 100)}%`);
@@ -3031,9 +3966,9 @@ export class AbyssRuntime {
       if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🔥 อมตะคลั่ง!');
     }
     if (sk.cdRefundAllPct) {
-      for (const mem of activeMembers) {
-        const mv = vs[mem.vsIdx];
-        if (!mv?.skCds) continue;
+      for (let ai = 0; ai < activeVs.length; ai++) {
+        const mv = activeVs[ai];
+        if (!mv.skCds) continue;
         for (let si = 0; si < 3; si++) {
           if (mv.skCds[si] > 0) mv.skCds[si] = Math.max(0, mv.skCds[si] * (1 - sk.cdRefundAllPct));
         }
@@ -3051,11 +3986,22 @@ export class AbyssRuntime {
         this.host.sfx('proc_hulk', m.x, m.z, { vol: 0.85 });
       }
     }
+    if (sk.turretOverdriveSec) {
+      v.turretOverdriveT = Math.max(v.turretOverdriveT || 0, sk.turretOverdriveSec);
+      if (visible && !this.host.isFar()) {
+        this.host.pop(m.x, m.z, '⚙️ ป้อมกลโอเวอร์ไดรฟ์!');
+      }
+    }
 
     const extraCrit = (sk.critBonus || 0) + (wProf.critBonus || 0) * 0.5 + catPerk.critBonus;
-    const targets = this.enemies.filter(
-      (e) => e.hp > 0 && Math.hypot(e.x - cx, e.z - cz) <= aoeR + (e.isBoss ? 0.9 : 0.2)
-    );
+    const targets = this._skillTargetsScratch;
+    targets.length = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp > 0 && Math.hypot(e.x - cx, e.z - cz) <= aoeR + (e.isBoss ? 0.9 : 0.2)) {
+        targets.push(e);
+      }
+    }
     const soloBoost = sk.soloBossBoostPct && targets.length === 1 && targets[0].isBoss ? 1 + sk.soloBossBoostPct : 1;
     const armorPenPct = Math.min(0.8, catPerk.armorPenPct + (sk.armorPenPct || 0));
     const dotBasePower = this.host.getSkillPower(d) * teamAtkMul * berserkScale;
@@ -3232,22 +4178,16 @@ export class AbyssRuntime {
       }
 
       if (targetD > def.atkRange) {
-        const steered = this.steerPath(en.x, en.z, target.x, target.z, en.isBoss ? 1.15 : 0.7, en, dt, {
-          selfEnemyId: en.id,
-        });
+        const steered = this.steerPath(en.x, en.z, target.x, target.z, en.isBoss ? 1.15 : 0.7, en, dt, false, -1, en.id);
         const gap = Math.max(0, targetD - def.atkRange * 0.85);
         const approachRamp = Math.min(1, Math.max(0.35, gap / 0.8));
         const tgtSpd = def.moveSpeed * approachRamp;
         const kv = 1 - Math.exp(-8.5 * dt);
         en.vx += (steered.ux * tgtSpd - en.vx) * kv;
         en.vz += (steered.uz * tgtSpd - en.vz) * kv;
-        const next = this.clampToIsland(
-          en.x + en.vx * dt,
-          en.z + en.vz * dt,
-          en.isBoss ? 1.15 : 0.7
-        );
-        en.x = next.x;
-        en.z = next.z;
+        this.clampToIslandInto(en.x + en.vx * dt, en.z + en.vz * dt, en.isBoss ? 1.15 : 0.7, this._clampOut);
+        en.x = this._clampOut.x;
+        en.z = this._clampOut.z;
         en.yaw += clampAngleDiff(en.yaw, Math.atan2(steered.ux, steered.uz)) * Math.min(1, dt * 8);
       } else {
         const dec = Math.exp(-12 * dt);
@@ -3303,28 +4243,37 @@ export class AbyssRuntime {
     }
     const patrolGoalX = en.homeX + Math.cos(en.wanderAng) * 2.6;
     const patrolGoalZ = en.homeZ + Math.sin(en.wanderAng) * 2.6;
-    const clampedGoal = this.clampToIsland(patrolGoalX, patrolGoalZ, en.isBoss ? 1.15 : 0.85);
-    const steered = this.steerPath(en.x, en.z, clampedGoal.x, clampedGoal.z, en.isBoss ? 1.15 : 0.72, en, dt, {
-      selfEnemyId: en.id,
-    });
+    this.clampToIslandInto(patrolGoalX, patrolGoalZ, en.isBoss ? 1.15 : 0.85, this._clampGoalOut);
+    const steered = this.steerPath(
+      en.x,
+      en.z,
+      this._clampGoalOut.x,
+      this._clampGoalOut.z,
+      en.isBoss ? 1.15 : 0.72,
+      en,
+      dt,
+      false,
+      -1,
+      en.id
+    );
     const patrolSpd = def.moveSpeed * 0.4;
     const kv = 1 - Math.exp(-7 * dt);
     en.vx += (steered.ux * patrolSpd - en.vx) * kv;
     en.vz += (steered.uz * patrolSpd - en.vz) * kv;
-    const clamped = this.clampToIsland(
-      en.x + en.vx * dt,
-      en.z + en.vz * dt,
-      en.isBoss ? 1.15 : 0.85
-    );
-    en.x = clamped.x;
-    en.z = clamped.z;
+    this.clampToIslandInto(en.x + en.vx * dt, en.z + en.vz * dt, en.isBoss ? 1.15 : 0.85, this._clampOut);
+    en.x = this._clampOut.x;
+    en.z = this._clampOut.z;
     if (Math.hypot(en.vx, en.vz) > 0.08) {
       en.yaw += clampAngleDiff(en.yaw, Math.atan2(en.vx, en.vz)) * Math.min(1, dt * 5);
     }
   }
 
   private resolveEntitySeparation(mc: ManualControlState): void {
-    const squadArr = Array.from(this.squad.values()).filter((m) => m.downT <= 0);
+    const squadArr = this._squadIterScratch;
+    squadArr.length = 0;
+    for (const m of this.squad.values()) {
+      if (m.downT <= 0) squadArr.push(m);
+    }
     const manualIdx = mc.active ? mc.vsIdx : -1;
 
     for (let pass = 0; pass < 2; pass++) {
@@ -3425,16 +4374,18 @@ export class AbyssRuntime {
       }
 
       // Re-clamp all entities so separation never pushes into obstacles or off cliff
-      for (const m of squadArr) {
-        const c = this.clampToIsland(m.x, m.z, 0.58);
-        m.x = c.x;
-        m.z = c.z;
+      for (let i = 0; i < squadArr.length; i++) {
+        const m = squadArr[i];
+        this.clampToIslandInto(m.x, m.z, 0.58, this._clampOut);
+        m.x = this._clampOut.x;
+        m.z = this._clampOut.z;
       }
-      for (const en of this.enemies) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const en = this.enemies[i];
         if (en.hp <= 0) continue;
-        const c = this.clampToIsland(en.x, en.z, en.isBoss ? 1.15 : 0.7);
-        en.x = c.x;
-        en.z = c.z;
+        this.clampToIslandInto(en.x, en.z, en.isBoss ? 1.15 : 0.7, this._clampOut);
+        en.x = this._clampOut.x;
+        en.z = this._clampOut.z;
       }
     }
   }
@@ -3461,7 +4412,11 @@ export class AbyssRuntime {
     const defProf = this.host.getDefenseProfile(d);
     const dodgeChance = Math.min(0.75, defProf.dodgeChance + ((v.dodgeBuffT || 0) > 0 ? v.dodgeBuffPct || 0 : 0));
     if (Math.random() < dodgeChance) {
-      if (v.av2) v.av2.dodgeT = 0.24;
+      if (v.av2) {
+        v.av2.dodgeDur = 0.38;
+        v.av2.dodgeT = 0.38;
+        v.av2.dodgeDir = Math.random() < 0.5 ? 1 : -1;
+      }
       if (visible && !this.host.isFar()) {
         this.host.dmg(m.x, this.surfaceY + 0.96, m.z, '💨 หลบหลีก!', 'skill');
       }
@@ -3529,176 +4484,24 @@ export class AbyssRuntime {
     }
   }
 
-  private animateDiscipleRig(
-    rig: AvatarRig,
-    m: AbyssSquadMember,
-    time: number,
-    jumpY: number,
-    isManual = false,
-    v?: VillagerEntity,
-    mc?: ManualControlState,
-    dt = 0.016
-  ): void {
-    const spd = Math.hypot(m.vx, m.vz);
-    const moving = spd > 0.12;
-    const targetBlend = moving && jumpY <= 0.05 ? Math.min(1, spd / 0.65) : 0;
-    m.walkBlend = (m.walkBlend || 0) + (targetBlend - (m.walkBlend || 0)) * (1 - Math.exp(-12 * Math.max(0.008, dt)));
-    const wb = m.walkBlend || 0;
-    const isGuard = (v?.guardT || 0) > 0;
-    const showWeapon =
-      m.downT <= 0 &&
-      (!isManual || (m.swT || 0) > 0 || isGuard || (m.weaponHoldT || 0) > 0);
-    if (rig.sw) rig.sw.visible = showWeapon;
-    if (rig.swL) rig.swL.visible = showWeapon;
-
-    if (m.downT > 0) {
-      if (rig.body) {
-        rig.body.position.y = -0.32;
-        rig.body.rotation.set(0.52, 0, 0);
-      }
-      rig.grp.rotation.z = 0;
-      rig.leg[0].rotation.set(-0.9, 0, 0);
-      rig.leg[1].rotation.set(0.7, 0, 0);
-      rig.arm[0].rotation.set(-0.3, 0, 0);
-      rig.arm[1].rotation.set(-0.3, 0, 0);
-      return;
-    }
-
-    const stride = jumpY <= 0.05 ? Math.sin(m.walkPhase) * 0.68 * wb : 0;
-    const idleBreath = Math.sin(time * 2.1 + m.vsIdx * 1.3) * 0.02 * (1 - wb);
-    const pose: ManualMotionPoseTarget & { swy: number; swz: number } = {
-      lx: stride,
-      rx: -stride,
-      lz0: 0,
-      lz1: 0,
-      a0: -stride * 0.65,
-      a1: stride * 0.65,
-      az0: -0.08,
-      az1: 0.08,
-      ay0: 0,
-      ay1: 0,
-      ea0: moving ? -0.28 : -0.14,
-      ea1: moving ? -0.28 : -0.14,
-      ln: 0.12 * wb + (0.02 + idleBreath) * (1 - wb),
-      tw: 0,
-      y: Math.abs(stride) * 0.045 + Math.sin(time * 2.6 + m.vsIdx) * 0.014 * (1 - wb),
-      wr: 1.08,
-      swy: 0,
-      swz: 0,
-    };
-
-    let capeFlare = moving ? 0.22 : 0.06;
-    let airRollZ = 0;
-
-    if (isManual && mc && mc.dashT > 0 && (m.swT || 0) <= 0.005) {
-      const dashU = Math.min(
-        1,
-        Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION))
-      );
-      const dashRes = evalManualDashPose(dashU, pose);
-      capeFlare = dashRes.capeFlare;
-    } else if (isManual && mc && (jumpY > 0.005 || mc.jumpT > 0)) {
-      const airRes = evalManualAirPose(
-        {
-          airTime: time,
-          jumpCount: mc.jumpCount,
-          jumpPhaseT: mc.jumpPhaseT,
-          jumpVy: mc.jumpVy,
-          gliding: mc.gliding,
-          glideBlend: mc.glideBlend,
-          mvI: moving || Math.hypot(mc.moveX, mc.moveZ) > 0.06,
-          applyArms: (m.swT || 0) <= 0.005,
-          glideBank: mc.glideBank,
-          glideAirSpeed: mc.glideAirSpeed,
-          glideOpenT: mc.glideOpenT,
-        },
-        pose
-      );
-      capeFlare = airRes.capeFlare;
-      airRollZ = airRes.rz;
-    }
-
-    if (m.swingT > 0) {
-      const swing = Math.sin(m.swingT * Math.PI);
-      const isChargedOrSkill =
-        !!m.pendingCharge || (m.pendingSkillIdx != null && m.pendingSkillIdx >= 0);
-      const dir = (m.comboStep || 1) === 2 ? -1 : 1;
-      const keepWalkLegs = isManual && moving && jumpY <= 0.005;
-      const walkLx = pose.lx;
-      const walkRx = pose.rx;
-      pose.ln = Math.max(pose.ln, swing * (isChargedOrSkill ? 0.34 : 0.24));
-      pose.tw = (isChargedOrSkill ? 0.56 : 0.38) * swing * dir;
-      pose.a0 = -0.58 - swing * 0.48;
-      pose.a1 = -0.45 - swing * (isChargedOrSkill ? 1.55 : 1.25);
-      pose.az0 = 0.24 * swing;
-      pose.az1 = -0.28 * swing * dir;
-      pose.ea0 = -0.45 - swing * 0.32;
-      pose.ea1 = -0.28 - swing * 0.25;
-      pose.wr = 1.05 + swing * (isChargedOrSkill ? 0.72 : 0.48);
-      pose.swy = 0.42 * swing * dir;
-      pose.swz = -0.35 * swing * dir;
-      capeFlare = Math.max(capeFlare, isChargedOrSkill ? 0.42 : 0.26);
-      if (keepWalkLegs) {
-        pose.lx = walkLx;
-        pose.rx = walkRx;
-      }
-    } else if (isGuard) {
-      const deflect = (v?.av2?.guardDeflectT || 0) > 0
-        ? Math.sin(Math.min(1, (v?.av2?.guardDeflectT || 0) / 0.28) * Math.PI)
-        : 0;
-      const walkLx = pose.lx;
-      const walkRx = pose.rx;
-      pose.tw = 0.34 - deflect * 0.24;
-      pose.ln = 0.12 - deflect * 0.18;
-      pose.y = -0.07 - deflect * 0.03;
-      pose.a0 = -0.88 - deflect * 0.14;
-      pose.a1 = -1.12 - deflect * 0.2;
-      pose.az0 = 0.38;
-      pose.az1 = -0.52 + deflect * 0.25;
-      pose.ay0 = 0.26;
-      pose.ay1 = -0.24;
-      pose.ea0 = -0.42;
-      pose.ea1 = -0.32;
-      pose.wr = 1.42;
-      pose.swy = 0.58 - deflect * 0.2;
-      pose.swz = 0.45 + deflect * 0.18;
-      capeFlare = Math.max(capeFlare, 0.24 + deflect * 0.24);
-      if (moving && jumpY <= 0.005) {
-        pose.lx = walkLx;
-        pose.rx = walkRx;
-      }
-    }
-
-    rig.grp.rotation.z = airRollZ;
-    rig.leg[0].rotation.set(pose.lx, 0, pose.lz0 || 0);
-    rig.leg[1].rotation.set(pose.rx, 0, pose.lz1 || 0);
-    rig.arm[0].rotation.set(pose.a0, pose.ay0 || 0, pose.az0 || 0);
-    rig.arm[1].rotation.set(pose.a1, pose.ay1 || 0, pose.az1 || 0);
-    if (rig.forearm?.[0]) rig.forearm[0].rotation.set(pose.ea0 || 0, 0, 0);
-    if (rig.forearm?.[1]) rig.forearm[1].rotation.set(pose.ea1 || 0, 0, 0);
-    if (rig.sw) rig.sw.rotation.set(pose.wr ?? 1.08, pose.swy || 0, pose.swz || 0);
-    if (rig.swL) rig.swL.rotation.set(pose.wr ?? 1.08, -(pose.swy || 0), -(pose.swz || 0));
-    if (rig.body) {
-      rig.body.rotation.set(pose.ln, pose.tw || 0, 0);
-      rig.body.position.y = Math.max(pose.y, computeAvatarMinBodyY(pose.ln, pose.lx, pose.rx, !!rig.master));
-    }
-    if (rig.cp) {
-      rig.cpk = (rig.cpk || 0) + (capeFlare - (rig.cpk || 0)) * Math.min(1, Math.max(0.01, dt) * 7);
-      rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (moving ? 5.6 : 1.7) + m.vsIdx) * 0.04;
-    }
-    if (rig.blob) {
-      rig.blob.visible = true;
-      rig.blob.position.y = 0.014 - jumpY / 0.37;
-      rig.blob.scale.setScalar(0.84 * Math.max(0.3, 1 - jumpY * 0.35));
-    }
-  }
-
   public getSnapshot(): AbyssHudSnapshot {
     const st = this.state;
     const ph = ABYSS_PHASES[this.phaseIdx] ?? ABYSS_PHASES[0];
-    const boss = this.enemies.find((e) => e.isBoss && e.hp > 0);
-    const mobAlive = this.enemies.filter((e) => !e.isBoss && e.hp > 0).length;
-    const sealsLit = this.obeliskLit.filter(Boolean).length;
+    let boss: AbyssEnemyRuntime | null = null;
+    let mobAlive = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) continue;
+      if (e.isBoss) {
+        if (!boss) boss = e;
+      } else {
+        mobAlive++;
+      }
+    }
+    let sealsLit = 0;
+    for (let i = 0; i < this.obeliskLit.length; i++) {
+      if (this.obeliskLit[i]) sealsLit++;
+    }
     return {
       depth: st.depth,
       maxDepth: st.maxDepth,
@@ -3733,6 +4536,10 @@ export class AbyssRuntime {
   }
 
   public dispose(): void {
+    const vs = this.host.getVillagers();
+    for (const vsIdx of this.squad.keys()) {
+      hideRigTurret(vs[vsIdx]?.av2);
+    }
     this.clearEnemies();
     this.host.scene.remove(this.enemyGroup);
     this.isle.dispose();
