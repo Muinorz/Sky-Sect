@@ -561,6 +561,9 @@ export interface AvatarRig {
   needReady?: number;
   lastTarget?: THREE.Object3D | null;
   pendingSkill?: LineageSkillDef | null;
+  pendingSkillIdx?: number;
+  pendingSkillSlot?: SkillSlotKey | null;
+  isSkill?: boolean;
   chg?: number;
   pendingCharge?: boolean;
   chargeHold?: boolean;

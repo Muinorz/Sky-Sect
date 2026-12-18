@@ -709,10 +709,33 @@ export function clampManualFlightBoundsHelper(
     return true;
   };
 
+  const clampToSquare = (cx: number, cz: number, halfW: number, halfD: number): boolean => {
+    let clamped = false;
+    if (p.x > cx + halfW) {
+      p.x = cx + halfW;
+      if (vel && (vel.vx ?? 0) > 0) vel.vx = 0;
+      clamped = true;
+    } else if (p.x < cx - halfW) {
+      p.x = cx - halfW;
+      if (vel && (vel.vx ?? 0) < 0) vel.vx = 0;
+      clamped = true;
+    }
+    if (p.z > cz + halfD) {
+      p.z = cz + halfD;
+      if (vel && (vel.vz ?? 0) > 0) vel.vz = 0;
+      clamped = true;
+    } else if (p.z < cz - halfD) {
+      p.z = cz - halfD;
+      if (vel && (vel.vz ?? 0) < 0) vel.vz = 0;
+      clamped = true;
+    }
+    return clamped;
+  };
+
   // Strict single-island containment: normal jumping/gliding CANNOT cross island gaps
   if (mc.lastSafeSt === 'tower') {
     const tp = ctx.towerPagoda?.position;
-    if (tp) return clampToCircle(tp[0], tp[2], 4.82);
+    if (tp) return clampToSquare(tp[0], tp[2], 4.82, 4.82);
     return false;
   }
 

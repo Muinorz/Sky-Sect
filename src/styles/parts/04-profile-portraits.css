@@ -390,10 +390,52 @@
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  margin-left: auto;
+  margin-left: 2px;
   font-size: 7px;
   line-height: 1;
   flex-shrink: 0;
+}
+.chSkillRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.chSkPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 3px;
+  font-size: 6.8px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+}
+.chSkPill.isReady {
+  border-color: rgba(74, 222, 128, 0.52);
+  background: rgba(20, 83, 45, 0.58);
+  color: #dcfce7;
+}
+.chSkPill.isReady.isUlt {
+  border-color: rgba(250, 204, 21, 0.65);
+  background: rgba(113, 63, 18, 0.68);
+  color: #fef08a;
+}
+.chSkPill.isCd {
+  border-color: rgba(248, 113, 113, 0.36);
+  background: rgba(30, 41, 59, 0.85);
+  color: #fca5a5;
+}
+.chSkPill.isLocked {
+  opacity: 0.42;
+  border-color: rgba(148, 163, 184, 0.2);
 }
 .chColNum.isDmg {
   color: #ffd778;
@@ -440,6 +482,16 @@
   }
   .chName {
     font-size: 8.2px;
+    min-width: 24px;
+  }
+  .chSkillRow {
+    gap: 1px;
+  }
+  .chSkPill {
+    min-width: 10px;
+    height: 10px;
+    padding: 0 1.5px;
+    font-size: 6.3px;
   }
   .chIslTag {
     font-size: 7.5px;

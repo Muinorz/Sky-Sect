@@ -3146,7 +3146,7 @@ export class AbyssRuntime {
           m.comboPause = 0;
           m.cd = 0;
         }
-        const facingTarget = Math.abs(clampAngleDiff(m.yaw, aimYaw)) <= 0.48;
+        const facingTarget = Math.abs(clampAngleDiff(m.yaw, aimYaw)) <= 1.05;
 
         let imminentThreat = false;
         if ((v.guardT || 0) <= 0 && (v.guardCd || 0) <= 0.05 && (m.swt || 0) <= 0 && !m.chargeSeq) {

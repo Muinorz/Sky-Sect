@@ -270,6 +270,38 @@ export const CombatHudTable = memo(function CombatHudTable({
                             >
                               {r.name}
                             </span>
+                            {r.skillCds && r.skillCds.length > 0 && (
+                              <span className="chSkillRow">
+                                {r.skillCds.map((sk) => {
+                                  const onCd = sk.unlocked && sk.cdRem > 0.1;
+                                  const stateCls = !sk.unlocked
+                                    ? 'isLocked'
+                                    : onCd
+                                    ? 'isCd'
+                                    : 'isReady';
+                                  const titleText = !sk.unlocked
+                                    ? `${sk.name} (ยังไม่ปลดล็อก)`
+                                    : onCd
+                                    ? `${sk.name}: คูลดาวน์ ${sk.cdRem.toFixed(1)} วิ`
+                                    : `${sk.name}: พร้อมใช้`;
+                                  return (
+                                    <span
+                                      key={sk.slot}
+                                      className={`chSkPill ${stateCls}${
+                                        sk.slot === 'ult' ? ' isUlt' : ''
+                                      }`}
+                                      title={titleText}
+                                    >
+                                      {!sk.unlocked
+                                        ? '·'
+                                        : onCd
+                                        ? Math.ceil(sk.cdRem)
+                                        : sk.icon}
+                                    </span>
+                                  );
+                                })}
+                              </span>
+                            )}
                             {(r.hasGuard || r.hasShield || r.hasAtkBuff || r.ultReady) && (
                               <span className="chBuffRow">
                                 {r.hasGuard && <span title="กำลังตั้งท่าป้องกัน">🛡️</span>}

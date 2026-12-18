@@ -320,6 +320,14 @@ export interface CombatHudRow {
   hasShield?: boolean;
   hasAtkBuff?: boolean;
   ultReady?: boolean;
+  skillCds?: {
+    slot: string;
+    icon: string;
+    name: string;
+    cdRem: number;
+    cdMax: number;
+    unlocked: boolean;
+  }[];
   isFollowed: boolean;
 }
 
@@ -3221,7 +3229,9 @@ export class SkySectEngine {
     if (!z) return;
     const prevV = this.sect.v;
     const prevVi = this.sect.vi;
-    this.followedActor = null;
+    if (!this.world.manualControl.active) {
+      this.followedActor = null;
+    }
     this.sect.v = 1;
     this.sect.vi = vi;
     if (prevV !== 1 || prevVi !== vi) this.clearZoneOverlays();
@@ -3236,7 +3246,9 @@ export class SkySectEngine {
   }
 
   public setViewIsland(v: number): void {
-    this.followedActor = null;
+    if (!this.world.manualControl.active) {
+      this.followedActor = null;
+    }
     if (v === 3) {
       this.focusAbyssIsland();
       return;
@@ -3603,7 +3615,9 @@ export class SkySectEngine {
 
   public focusAbyssIsland(): void {
     const prevV = this.sect.v;
-    this.followedActor = null;
+    if (!this.world.manualControl.active) {
+      this.followedActor = null;
+    }
     this.sect.v = 3;
     if (prevV !== 3) this.clearZoneOverlays();
     this.sect.onViewChanged(3);
@@ -3710,17 +3724,21 @@ export class SkySectEngine {
     return v.m.position;
   }
 
+  private towerChebyshevDist(x: number, z: number, tp: readonly number[]): number {
+    return Math.max(Math.abs(x - tp[0]), Math.abs(z - tp[2]));
+  }
+
   private getActorStableGroundY(pos: THREE.Vector3): number {
     if (Math.hypot(pos.x - ABYSS_ISLE_POS[0], pos.z - ABYSS_ISLE_POS[2]) <= ABYSS_PLAYABLE_RADIUS + 2.4) {
       return ABYSS_ISLE_SURFACE_Y;
     }
     if (this.sect.v !== 1 && this.sect.v !== 3 && this.sect.towerPagoda) {
       const tp = this.sect.towerPagoda.position;
-      const dArena = Math.hypot(pos.x - tp[0], pos.z - tp[2]);
+      const dArena = this.towerChebyshevDist(pos.x, pos.z, tp);
       const surfY = this.sect.towerPagoda.getSurfaceY();
-      if (dArena <= 4.2) return surfY;
+      if (dArena <= 5.4) return surfY;
       if (dArena <= 7.8) {
-        const t = Math.max(0, Math.min(1, 1 - (dArena - 4.2) / 3.6));
+        const t = Math.max(0, Math.min(1, 1 - (dArena - 5.4) / 2.4));
         return t * surfY;
       }
     }
@@ -3761,13 +3779,13 @@ export class SkySectEngine {
           if (actorV?.sx?.st === 'abyss' && actorV.hold) {
             nextV = 3;
           } else if (actorV?.towerJumpRet || actorV?.towerJumpIn) {
-            const dArena = tp ? Math.hypot(pos.x - tp[0], pos.z - tp[2]) : 99;
-            nextV = dArena <= 6.2 ? 2 : 0;
+            const dArena = tp ? this.towerChebyshevDist(pos.x, pos.z, tp) : 99;
+            nextV = dArena <= 5.8 ? 2 : 0;
           } else if (actorV?.sx?.st === 'tower' && actorV.hold && !actorV.towerOnSect) {
             nextV = 2;
           } else if (actorV?.sx?.st === 'tower' && actorV.towerOnSect) {
-            const dArena = tp ? Math.hypot(pos.x - tp[0], pos.z - tp[2]) : 99;
-            nextV = dArena <= 6.2 ? 2 : 0;
+            const dArena = tp ? this.towerChebyshevDist(pos.x, pos.z, tp) : 99;
+            nextV = dArena <= 5.8 ? 2 : 0;
           } else {
             nextV = pos.z <= -13 ? 1 : 0;
           }
@@ -4058,7 +4076,7 @@ export class SkySectEngine {
 
   public triggerManualSkill(idx: number): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast) return;
     const v = this.world.vs[mc.vsIdx];
     const d = v?.sx;
     if (!v || !d || v.carry) return;
@@ -4067,6 +4085,15 @@ export class SkySectEngine {
       return;
     }
     if (this.sect.isDiscipleRitualLocked(v)) return;
+    if (mc.workActive) {
+      mc.workActive = false;
+      mc.sectSwingT = 0;
+      if (v.av2) {
+        v.av2.sectWorkActive = false;
+        v.av2.sectWorkKind = null;
+        v.av2.sectWorkTool = '';
+      }
+    }
     if (!hasLineage(d.ln)) {
       this.toast('✨ ศิษย์คนนี้ยังไม่ปลุกสายพลัง');
       return;
@@ -4078,22 +4105,26 @@ export class SkySectEngine {
       this.toast(`🔒 ${sk.name} ปลดล็อกที่ Lv.${sk.unlockLv}`);
       return;
     }
-    const twManualParty =
-      d.st === 'tower'
-        ? this.sect.towerRun.party.find((m) => m.vsIdx === mc.vsIdx)
-        : undefined;
-    const liveSkCds = twManualParty ? twManualParty.skCds : v.skCds;
-    if ((liveSkCds?.[slotIdx] || 0) > 0.05) return;
+    if ((v.skCds?.[slotIdx] || 0) > 0.05) return;
     queueManualBuffer(mc, 'skill', slotIdx);
   }
 
   private executeManualDash(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast) return;
     if (mc.dashCd > 0 || mc.dashT > 0) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx || v.carry || v.sx.ko) return;
     if (this.sect.isDiscipleRitualLocked(v)) return;
+    if (mc.workActive) {
+      mc.workActive = false;
+      mc.sectSwingT = 0;
+      if (v.av2) {
+        v.av2.sectWorkActive = false;
+        v.av2.sectWorkKind = null;
+        v.av2.sectWorkTool = '';
+      }
+    }
 
     if (mc.lateRecoveryCancel || mc.combatPhase !== 'idle') {
       mc.combatPhase = 'idle';
@@ -4130,7 +4161,6 @@ export class SkySectEngine {
         abMem.pendingCharge = false;
         abMem.isSkill = false;
         abMem.swingT = 0;
-      }
       }
       this.abyss?.cancelManualAttack?.(mc.vsIdx);
     }
@@ -4170,7 +4200,7 @@ export class SkySectEngine {
 
   public triggerManualDash(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast) return;
     if (mc.dashCd > 0 || mc.dashT > 0) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx || v.carry) return;
@@ -4179,6 +4209,15 @@ export class SkySectEngine {
       return;
     }
     if (this.sect.isDiscipleRitualLocked(v)) return;
+    if (mc.workActive) {
+      mc.workActive = false;
+      mc.sectSwingT = 0;
+      if (v.av2) {
+        v.av2.sectWorkActive = false;
+        v.av2.sectWorkKind = null;
+        v.av2.sectWorkTool = '';
+      }
+    }
     if (mc.combatPhase !== 'idle' && !mc.lateRecoveryCancel) {
       queueManualBuffer(mc, 'dash');
       return;
@@ -4215,7 +4254,7 @@ export class SkySectEngine {
 
   public triggerManualJump(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx || v.carry) return;
     if (v.sx.ko) {
@@ -4223,6 +4262,15 @@ export class SkySectEngine {
       return;
     }
     if (this.sect.isDiscipleRitualLocked(v)) return;
+    if (mc.workActive) {
+      mc.workActive = false;
+      mc.sectSwingT = 0;
+      if (v.av2) {
+        v.av2.sectWorkActive = false;
+        v.av2.sectWorkKind = null;
+        v.av2.sectWorkTool = '';
+      }
+    }
     const isAirborne = mc.jumpY > 0.02 || mc.jumpT > 0;
     if (!isAirborne) {
       const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
@@ -4290,7 +4338,7 @@ export class SkySectEngine {
 
   public triggerManualGuard(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx || v.carry) return;
     if (v.sx.ko) {
@@ -4298,6 +4346,15 @@ export class SkySectEngine {
       return;
     }
     if (this.sect.isDiscipleRitualLocked(v)) return;
+    if (mc.workActive) {
+      mc.workActive = false;
+      mc.sectSwingT = 0;
+      if (v.av2) {
+        v.av2.sectWorkActive = false;
+        v.av2.sectWorkKind = null;
+        v.av2.sectWorkTool = '';
+      }
+    }
     if ((v.guardCd || 0) > 0.05 || (v.guardT || 0) > 0) return;
     queueManualBuffer(mc, 'guard');
   }
@@ -5178,14 +5235,14 @@ export class SkySectEngine {
           if (fv?.sx?.st === 'abyss' && fv.hold) {
             this.sect.v = 3;
           } else if (fv?.towerJumpRet || fv?.towerJumpIn) {
-            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
-            this.sect.v = dArena <= 6.2 ? 2 : 0;
+            const dArena = tp ? this.towerChebyshevDist(fpos.x, fpos.z, tp) : 99;
+            this.sect.v = dArena <= 5.8 ? 2 : 0;
           } else if (fv?.sx?.st === 'tower' && fv.hold && !fv.towerOnSect) {
-            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
-            this.sect.v = dArena <= 7.0 ? 2 : 0;
+            const dArena = tp ? this.towerChebyshevDist(fpos.x, fpos.z, tp) : 99;
+            this.sect.v = dArena <= 6.4 ? 2 : 0;
           } else if (fv?.sx?.st === 'tower' && fv.towerOnSect) {
-            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
-            this.sect.v = dArena <= 6.2 ? 2 : 0;
+            const dArena = tp ? this.towerChebyshevDist(fpos.x, fpos.z, tp) : 99;
+            this.sect.v = dArena <= 5.8 ? 2 : 0;
           } else if (fv?.raidWarp) {
             this.sect.v = 0;
           } else if (fv?.riftExit) {
@@ -5204,8 +5261,8 @@ export class SkySectEngine {
           } else if (fpos.z <= -13 && this.world.manualControl.active && this.world.manualControl.vsIdx === this.followedActor.vsIdx) {
             this.sect.v = 1;
           } else if (fpos.z >= -11.5) {
-            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
-            this.sect.v = dArena <= 6.2 ? 2 : 0;
+            const dArena = tp ? this.towerChebyshevDist(fpos.x, fpos.z, tp) : 99;
+            this.sect.v = dArena <= 5.8 ? 2 : 0;
           }
         } else {
           this.sect.v = 0;
@@ -5247,13 +5304,13 @@ export class SkySectEngine {
 
     if (this.run && !this.followedActor && this.sect.v !== 1 && this.sect.v !== 3 && this.sect.towerPagoda) {
       const tp = this.sect.towerPagoda.position;
-      const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
-      const dArenaTarget = Math.hypot(this.panXT - tp[0], this.panZT - tp[2]);
-      if (this.sect.v === 0 && dArena <= 5.4 && dArenaTarget <= 6.0) {
+      const dArena = this.towerChebyshevDist(this.panX, this.panZ, tp);
+      const dArenaTarget = this.towerChebyshevDist(this.panXT, this.panZT, tp);
+      if (this.sect.v === 0 && dArena <= 5.5 && dArenaTarget <= 6.0) {
         this.sect.v = 2;
         this.sect.onViewChanged(2);
         this.emitHud();
-      } else if (this.sect.v === 2 && dArena >= 7.2 && dArenaTarget >= 6.8) {
+      } else if (this.sect.v === 2 && dArena >= 6.8 && dArenaTarget >= 6.4) {
         this.sect.v = 0;
         this.sect.onViewChanged(0);
         this.emitHud();
@@ -5279,9 +5336,9 @@ export class SkySectEngine {
     }
     const islBlend = this.sect.v === 1 ? Math.max(0, Math.min(1, (-11.5 - this.panZ) / 6)) : 0;
     const tpPos = this.sect.towerPagoda?.position;
-    const dArenaCam = tpPos ? Math.hypot(this.panX - tpPos[0], this.panZ - tpPos[2]) : 99;
+    const dArenaCam = tpPos ? this.towerChebyshevDist(this.panX, this.panZ, tpPos) : 99;
     const arenaBlend =
-      this.sect.v !== 1 && tpPos ? Math.max(0, Math.min(1, 1 - (dArenaCam - 3.6) / 5.0)) : 0;
+      this.sect.v !== 1 && tpPos ? Math.max(0, Math.min(1, 1 - (dArenaCam - 4.8) / 4.2)) : 0;
     const arenaElev = tpPos && this.sect.v !== 3 ? arenaBlend * (tpPos[1] + 0.35) : 0;
     const bx = this.panX;
     const by =
@@ -7818,8 +7875,13 @@ export class SkySectEngine {
     }
 
     let followedActorHud: FollowedActorHud | null = null;
-    if (this.run && this.followedActor) {
-      if (this.followedActor.kind === 'master') {
+    const effectiveFollowActor: SelectedActor | null =
+      this.followedActor ??
+      (this.world.manualControl.active && this.world.manualControl.vsIdx != null
+        ? { kind: 'disciple', vsIdx: this.world.manualControl.vsIdx }
+        : null);
+    if (this.run && effectiveFollowActor) {
+      if (effectiveFollowActor.kind === 'master') {
         const mm = this.sect.getMasterMeta();
         followedActorHud = {
           kind: 'master',
@@ -7833,7 +7895,7 @@ export class SkySectEngine {
           barLabel: '',
         };
       } else {
-        const v = this.world.vs[this.followedActor.vsIdx];
+        const v = this.world.vs[effectiveFollowActor.vsIdx];
         if (v) {
           const meta = this.sect.getActorMeta(v);
           if (v.sx) {
@@ -7844,7 +7906,7 @@ export class SkySectEngine {
             const atkSpd = getDiscipleAttackSpeed(d);
             const wProf = getWeaponCombatProfile(d);
             const chargeMax = atkSpd.chargeStacks;
-            const followedVsIdx = this.followedActor.vsIdx;
+            const followedVsIdx = effectiveFollowActor.vsIdx;
             const twFollowParty =
               d.st === 'tower'
                 ? this.sect.towerRun.party.find((m) => m.vsIdx === followedVsIdx)
@@ -7906,7 +7968,7 @@ export class SkySectEngine {
             const activeSkills = getLineageSkills(d.ln).slice(1);
             const skScaling = getLineageSkillScaling(d.ln);
             const skPower = this.sect.getSkillPowerStat(d);
-            const liveFollowSkCds = twFollowParty ? twFollowParty.skCds : v.skCds;
+            const liveFollowSkCds = v.skCds;
             const skills: FollowedSkillCd[] = activeSkills.map((sk, sIdx) => {
               const unlocked = hasLineage(d.ln) && d.lv >= sk.unlockLv;
               const cdRem = liveFollowSkCds ? Math.max(0, liveFollowSkCds[sIdx] || 0) : 0;
@@ -8000,7 +8062,7 @@ export class SkySectEngine {
             const hulkScale = twFollowParty?.hulkScale ?? v.hulkScale ?? 1;
             followedActorHud = {
               kind: 'disciple',
-              vsIdx: this.followedActor.vsIdx,
+              vsIdx: effectiveFollowActor.vsIdx,
               name: meta.name,
               icon: meta.icon,
               sub: `Lv.${d.lv} · ${
@@ -8106,7 +8168,7 @@ export class SkySectEngine {
             const stPct = Math.max(0, Math.min(100, Math.round((curSt / Math.max(1, maxSt)) * 100)));
             followedActorHud = {
               kind: 'disciple',
-              vsIdx: this.followedActor.vsIdx,
+              vsIdx: effectiveFollowActor.vsIdx,
               name: meta.name,
               icon: meta.icon,
               sub: `ชาวบ้าน Lv.${rank.lv + 1} · ${specMeta.name} · EXP ${expStr}`,
@@ -8194,13 +8256,31 @@ export class SkySectEngine {
           (d.st === 'raid' &&
             d.isl >= 0 &&
             this.world.vs.some((r) => !r.wk && r.sx?.st === 'raid' && r.sx.isl === d.isl && (r.teamAtkBuffT || 0) > 0));
-        const liveRowUltCd = twParty ? twParty.skCds?.[2] || 0 : v.skCds?.[2] || 0;
+        const liveRowUltCd = v.skCds?.[2] || 0;
         const ultReady =
           !isKo &&
           (d.st === 'raid' || d.st === 'tower' || d.st === 'abyss') &&
           hasLineage(d.ln) &&
           d.lv >= SKILL_UNLOCK_LVS.ult &&
           Math.max(0, liveRowUltCd) <= 0.1;
+        const rowAtkSpd = getDiscipleAttackSpeed(d);
+        const skillCds = hasLineage(d.ln)
+          ? getLineageSkills(d.ln)
+              .slice(1)
+              .map((sk, sIdx) => {
+                const unlocked = d.lv >= sk.unlockLv;
+                const cdRem = v.skCds ? Math.max(0, v.skCds[sIdx] || 0) : 0;
+                const cdMax = Math.max(0.1, sk.cd * rowAtkSpd.skillCdScale, cdRem);
+                return {
+                  slot: sk.slot,
+                  icon: sk.icon,
+                  name: sk.name,
+                  cdRem,
+                  cdMax,
+                  unlocked,
+                };
+              })
+          : undefined;
         const isFollowed =
           this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === idx;
         combatRows.push({
@@ -8227,6 +8307,7 @@ export class SkySectEngine {
           hasShield,
           hasAtkBuff,
           ultReady,
+          skillCds,
           isFollowed,
         });
       }

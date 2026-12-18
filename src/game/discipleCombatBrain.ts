@@ -555,22 +555,21 @@ export function stepManualCombatBrain(params: ManualCombatBrainParams): void {
     actor.sectCombatHoldT = Math.max(0, (actor.sectCombatHoldT || 0) - dt);
   }
 
-  const canCancelBasicRecovery =
+  const canCancelBasic =
     (actor.swt || 0) > 0 &&
     !actor.isSkill &&
     !actor.pendingCharge &&
-    !actor.chargeSeq &&
-    actor.drawn === 1;
+    !actor.chargeSeq;
 
-  // 1. Guard Request (also allowed to cancel basic-attack recovery after hit lands)
+  // 1. Guard Request (can cancel non-skill, non-charge basic swings immediately)
   if (
     mc.reqGuardT > 0 &&
     (actor.guardT || 0) <= 0 &&
     (actor.guardCd || 0) <= 0.05 &&
-    ((actor.swt || 0) <= 0 || canCancelBasicRecovery) &&
+    ((actor.swt || 0) <= 0 || canCancelBasic) &&
     !actor.chargeSeq
   ) {
-    if (canCancelBasicRecovery) {
+    if (canCancelBasic) {
       actor.swt = 0;
       actor.cd = 0;
       actor.phaseSpec = null;
@@ -675,17 +674,17 @@ export function stepManualCombatBrain(params: ManualCombatBrainParams): void {
     return;
   }
 
-  // 4. Skill Request (also allowed to cancel basic-attack recovery after hit lands)
+  // 4. Skill Request (can cancel non-skill, non-charge basic swings immediately)
   if (
     mc.reqSkillT > 0 &&
-    ((actor.swt || 0) <= 0 || canCancelBasicRecovery) &&
+    ((actor.swt || 0) <= 0 || canCancelBasic) &&
     !actor.chargeSeq
   ) {
     const skillSlotIdx = mc.reqSkillIdx;
-    clearManualBuffer(mc);
     const kit = d.ln >= 0 ? LINEAGE_KITS[d.ln] : null;
     const sk = kit?.actives[skillSlotIdx];
     if (sk && d.ln >= 0 && d.lv >= sk.unlockLv && (skCds[skillSlotIdx] || 0) <= 0.05) {
+      clearManualBuffer(mc);
       skCds[skillSlotIdx] = computeSkillCooldown(sk, atkSpd.skillCdScale);
       const phaseSpec = resolveAttackPhaseSpec(
         sk.moveId,
@@ -743,8 +742,15 @@ export function stepManualCombatBrain(params: ManualCombatBrainParams): void {
         hv: sk.slot === 'ult',
         skillSlot: sk.slot,
       };
+      return;
     }
-    return;
+    if (!sk || d.ln < 0 || d.lv < sk.unlockLv) {
+      mc.reqSkillT = 0;
+      if (mc.bufferedAction === 'skill') {
+        mc.bufferedAction = null;
+        mc.bufferedSkillIdx = -1;
+      }
+    }
   }
 
   // 5. Basic Weapon Combo OR Charged Combo Request

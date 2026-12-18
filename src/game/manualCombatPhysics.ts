@@ -359,7 +359,7 @@ export function queueManualBuffer(
   const baseWinSec =
     COMBAT_PHYSICS_CONFIG.BUFFER_WINDOW_FRAMES * COMBAT_PHYSICS_CONFIG.FRAME_SEC;
   const winSec =
-    action === 'skill' || action === 'guard' ? Math.max(baseWinSec, 0.38) : baseWinSec;
+    action === 'skill' || action === 'guard' ? Math.max(baseWinSec, 0.85) : baseWinSec;
   mc.bufferedAction = action;
   mc.bufferedSkillIdx = action === 'skill' ? skillIdx : -1;
   mc.bufferT = winSec;
