@@ -1,4 +1,5 @@
 import { ABYSS_ISLE_POS, ABYSS_ISLE_SURFACE_Y, ABYSS_PLAYABLE_RADIUS } from './abyss';
+import { getSharedStrikeMaxReach } from './discipleCombatBrain';
 import { getDiscipleAttackRange } from './gear';
 import type { EternalArenaIslandHandle, IslandCollider } from './models/islands';
 import type { WorldState } from './world';
@@ -72,7 +73,7 @@ export function resolveManualSectTargetHelper(
   const hz = pm.z;
   const sectSkins = ctx.getSkinState();
   const rangeInfo = getDiscipleAttackRange(d, sectSkins);
-  const dummyReach = rangeInfo.effectiveRange + 0.35;
+  const dummyReach = getSharedStrikeMaxReach(rangeInfo, false, false);
   const workReach = 1.15;
   const jobReach = 1.45;
   const stickyKey = v.av2?.sectWorkActive ? v.av2.sectWorkTargetKey : undefined;

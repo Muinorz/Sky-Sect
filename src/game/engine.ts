@@ -49,6 +49,7 @@ import {
   MANUAL_JUMP_VEL_1,
   MANUAL_JUMP_VEL_2,
 } from './gear';
+import { getSharedStrikeMaxReach } from './discipleCombatBrain';
 import {
   COMBAT_PHYSICS_CONFIG,
   clearManualBuffer,
@@ -2563,7 +2564,7 @@ export class SkySectEngine {
           title: `${en.icon} ${en.name}`,
           sub: `${def.title} · Lv.${en.lv} · ⚡${this.fmtCompactNum(en.cp)} · HP ${Math.ceil(en.hp).toLocaleString('en')}`,
           x: en.x,
-          y: ABYSS_ISLE_SURFACE_Y + (en.isBoss ? 2.4 : 1.3),
+          y: ABYSS_ISLE_SURFACE_Y + (en.isBoss ? 1.55 : 0.9),
           z: en.z,
         });
       }
@@ -5381,9 +5382,7 @@ export class SkySectEngine {
         const en = nearestEnemy.enemy;
         targetDist = nearestEnemy.dist;
         targetIsBoss = en.isBoss || en.isElite;
-        const reach =
-          (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) +
-          (en.isBoss ? rangeInfo.bossBonus : 0.2);
+        const reach = getSharedStrikeMaxReach(rangeInfo, chargeReady, en.isBoss);
         inRange = nearestEnemy.dist <= reach;
         const rankLabel = en.isBoss
           ? 'จ้าวสุริยคราส'
@@ -5441,9 +5440,7 @@ export class SkySectEngine {
         const ev = this.sect.towerArenaEnemies.find((e) => e.id === foe.id);
         if (ev) {
           targetDist = Math.hypot(ev.x - hx, ev.z - hz);
-          const reach =
-            (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) +
-            (foe.isBoss ? rangeInfo.bossBonus : 0.12);
+          const reach = getSharedStrikeMaxReach(rangeInfo, chargeReady, foe.isBoss);
           inRange = targetDist <= reach;
         }
         targetIsBoss = foe.isBoss || foe.isElite;
@@ -5529,8 +5526,7 @@ export class SkySectEngine {
       if (chooseBoss && bestBoss) {
         targetIsBoss = true;
         targetDist = bestBoss.dist;
-        const reach =
-          (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + rangeInfo.bossBonus;
+        const reach = getSharedStrikeMaxReach(rangeInfo, chargeReady, true);
         inRange = bestBoss.dist <= reach;
         const bossAtk = (zoneInfo?.atk || 1) * zMul;
         const bossDef = (46 + ziHero * 38) * zMul;
@@ -5554,7 +5550,7 @@ export class SkySectEngine {
         const mnMeta = getRaidMinionTierMeta(bestMinion.grade, bestMinion.k);
         targetIsBoss = mnMeta.isElite;
         targetDist = bestMinion.dist;
-        const reach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.12;
+        const reach = getSharedStrikeMaxReach(rangeInfo, chargeReady, false);
         inRange = bestMinion.dist <= reach;
         const mnAtk = (zoneInfo?.matk || 1) * mnMeta.atkMul * zMul;
         const mnDef = (18 + ziHero * 20) * mnMeta.defMul * zMul;
@@ -7267,7 +7263,7 @@ export class SkySectEngine {
         const abyssMobScale = Math.max(0.72, lblScale);
         for (const en of this.abyss.enemies) {
           if (!en.mesh.visible || en.hp <= 0) continue;
-          const topY = ABYSS_ISLE_SURFACE_Y + (en.isBoss ? 2.45 : en.isElite ? 1.6 : 1.35);
+          const topY = ABYSS_ISLE_SURFACE_Y + (en.isBoss ? 1.65 : en.isElite ? 1.08 : 0.94);
           this._proj.set(en.x, topY, en.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;

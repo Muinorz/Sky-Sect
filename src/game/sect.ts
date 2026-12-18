@@ -146,6 +146,12 @@ import {
   type RaidMinionTierMeta,
 } from './sectCombatHelpers';
 import {
+  SHARED_COMBAT_DIST,
+  getSharedAimAssistRange,
+  getSharedCombatOrbitRadius,
+  getSharedEffectiveOrbitRadius,
+  getSharedEngageReach,
+  getSharedStrikeMaxReach,
   getSkillDurationMul,
   stepAiCombatBrain,
   stepManualCombatBrain,
@@ -14237,8 +14243,11 @@ export class SectSystem {
                   a.pendingCharge = false;
                 }
                 const yawHit = mcSect.aimYaw ?? v.m.rotation.y;
-                const sectStrikeReach =
-                  (a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange) + 0.35;
+                const sectStrikeReach = getSharedStrikeMaxReach(
+                  rangeInfoM,
+                  !!(a.pendingCharge || a.pendingSkill),
+                  false
+                );
                 const hitDummy = dummyDist <= sectStrikeReach && nearDummy ? nearDummy : null;
                 if (hitDummy?.in?.userData) hitDummy.in.userData.hit = 0.28;
                 const sectRingR = a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange;
@@ -15029,7 +15038,7 @@ export class SectSystem {
       const rangeInfoRaid = getDiscipleAttackRange(d, raidSkins);
       const wProfCombat = getWeaponCombatProfile(d, raidSkins);
       const isRanged = wProfCombat.isRanged;
-      const combatR = tt ? (tt === tm ? wProfCombat.rangeMinion : wProfCombat.rangeBoss) : 1.3 + (slot % 3) * 0.42;
+      const combatR = tt ? getSharedCombatOrbitRadius(wProfCombat, tt !== tm) : 1.3 + (slot % 3) * 0.42;
       if (a.flankA == null) a.flankA = an;
       if (!a.strafeDir) a.strafeDir = i & 1 ? 1 : -1;
       if (a.strafeT == null) a.strafeT = rnd(2.8, 4.6);
@@ -15061,7 +15070,7 @@ export class SectSystem {
 
         if ((a.jumpT || 0) <= 0) {
           a.jumpCd -= dt;
-          const enemyCrowd = al.some((mnM) => Math.hypot(p.x - mnM.position.x, p.z - mnM.position.z) < wProfCombat.comfortDist * 0.85);
+          const enemyCrowd = al.some((mnM) => Math.hypot(p.x - mnM.position.x, p.z - mnM.position.z) < wProfCombat.comfortDist * SHARED_COMBAT_DIST.CROWD_JUMP_FACTOR);
           if (a.jumpCd <= 0 && !a.chargeHold && (a.swt || 0) <= 0 && (a.readyT || 0) <= 0 && (enemyCrowd || !inComboBurst)) {
             a.jumpCd =
               d.ln === 0 || d.ln === 4 || d.ln === 8 || d.ln === 10 || d.ln === 11
@@ -15094,7 +15103,7 @@ export class SectSystem {
           radPulse += a.jumpType === 'dodge' ? 0.2 : -0.14;
         }
       }
-      const effCombatR = tt ? Math.max(tm ? 0.68 : 1.05, Math.min(4.05, combatR + radPulse)) : combatR;
+      const effCombatR = tt ? getSharedEffectiveOrbitRadius(combatR, radPulse, tt !== tm, 4.05) : combatR;
       const useA = tt ? a.flankA : an;
       let gx = (tt ? tt.position.x - o[0] : 0) + Math.cos(useA) * effCombatR;
       let gz = (tt ? tt.position.z - o[2] : 0) + Math.sin(useA) * effCombatR;
@@ -15596,8 +15605,8 @@ export class SectSystem {
               const pdx = p.x - peer.m.position.x;
               const pdz = p.z - peer.m.position.z;
               const pd = Math.hypot(pdx, pdz);
-              if (pd > 1e-4 && pd < 0.44) {
-                const w = ((0.44 - pd) / 0.44) * 0.9;
+              if (pd > 1e-4 && pd < SHARED_COMBAT_DIST.PEER_SEP_MIN) {
+                const w = ((SHARED_COMBAT_DIST.PEER_SEP_MIN - pd) / SHARED_COMBAT_DIST.PEER_SEP_MIN) * 0.9;
                 ux += (pdx / pd) * w;
                 uz += (pdz / pd) * w;
               }
@@ -15655,7 +15664,7 @@ export class SectSystem {
             const bdx = p.x - tb.position.x;
             const bdz = p.z - tb.position.z;
             const bd = Math.hypot(bdx, bdz);
-            const minB = 0.95;
+            const minB = SHARED_COMBAT_DIST.BOSS_BODY_MIN;
             if (bd < minB && bd > 1e-4) {
               p.x = tb.position.x + (bdx / bd) * minB;
               p.z = tb.position.z + (bdz / bd) * minB;
@@ -15684,7 +15693,7 @@ export class SectSystem {
       const distToTarget = curTarget ? Math.hypot(curTarget.position.x - p.x, curTarget.position.z - p.z) : Infinity;
       const inStrikeReach =
         isManualHero ||
-        (!a.lp && !!curTarget && (!far || (distToTarget <= combatR + 0.72 && (isCombatJumping || dd < 0.78))));
+        (!a.lp && !!curTarget && (!far || (distToTarget <= getSharedEngageReach(combatR) && (isCombatJumping || dd < 0.78))));
       if (a.needReady == null) a.needReady = 1;
       if (!isManualHero) {
         if (a.lp || (!inStrikeReach && far && dd > 0.95)) {
@@ -15713,7 +15722,7 @@ export class SectSystem {
       const tz = tt === bp && bp ? bp.position.z : tm ? tm.position.z : mt ? mt.position.z : bp ? bp.position.z : o[2];
       const manualFaceFallback = a.grp.rotation.y;
       const aimTargetYaw = isManualHero
-        ? curTarget && distToTarget <= Math.max(rangeInfoRaid.chargedRange + 0.65, 2.5)
+        ? curTarget && distToTarget <= getSharedAimAssistRange(rangeInfoRaid)
           ? Math.atan2(tx - p.x, tz - p.z)
           : Math.hypot(mcRaid.moveX, mcRaid.moveZ) > 0.08
           ? Math.atan2(mcRaid.moveX, mcRaid.moveZ)
@@ -15960,9 +15969,11 @@ export class SectSystem {
               a.chg = Math.min(atkSpdHit.chargeStacks, (a.chg || 0) + 1);
             }
             const isRaidBossTarget = curTarget === tb;
-            const strikeMaxReach =
-              (activeSk || chargedSpec ? rangeInfoRaid.chargedRange : rangeInfoRaid.effectiveRange) +
-              (isRaidBossTarget ? rangeInfoRaid.bossBonus : 0.12);
+            const strikeMaxReach = getSharedStrikeMaxReach(
+              rangeInfoRaid,
+              !!(activeSk || chargedSpec),
+              isRaidBossTarget
+            );
             const hitInReach = !isManualHero || (!!curTarget && distToTarget <= strikeMaxReach);
             if (hitInReach) {
               if (isManualHero) {

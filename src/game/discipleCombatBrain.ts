@@ -12,6 +12,7 @@ import {
   getWeaponAnimGroup,
   getWeaponFxColor,
   pickWeaponCombo,
+  type DiscipleAttackRangeInfo,
   type WeaponCombatProfile,
   type WeaponSpecialChoreo,
 } from './gear';
@@ -46,6 +47,69 @@ export const COMBAT_BRAIN_TUNING = {
   SKILL_CD_SCALE_MIN: 0.52,
   SKILL_CD_SCALE_MAX: 1.25,
 } as const;
+
+/**
+ * Single source of truth for combat distances, orbit radii, strike reach,
+ * aim-assist, and separation across Sect, Monster Island, Eternal Tower,
+ * Grand Eclipse Isle, and the Manual HUD.
+ */
+export const SHARED_COMBAT_DIST = {
+  PEER_SEP_MIN: 0.45,
+  BOSS_BODY_MIN: 0.95,
+  MOB_BODY_MIN: 0.45,
+  MOB_STRIKE_PAD: 0.12,
+  ENGAGE_REACH_PAD: 0.75,
+  CROWD_JUMP_FACTOR: 0.85,
+  AIM_ASSIST_PAD: 0.65,
+  AIM_ASSIST_MIN: 2.5,
+  ORBIT_MIN_BOSS: 1.0,
+  ORBIT_MIN_MOB: 0.65,
+} as const;
+
+export function getSharedCombatOrbitRadius(
+  wProf: Pick<WeaponCombatProfile, 'rangeBoss' | 'rangeMinion'>,
+  isBoss: boolean
+): number {
+  return isBoss ? wProf.rangeBoss : wProf.rangeMinion;
+}
+
+export function getSharedEffectiveOrbitRadius(
+  baseCombatR: number,
+  radPulse: number,
+  isBoss: boolean,
+  maxArenaR?: number
+): number {
+  const raw = baseCombatR + radPulse;
+  const capped = maxArenaR != null ? Math.min(maxArenaR, raw) : raw;
+  return Math.max(
+    isBoss ? SHARED_COMBAT_DIST.ORBIT_MIN_BOSS : SHARED_COMBAT_DIST.ORBIT_MIN_MOB,
+    capped
+  );
+}
+
+export function getSharedEngageReach(baseCombatR: number): number {
+  return baseCombatR + SHARED_COMBAT_DIST.ENGAGE_REACH_PAD;
+}
+
+export function getSharedStrikeMaxReach(
+  rangeInfo: Pick<DiscipleAttackRangeInfo, 'effectiveRange' | 'chargedRange' | 'bossBonus'>,
+  isChargedOrSkill: boolean,
+  isBoss: boolean
+): number {
+  return (
+    (isChargedOrSkill ? rangeInfo.chargedRange : rangeInfo.effectiveRange) +
+    (isBoss ? rangeInfo.bossBonus : SHARED_COMBAT_DIST.MOB_STRIKE_PAD)
+  );
+}
+
+export function getSharedAimAssistRange(
+  rangeInfo: Pick<DiscipleAttackRangeInfo, 'chargedRange'>
+): number {
+  return Math.max(
+    rangeInfo.chargedRange + SHARED_COMBAT_DIST.AIM_ASSIST_PAD,
+    SHARED_COMBAT_DIST.AIM_ASSIST_MIN
+  );
+}
 
 export interface DiscipleAttackSpeedProfile {
   animScale: number;

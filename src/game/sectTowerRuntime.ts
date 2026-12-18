@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { getWeaponCategoryPerk, LINEAGE_KITS, LN, MV } from './constants';
 import {
+  SHARED_COMBAT_DIST,
+  getSharedAimAssistRange,
+  getSharedCombatOrbitRadius,
+  getSharedEffectiveOrbitRadius,
+  getSharedEngageReach,
+  getSharedStrikeMaxReach,
   stepAiCombatBrain,
   stepManualCombatBrain,
   type CombatBrainEnv,
@@ -2402,7 +2408,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
     };
     const moveMul = getDiscipleMoveSpeed(d).totalMul;
     const isRanged = wProf.isRanged;
-    const baseRange = primaryEnemy.isBoss ? wProf.rangeBoss : wProf.rangeMinion;
+    const baseRange = getSharedCombatOrbitRadius(wProf, primaryEnemy.isBoss);
     const inEntryStandoff = (pv.entryWaitT || 0) > 0;
     const inComboBurst =
       pv.swt > 0 || pv.readyT > 0 || pv.chargeHold || (!!pv.ch && pv.ci > 0 && pv.ci < pv.ch.length);
@@ -2535,7 +2541,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
 
       if (pv.jumpT <= 0) {
         pv.jumpCd -= dt;
-        const enemyClose = Math.hypot(pv.x - targetEv.x, pv.z - targetEv.z) < Math.min(1.15, wProf.comfortDist * 0.85);
+        const enemyClose = Math.hypot(pv.x - targetEv.x, pv.z - targetEv.z) < wProf.comfortDist * SHARED_COMBAT_DIST.CROWD_JUMP_FACTOR;
         if (!inEntryStandoff && pv.jumpCd <= 0 && !pv.chargeHold && pv.swt <= 0 && pv.readyT <= 0 && (enemyClose || !inComboBurst)) {
           pv.jumpCd = p.ln === 0 || p.ln === 4 || p.ln === 8 || p.ln === 10 || p.ln === 11 ? rnd(4.0, 6.5) : rnd(5.2, 8.2);
           pv.strafeDir = -(pv.strafeDir || 1);
@@ -2552,7 +2558,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       }
 
       const radPulse = !holdFooting ? Math.sin(ctx.frTime * 1.15 + pi * 1.8) * (isRanged ? 0.1 : 0.07) : 0;
-      const combatR = Math.max(primaryEnemy.isBoss ? 0.9 : 0.62, Math.min(arenaMaxR - 0.32, baseRange + radPulse));
+      const combatR = getSharedEffectiveOrbitRadius(baseRange, radPulse, primaryEnemy.isBoss, arenaMaxR - 0.32);
       let gx = targetEv.x + Math.cos(pv.flankA) * combatR;
       let gz = targetEv.z + Math.sin(pv.flankA) * combatR;
 
@@ -2570,7 +2576,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         const edx = pv.x - evC.x;
         const edz = pv.z - evC.z;
         const edist = Math.hypot(edx, edz);
-        const minC = Math.min(1.1, wProf.comfortDist);
+        const minC = wProf.comfortDist;
         if (edist > 1e-4 && edist < minC) {
           const push = (minC - edist) * 1.05;
           gx += (edx / edist) * push;
@@ -2599,8 +2605,8 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           const pdx = pv.x - peer.x;
           const pdz = pv.z - peer.z;
           const pd = Math.hypot(pdx, pdz);
-          if (pd > 1e-4 && pd < 0.45) {
-            const w = ((0.45 - pd) / 0.45) * 0.95;
+          if (pd > 1e-4 && pd < SHARED_COMBAT_DIST.PEER_SEP_MIN) {
+            const w = ((SHARED_COMBAT_DIST.PEER_SEP_MIN - pd) / SHARED_COMBAT_DIST.PEER_SEP_MIN) * 0.95;
             ux += (pdx / pd) * w;
             uz += (pdz / pd) * w;
           }
@@ -2651,8 +2657,8 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
     const aimYaw = Math.atan2(targetEv.x - pv.x, targetEv.z - pv.z);
     const distToEnemy = Math.hypot(targetEv.x - pv.x, targetEv.z - pv.z);
     const towerOrbitReach = Math.min(arenaMaxR - 0.1, baseRange);
-    const inStrikeReach = isManualTower || !moving || distToEnemy <= towerOrbitReach + 0.78;
-    const towerAimAssistMax = Math.max(rangeInfoTower.chargedRange + 0.65, 2.5);
+    const inStrikeReach = isManualTower || !moving || distToEnemy <= getSharedEngageReach(towerOrbitReach);
+    const towerAimAssistMax = getSharedAimAssistRange(rangeInfoTower);
     pv.tx = targetEv.x;
     pv.tz = targetEv.z;
     if (isManualTower) {
@@ -2984,9 +2990,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         const aoeRatio = 1;
         const targets = [primaryEnemy];
 
-        const strikeMaxReachTower =
-          (activeSkill || chargedSpec ? rangeInfoTower.chargedRange : rangeInfoTower.effectiveRange) +
-          (primaryEnemy.isBoss ? rangeInfoTower.bossBonus : 0.12);
+        const strikeMaxReachTower = getSharedStrikeMaxReach(
+          rangeInfoTower,
+          !!(activeSkill || chargedSpec),
+          primaryEnemy.isBoss
+        );
         const towerHitInReach = !isManualTower || distToEnemy <= strikeMaxReachTower;
 
         const fxCol = p.ln >= 0 && LN[p.ln] ? LN[p.ln].c : 0xffdf80;
