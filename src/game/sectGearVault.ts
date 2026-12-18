@@ -14,7 +14,8 @@ import type {
   VillagerEntity,
 } from '../types/game';
 
-export const MAX_WEAPON_VAULT = 24;
+export const MAX_WEAPON_VAULT = 40;
+export const MAX_GEAR_VAULT = MAX_WEAPON_VAULT;
 
 export interface GearVaultContext {
   inv: GearItem[];
@@ -37,7 +38,7 @@ export function storeWeaponInVault(
   item: GearItem,
   getGearSellCoins: (it: GearItem) => number
 ): { stored: boolean; soldCoins: number } {
-  if (item.slot !== 'weapon' || item.personal) {
+  if (item.personal) {
     const coins = getGearSellCoins(item);
     return { stored: false, soldCoins: coins };
   }
@@ -72,7 +73,7 @@ export function migrateGearVaultHelper(ctx: GearVaultContext): void {
         ({ ln: it.ln != null && it.ln >= 0 ? it.ln : 0 } as DiscipleData);
       awakenSealedWeapon(it, matchD, ctx.sectPower);
     }
-    if (it.slot === 'weapon' && !it.personal) {
+    if (!it.personal) {
       kept.push(it);
     } else {
       soldCoins += ctx.getGearSellCoins(it);
@@ -137,7 +138,7 @@ export function autoLootAndEquipGearHelper(
   }
 
   if (!target || !target.sx) {
-    if (item.slot === 'weapon' && !item.personal && (item.rarity >= 1 || (item.lv || 1) >= 4)) {
+    if (!item.personal && (item.rarity >= 1 || (item.lv || 1) >= 4)) {
       const vaultRes = storeWeaponInVault(ctx.inv, item, ctx.getGearSellCoins);
       if (vaultRes.soldCoins > 0) ctx.addGems(vaultRes.soldCoins);
       return { equippedOn: null, upgraded: false, soldCoins: vaultRes.soldCoins };
@@ -246,7 +247,7 @@ export function unequipSlotToVaultHelper(
   const cur = d.eq?.[slot];
   if (!cur) return false;
   if (cur.personal) {
-    ctx.toast('อาวุธพื้นฐานประจำตัวไม่สามารถถอดเก็บได้');
+    ctx.toast('อุปกรณ์พื้นฐานประจำตัวไม่สามารถถอดเก็บได้');
     return false;
   }
 
@@ -383,4 +384,18 @@ export function getWeakerPullItemIdsHelper(ctx: GearVaultContext, itemIds: strin
     }
   }
   return out;
+}
+
+export function getWeakerVaultItemIdsHelper(ctx: GearVaultContext, slot?: GearSlot): string[] {
+  const ids = slot ? ctx.inv.filter((it) => it.slot === slot).map((it) => it.id) : ctx.inv.map((it) => it.id);
+  return getWeakerPullItemIdsHelper(ctx, ids);
+}
+
+export function salvageWeakerVaultHelper(
+  ctx: GearVaultContext,
+  slot?: GearSlot
+): { count: number; total: number } {
+  const weakerIds = getWeakerVaultItemIdsHelper(ctx, slot);
+  if (!weakerIds.length) return { count: 0, total: 0 };
+  return salvageVaultItemsByIdsHelper(ctx, weakerIds);
 }

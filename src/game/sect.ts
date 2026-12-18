@@ -90,10 +90,12 @@ import {
   autoLootAndEquipGearHelper,
   equipVaultItemWithAwakenHelper,
   getWeakerPullItemIdsHelper,
+  getWeakerVaultItemIdsHelper,
   migrateGearVaultHelper,
   salvageVaultItemHelper,
   salvageVaultItemsByIdsHelper,
   salvageVaultLowRarityHelper,
+  salvageWeakerVaultHelper,
   storeWeaponInVault,
   unequipSlotToVaultHelper,
   type GearVaultContext,
@@ -489,6 +491,7 @@ export interface SectCallbacks {
   isTowerCloseVisible: () => boolean;
   onDetachAbyssDisciple?: (vsIdx: number) => void;
   onManualWarpToAbyss?: (vsIdx: number) => { ok: boolean; msg?: string };
+  onRescueAbyssHero?: (vsIdx: number, x: number, z: number) => void;
 }
 
 export type RaidMinionGrade = 'weak' | 'normal' | 'fierce' | 'brutal';
@@ -5815,6 +5818,14 @@ export class SectSystem {
     return salvageVaultLowRarityHelper(this.getGearVaultCtx(), maxRarity);
   }
 
+  public getWeakerVaultItemIds(slot?: GearSlot): string[] {
+    return getWeakerVaultItemIdsHelper(this.getGearVaultCtx(), slot);
+  }
+
+  public salvageWeakerVault(slot?: GearSlot): { count: number; total: number } {
+    return salvageWeakerVaultHelper(this.getGearVaultCtx(), slot);
+  }
+
   /* ===== Monster Island & Bosses ===== */
   public getMaxDiscipleLv(): number {
     let maxLv = 1;
@@ -6333,6 +6344,14 @@ export class SectSystem {
     }
     d.hp = 0;
     this.spawnSectRiftReturn(v, 'heal');
+    if (mc.active && mc.vsIdx === vsIdx) {
+      mc.worldY = 0;
+      mc.lastSafeX = v.m.position.x;
+      mc.lastSafeY = 0;
+      mc.lastSafeZ = v.m.position.z;
+      mc.lastSafeSt = 'home';
+      mc.lastSafeIsl = -1;
+    }
     this.cb.onUiSync();
   }
 
@@ -19208,8 +19227,6 @@ export class SectSystem {
               this.world.fx.jumpWind(hp.x, landedSurf.y + 0.03, hp.z, 0xe8f7ff, softTouch ? 0.36 : 0.56, 'land');
             }
           } else if (mcStep.worldY < abyssFloor) {
-            const safeKind: 'sect' | 'tower' | 'raid' =
-              mcStep.lastSafeSt === 'tower' ? 'tower' : mcStep.lastSafeSt === 'raid' ? 'raid' : 'sect';
             mcStep.worldY = mcStep.lastSafeY;
             mcStep.jumpY = 0;
             mcStep.jumpVy = 0;
@@ -19222,7 +19239,30 @@ export class SectSystem {
             mcStep.glideOpenT = 0;
             mcStep.jumpT = 0;
             mcStep.dashT = 0;
-            if (mcStep.vsIdx != null) {
+            if (mcStep.lastSafeSt === 'abyss' && mcStep.vsIdx != null) {
+              const safeAx = Number.isFinite(mcStep.lastSafeX) ? mcStep.lastSafeX : ABYSS_ISLE_POS[0];
+              const safeAz = Number.isFinite(mcStep.lastSafeZ) ? mcStep.lastSafeZ : ABYSS_ISLE_POS[2] + 10.5;
+              const safeAy = ABYSS_ISLE_SURFACE_Y;
+              mcStep.worldY = safeAy;
+              mcStep.lastSafeY = safeAy;
+              this.cb.onRescueAbyssHero?.(mcStep.vsIdx, safeAx, safeAz);
+              const rescueV = this.world.vs[mcStep.vsIdx];
+              if (rescueV) {
+                rescueV.m.position.set(safeAx, safeAy, safeAz);
+                rescueV.vx = 0;
+                rescueV.vz = 0;
+                if (rescueV.av2) {
+                  rescueV.av2.grp.position.set(safeAx, safeAy, safeAz);
+                  rescueV.av2.landT = 0.24;
+                }
+              }
+              if (this.v !== 3) {
+                this.v = 3;
+                this.onViewChanged(3);
+              }
+            } else if (mcStep.vsIdx != null) {
+              const safeKind: 'sect' | 'tower' | 'raid' =
+                mcStep.lastSafeSt === 'tower' ? 'tower' : mcStep.lastSafeSt === 'raid' ? 'raid' : 'sect';
               this.transferManualHeroToIsland(
                 mcStep.vsIdx,
                 safeKind,

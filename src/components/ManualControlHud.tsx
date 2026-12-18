@@ -288,7 +288,12 @@ export const ManualControlHud = memo(function ManualControlHud({
   const edgeOnAtkBtn = !!edgeAct && manual.locKind === 'sect';
   const edgeDedicated = !!edgeAct && manual.locKind !== 'sect';
   const atkEdge = edgeOnAtkBtn ? edgeAct : null;
-  const workAct = !warpCast && !chargeUnleashing && !warpLocked && !atkEdge ? manual.workAction : null;
+  const abyssDedicatedWork =
+    !warpCast && !chargeUnleashing && !warpLocked && manual.locKind === 'abyss' && !!manual.workAction && !!target?.inRange
+      ? manual.workAction
+      : null;
+  const workAct =
+    !warpCast && !chargeUnleashing && !warpLocked && !atkEdge && !abyssDedicatedWork ? manual.workAction : null;
   const workDeg = workAct ? `${Math.round(Math.max(0, Math.min(100, workAct.pct)) * 3.6)}deg` : '0deg';
   const fmtWorkSec = (sec: number): string => {
     const s = Math.max(0.1, sec);
@@ -829,8 +834,8 @@ export const ManualControlHud = memo(function ManualControlHud({
           );
         })}
 
-        {/* Dedicated Island-Edge Cross Button on Combat Islands (prevents accidental jumps while attacking) */}
-        {edgeDedicated && edgeAct && (
+        {/* Dedicated Island-Edge Cross Button on Combat Islands or Abyss Chest/Obelisk Interact while fighting */}
+        {edgeDedicated && edgeAct ? (
           <button
             type="button"
             className={`rovEdgeCrossBtn${
@@ -850,7 +855,21 @@ export const ManualControlHud = memo(function ManualControlHud({
             </span>
             <span className="rovKeyTag isEdgeKey">G</span>
           </button>
-        )}
+        ) : abyssDedicatedWork ? (
+          <button
+            type="button"
+            className="rovEdgeCrossBtn"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              engine?.triggerManualEdgeCross();
+            }}
+            title={`${abyssDedicatedWork.fullLabel} (กด G)`}
+          >
+            <span className="rovEdgeCrossIcon">{abyssDedicatedWork.icon}</span>
+            <span className="rovEdgeCrossLbl">{abyssDedicatedWork.label}</span>
+            <span className="rovKeyTag isEdgeKey">G</span>
+          </button>
+        ) : null}
 
         {/* Primary Attack / Contextual Work Tool / Island-Edge Cross Button (sect only) */}
         <button
@@ -887,7 +906,7 @@ export const ManualControlHud = memo(function ManualControlHud({
               : 'โจมตีปกติ / กดปล่อยท่าชาร์จเมื่อสแตกเต็ม (Space / J)'
           }
         >
-          {workAct && (workAct.active || workAct.pct > 0) && (
+          {workAct && workAct.remSec > 0 && (workAct.active || workAct.pct > 0) && (
             <span className="rovWorkProgressRing" aria-hidden="true" />
           )}
           {atkEdge ? (
@@ -899,13 +918,17 @@ export const ManualControlHud = memo(function ManualControlHud({
               {atkEdge.crossing ? '💨 ข้าม...' : atkEdge.locked ? '🔒 ล็อก' : 'ข้ามเกาะ'}
             </span>
           ) : workAct ? (
-            <span className={`rovAtkStackBadge isWorkBadge${workAct.active ? ' isActiveWork' : ''}`}>
-              {workAct.active
-                ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
-                : workAct.pct > 0
-                ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
-                : `~${fmtWorkSec(workAct.remSec)}`}
-            </span>
+            workAct.remSec > 0 || workAct.active ? (
+              <span className={`rovAtkStackBadge isWorkBadge${workAct.active ? ' isActiveWork' : ''}`}>
+                {workAct.active
+                  ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
+                  : workAct.pct > 0
+                  ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
+                  : `~${fmtWorkSec(workAct.remSec)}`}
+              </span>
+            ) : (
+              <span className="rovAtkStackBadge isWorkBadge">กดเปิด</span>
+            )
           ) : null}
           <span className={`rovAtkIcon${workAct?.active && workAct.kind !== 'deliver' ? ' isToolSwing' : ''}`}>
             {atkEdge

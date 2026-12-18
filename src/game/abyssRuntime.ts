@@ -7,6 +7,8 @@ import type {
   AvatarRig,
   DiscipleData,
   GearItem,
+  GearSlot,
+  LineageSkillDef,
   SectState,
   SkillSlotKey,
   VillagerEntity,
@@ -37,14 +39,23 @@ import {
   type AbyssMobGrade,
 } from './abyss';
 import type { SfxKey, SfxOptions } from './audio';
-import { getLineageSkills, LN } from './constants';
+import { getLineageSkills, getWeaponCategoryPerk, LN } from './constants';
 import {
+  ARMOR_SLOTS,
   evalManualDashSpeedMul,
   getDiscipleAttackRange,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
+  getDiscipleWeaponCategory,
+  getManualWalkSpeed,
   getWeaponCombatProfile,
+  MANUAL_AIR_SPEED_MUL,
+  MANUAL_ATTACK_WALK_MUL,
   MANUAL_DASH_DURATION,
+  MANUAL_GLIDE_MIN_SPEED_MUL,
+  MANUAL_GLIDE_SPEED_MUL,
+  MANUAL_GUARD_WALK_MUL,
+  MANUAL_SKILL_WALK_MUL,
   rollGearItem,
 } from './gear';
 import {
@@ -64,8 +75,15 @@ import {
   type EclipseIsleHandle,
 } from './models/abyssIsle';
 import { disposeNonSharedSubtree } from './materials';
+import { computeAvatarMinBodyY } from './models/characters';
 import type { FxSystem } from './models/fx';
-import type { ManualControlState } from './world';
+import {
+  evalManualAirPose,
+  evalManualDashPose,
+  stepManualGlideVelocity,
+  type ManualControlState,
+  type ManualMotionPoseTarget,
+} from './world';
 
 export interface AbyssEnemyRuntime {
   id: number;
@@ -100,6 +118,23 @@ export interface AbyssEnemyRuntime {
   shieldT: number;
   swingT: number;
   hurtT: number;
+  stunT?: number;
+  armorBreakT?: number;
+  armorBreakPct?: number;
+  vulnT?: number;
+  vulnPct?: number;
+  weakenT?: number;
+  weakenPct?: number;
+  markKind?: 'shadow' | 'sword' | 'tact';
+  markT?: number;
+  burnT?: number;
+  burnDps?: number;
+  bleedT?: number;
+  bleedDps?: number;
+  poisonT?: number;
+  poisonDps?: number;
+  dotOwnerVsIdx?: number;
+  dotTickAcc?: number;
   scale: number;
   seed: number;
   mesh: THREE.Group;
@@ -131,6 +166,8 @@ export interface AbyssSquadMember {
   pendingSkillSlot?: SkillSlotKey | null;
   phaseSpec?: AttackPhaseSpec | null;
   weaponHoldT?: number;
+  chg?: number;
+  pendingCharge?: boolean;
 }
 
 export interface AbyssInteractPrompt {
@@ -159,6 +196,7 @@ export interface AbyssHost {
   getEffectiveStats: (d: DiscipleData) => number[];
   getCombatAtk: (d: DiscipleData, eff?: number[]) => number;
   getSkillPower: (d: DiscipleData, eff?: number[]) => number;
+  getDefenseProfile: (d: DiscipleData) => { dodgeChance: number; guardDur: number; guardCd: number; guardChance: number };
   maxHpOf: (d: DiscipleData) => number;
   grantExp: (v: VillagerEntity, gain: number) => void;
   autoLootGear: (item: GearItem, preferredV?: VillagerEntity | null) => { equippedName?: string; soldCoins: number };
@@ -331,28 +369,55 @@ export class AbyssRuntime {
       lx = (lx / r) * maxR;
       lz = (lz / r) * maxR;
     }
-    // Gentle push outside obelisk stone shafts
+    // Push outside obelisk stone plinths (obBaseGeo radius ~1.48)
     for (let i = 0; i < ABYSS_OBELISK_LOCAL.length; i++) {
       const ob = ABYSS_OBELISK_LOCAL[i];
       const dx = lx - ob.x;
       const dz = lz - ob.z;
       const d = Math.hypot(dx, dz);
-      const minD = 1.05 + pad * 0.4;
+      const minD = 1.42 + pad * 0.45;
       if (d < minD) {
         const ang = d > 1e-4 ? Math.atan2(dz, dx) : i * 2.1;
         lx = ob.x + Math.cos(ang) * minD;
         lz = ob.z + Math.sin(ang) * minD;
       }
     }
-    // Gentle push outside central altar inner core
+    // Keep all actors outside the central Eclipse Altar dais & 4 iron spires (radius ~2.75..3.15)
     const ar = Math.hypot(lx, lz);
-    const minAltar = 1.15;
+    const minAltar = ABYSS_ALTAR_RADIUS + pad * 0.65;
     if (ar < minAltar) {
       const ang = ar > 1e-4 ? Math.atan2(lz, lx) : Math.PI / 2;
       lx = Math.cos(ang) * minAltar;
       lz = Math.sin(ang) * minAltar;
     }
     return { x: this.cx + lx, z: this.cz + lz };
+  }
+
+  private steerAroundAltar(
+    x: number,
+    z: number,
+    ux: number,
+    uz: number,
+    clearR = ABYSS_ALTAR_RADIUS + 0.5
+  ): [number, number] {
+    const rx = x - this.cx;
+    const rz = z - this.cz;
+    const r = Math.hypot(rx, rz);
+    if (r < 1e-4 || r > clearR + 1.15) return [ux, uz];
+    const toward = -(rx * ux + rz * uz);
+    if (toward <= 0) return [ux, uz];
+    const cross = rx * uz - rz * ux;
+    if (Math.abs(cross) >= clearR) return [ux, uz];
+    const nx = rx / r;
+    const nz = rz / r;
+    const side = cross >= 0 ? -1 : 1;
+    const tx = -nz * side;
+    const tz = nx * side;
+    const pushOut = Math.max(0, (clearR - r + 0.25) * 0.9);
+    const bx = tx + nx * pushOut;
+    const bz = tz + nz * pushOut;
+    const bl = Math.hypot(bx, bz) || 1;
+    return [bx / bl, bz / bl];
   }
 
   public deployDisciple(
@@ -626,8 +691,8 @@ export class AbyssRuntime {
     if (this.bossCooldown > 0.1) return false;
     this.obeliskLit = [true, true, true];
     const ang = Math.PI / 2;
-    const bx = this.cx + Math.cos(ang) * 3.15;
-    const bz = this.cz + Math.sin(ang) * 3.15;
+    const bx = this.cx + Math.cos(ang) * 4.1;
+    const bz = this.cz + Math.sin(ang) * 4.1;
     this.spawnEnemy('eclipse_sovereign', 'normal', bx, bz);
     if (this.host.isViewingAbyss()) {
       this.host.fx.beam(this.cx, this.surfaceY, this.cz, 0xf43f5e, 0.9, 20, 1.1);
@@ -672,7 +737,7 @@ export class AbyssRuntime {
     if (isTriumph || Math.random() < (this.getPhaseId() === 'void' ? 0.65 : 0.4)) {
       const rRoll = Math.random();
       const forceRarity: 0 | 1 | 2 | 3 = rRoll < 0.22 ? 3 : rRoll < 0.68 ? 2 : 1;
-      const forceSlot = Math.random() < 0.55 ? 'weapon' : 'armor';
+      const forceSlot = this.rollAbyssGearSlot(0.5);
       const item = rollGearItem({
         tier: 'premium',
         sectLevel: this.host.getSectLevel(),
@@ -810,7 +875,7 @@ export class AbyssRuntime {
     } else {
       const rRoll = Math.random();
       const forceRarity: 0 | 1 | 2 | 3 = rRoll < 0.26 ? 3 : rRoll < 0.76 ? 2 : 1;
-      const forceSlot = Math.random() < 0.58 ? 'weapon' : 'armor';
+      const forceSlot = this.rollAbyssGearSlot(0.52);
       const item = rollGearItem({
         tier: 'premium',
         sectLevel: this.host.getSectLevel(),
@@ -829,6 +894,20 @@ export class AbyssRuntime {
 
   private getLootMul(): number {
     return 1 + (this.state.relics.void_harvest || 0) * 0.12;
+  }
+
+  private rollAbyssGearSlot(weaponChance = 0.5): GearSlot {
+    if (Math.random() < weaponChance) return 'weapon';
+    return ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
+  }
+
+  private hasActiveTeamAtkBuff(): boolean {
+    const vs = this.host.getVillagers();
+    for (const mem of this.squad.values()) {
+      if (mem.downT > 0) continue;
+      if ((vs[mem.vsIdx]?.teamAtkBuffT || 0) > 0) return true;
+    }
+    return false;
   }
 
   private getShardMul(): number {
@@ -925,14 +1004,46 @@ export class AbyssRuntime {
     attackerV: VillagerEntity | null,
     isSkill: boolean,
     visible: boolean,
-    extraCritChance = 0
-  ): void {
-    if (en.hp <= 0) return;
+    extraCritChance = 0,
+    opts?: {
+      guaranteeCrit?: boolean;
+      armorPenPct?: number;
+      critMulAdd?: number;
+      sk?: LineageSkillDef | null;
+      dotBasePower?: number;
+      popDebuffs?: boolean;
+    }
+  ): { dealt: number; isCrit: boolean } {
+    if (en.hp <= 0) return { dealt: 0, isCrit: false };
     const critInfo = this.getCritBonus();
-    const isCrit = Math.random() < Math.min(0.95, 0.1 + critInfo.chance + extraCritChance);
-    const mitigation = 100 / (100 + Math.max(0, en.def * 0.72));
+    const isCrit =
+      Boolean(opts?.guaranteeCrit) ||
+      Math.random() < Math.min(0.95, 0.1 + critInfo.chance + extraCritChance);
+    const critMul = critInfo.dmgMul + (opts?.critMulAdd || 0);
+    const breakPct = (en.armorBreakT || 0) > 0 ? en.armorBreakPct || 0 : 0;
+    const effDef = en.def * Math.max(0.1, 1 - (opts?.armorPenPct || 0) - breakPct);
+    const mitigation = 100 / (100 + Math.max(0, effDef * 0.72));
     const shieldMul = en.shieldT > 0 ? 0.55 : 1;
-    const finalDmg = Math.max(1, Math.round(rawDmg * mitigation * shieldMul * (isCrit ? critInfo.dmgMul : 1)));
+    const vulnMul = 1 + ((en.vulnT || 0) > 0 ? en.vulnPct || 0 : 0);
+    const sk = opts?.sk;
+    const missingRatio = Math.max(0, 1 - en.hp / Math.max(1, en.maxHp));
+    const execMul = sk?.executeBonusPct ? 1 + sk.executeBonusPct * missingRatio : 1;
+    const hasStatus =
+      (en.markT || 0) > 0 || (en.burnT || 0) > 0 || (en.bleedT || 0) > 0 || (en.poisonT || 0) > 0;
+    let detonateMul = 1;
+    if (sk?.detonateMul && sk.detonateMul > 1 && hasStatus) {
+      detonateMul = sk.detonateMul;
+      if ((en.markT || 0) > 0) en.markT = 0;
+      if (visible && !this.host.isFar()) {
+        this.host.fx.statusProcFx('detonate', en.x, this.surfaceY + 0.65, en.z, 1.0);
+        this.host.sfx('proc_detonate', en.x, en.z, { vol: 0.65 });
+      }
+    }
+    const finalDmg = Math.max(
+      1,
+      Math.round(rawDmg * mitigation * shieldMul * vulnMul * execMul * detonateMul * (isCrit ? critMul : 1))
+    );
+    const dealt = Math.min(en.hp, finalDmg);
     en.hp = Math.max(0, en.hp - finalDmg);
     en.hurtT = 0.16;
 
@@ -961,7 +1072,82 @@ export class AbyssRuntime {
 
     if (en.hp <= 0) {
       this.onEnemyKilled(en, attackerV, visible);
+    } else if (sk) {
+      const showDebuffPop = Boolean(opts?.popDebuffs && visible && !this.host.isFar());
+      const popY = this.surfaceY + (en.isBoss ? 2.25 : 1.25);
+      let appliedProcKind: 'armorBreak' | 'vuln' | 'weaken' | 'burn' | 'bleed' | 'poison' | null = null;
+      if (sk.stunSec && sk.stunSec > 0) {
+        const stunDur = sk.stunSec * (en.isBoss ? 0.68 : 1);
+        en.stunT = Math.max(en.stunT || 0, stunDur);
+        if (showDebuffPop) this.host.dmg(en.x, popY + 0.28, en.z, '💫 มึนงง!', 'skill');
+      }
+      if (sk.armorBreakPct && sk.armorBreakSec) {
+        en.armorBreakT = Math.max(en.armorBreakT || 0, sk.armorBreakSec);
+        en.armorBreakPct = Math.max(en.armorBreakPct || 0, sk.armorBreakPct);
+        appliedProcKind = 'armorBreak';
+        if (showDebuffPop) this.host.dmg(en.x, popY + 0.14, en.z, '💔 เกราะแตก!', 'skill');
+      }
+      if (sk.vulnPct && sk.vulnSec) {
+        en.vulnT = Math.max(en.vulnT || 0, sk.vulnSec);
+        en.vulnPct = Math.max(en.vulnPct || 0, sk.vulnPct);
+        appliedProcKind ||= 'vuln';
+        if (showDebuffPop) this.host.dmg(en.x, popY + 0.14, en.z, '⚡ เปราะบาง!', 'skill');
+      }
+      if (sk.weakenPct && sk.weakenSec) {
+        en.weakenT = Math.max(en.weakenT || 0, sk.weakenSec);
+        en.weakenPct = Math.max(en.weakenPct || 0, sk.weakenPct);
+        appliedProcKind ||= 'weaken';
+        if (showDebuffPop) this.host.dmg(en.x, popY + 0.14, en.z, '🥀 อ่อนแรง!', 'skill');
+      }
+      if (sk.markKind && sk.markKind !== 'sword' && sk.markSec) {
+        en.markKind = sk.markKind;
+        en.markT = Math.max(en.markT || 0, sk.markSec);
+        appliedProcKind ||= 'vuln';
+        if (showDebuffPop) {
+          this.host.dmg(
+            en.x,
+            popY + 0.22,
+            en.z,
+            sk.markKind === 'tact' ? '🎯 ล็อกเป้า!' : '🌙 ตราเงา!',
+            'skill'
+          );
+        }
+      }
+      if (sk.dotKind && sk.dotPct && sk.dotSec) {
+        const cap = Math.max(1, en.maxHp * (en.isBoss ? 0.045 : 0.075));
+        const basePow = opts?.dotBasePower ?? rawDmg;
+        const dps = Math.max(1, Math.min(cap, basePow * sk.dotPct));
+        const vsIdx = attackerV ? this.host.getVillagers().indexOf(attackerV) : -1;
+        if (vsIdx >= 0) en.dotOwnerVsIdx = vsIdx;
+        if (sk.dotKind === 'burn') {
+          en.burnT = Math.max(en.burnT || 0, sk.dotSec);
+          en.burnDps = Math.max(en.burnDps || 0, dps);
+          appliedProcKind ||= 'burn';
+          if (showDebuffPop) this.host.dmg(en.x, popY + 0.18, en.z, '🔥 เผาไหม้!', 'skill');
+        } else if (sk.dotKind === 'bleed') {
+          en.bleedT = Math.max(en.bleedT || 0, sk.dotSec);
+          en.bleedDps = Math.max(en.bleedDps || 0, dps);
+          appliedProcKind ||= 'bleed';
+          if (showDebuffPop) this.host.dmg(en.x, popY + 0.18, en.z, '🩸 เลือดไหล!', 'skill');
+        } else if (sk.dotKind === 'poison') {
+          en.poisonT = Math.max(en.poisonT || 0, sk.dotSec);
+          en.poisonDps = Math.max(en.poisonDps || 0, dps);
+          appliedProcKind ||= 'poison';
+          if (showDebuffPop) this.host.dmg(en.x, popY + 0.18, en.z, '☠️ อาบพิษ!', 'skill');
+        }
+      }
+      if (appliedProcKind && showDebuffPop) {
+        this.host.fx.statusProcFx(
+          appliedProcKind,
+          en.x,
+          this.surfaceY + (en.isBoss ? 0.95 : 0.55),
+          en.z,
+          en.isBoss ? 1.08 : 0.85
+        );
+        this.host.sfx('proc_debuff', en.x, en.z, { vol: 0.5 });
+      }
     }
+    return { dealt, isCrit };
   }
 
   private onEnemyKilled(en: AbyssEnemyRuntime, killerV: VillagerEntity | null, visible: boolean): void {
@@ -1023,7 +1209,7 @@ export class AbyssRuntime {
         tier: 'premium',
         sectLevel: this.host.getSectLevel(),
         forceRarity,
-        forceSlot: Math.random() < 0.55 ? 'weapon' : 'armor',
+        forceSlot: this.rollAbyssGearSlot(0.5),
         forceLv: Math.max(1, Math.min(34, this.state.depth + 3)),
         focusLineage: killerLn,
       });
@@ -1049,7 +1235,7 @@ export class AbyssRuntime {
           tier: 'normal',
           sectLevel: this.host.getSectLevel(),
           forceRarity: Math.random() < 0.14 ? 3 : Math.random() < 0.5 ? 2 : 1,
-          forceSlot: Math.random() < 0.5 ? 'weapon' : 'armor',
+          forceSlot: this.rollAbyssGearSlot(0.45),
           forceLv: Math.max(1, Math.min(30, this.state.depth + 1)),
           focusLineage: killerLn,
         });
@@ -1160,10 +1346,23 @@ export class AbyssRuntime {
           rig.lod.visible = visible && far;
         }
         if (visible && !far) {
-          this.animateDiscipleRig(rig, m, time, jumpY, isManual, v);
+          this.animateDiscipleRig(rig, m, time, jumpY, isManual, v, mc, safeDt);
         }
       }
     }
+  }
+
+  public cancelManualAttack(vsIdx: number): void {
+    const m = this.squad.get(vsIdx);
+    if (!m) return;
+    m.swT = 0;
+    m.swingT = 0;
+    m.atkCd = 0;
+    m.phaseSpec = null;
+    m.lungeDone = false;
+    m.pendingSkillIdx = -1;
+    m.pendingSkillSlot = null;
+    m.pendingCharge = false;
   }
 
   private spawnRandomOuterChest(): void {
@@ -1228,9 +1427,11 @@ export class AbyssRuntime {
       d.hp = Math.min(maxHp, d.hp + (v.regenPerSec || 0) * dt);
     }
 
-    const baseMoveSpd = 3.25 * getDiscipleMoveSpeed(d).totalMul;
+    // Pure lineage movement speed (matches Raid / Tower AI pacing; manual uses getManualWalkSpeed)
+    const aiMoveSpd = 2.08 * getDiscipleMoveSpeed(d).totalMul;
     const atkSpd = getDiscipleAttackSpeed(d);
-    const atkInterval = Math.max(0.42, 1 / Math.max(0.45, atkSpd.hitsPerSec));
+    const hasteBonus = (v.hasteT || 0) > 0 ? Math.max(0, v.hastePct || 0) : 0;
+    const atkInterval = Math.max(0.36, 1 / Math.max(0.45, atkSpd.hitsPerSec * (1 + hasteBonus)));
     const rangeInfo = getDiscipleAttackRange(d, this.host.st.skins);
     const reach = Math.max(1.25, rangeInfo.effectiveRange + 0.35);
 
@@ -1251,6 +1452,10 @@ export class AbyssRuntime {
         m.lungeDone = false;
         m.pendingSkillIdx = -1;
         m.pendingSkillSlot = undefined;
+        m.pendingCharge = false;
+      }
+      if (!v.av2) {
+        this.host.ensureAvatar(v);
       }
       const isSwinging = (m.swT || 0) > 0.005;
       if (!isSwinging && (v.guardT || 0) <= 0) {
@@ -1297,10 +1502,23 @@ export class AbyssRuntime {
                 hitCount > 0 ? Math.max(0.055, spec?.shakeAmt ?? 0.08) : 0.03
               );
             }
+          } else if (m.pendingCharge) {
+            const hitCount = this.performChargedAttack(m, v, d, reach + 0.85, m.swD || atkInterval, visible, true);
+            if (hitCount > 0) {
+              triggerManualHitstop(mc, spec?.hitstopFrames ?? COMBAT_PHYSICS_CONFIG.HITSTOP_HEAVY_FRAMES);
+            }
+            if (visible) {
+              this.host.onShake(hitCount > 0 ? Math.max(0.08, spec?.shakeAmt ?? 0.11) : 0.04);
+            }
           } else {
             const isHeavyCombo = (m.comboStep || 1) >= 3;
             const hitCount = this.performBasicAttack(m, v, d, reach, m.swD || atkInterval, visible, true);
             if (hitCount > 0) {
+              m.chg = Math.min(atkSpd.chargeStacks, (m.chg || 0) + 1);
+              if (m.chg >= atkSpd.chargeStacks && visible && !this.host.isFar()) {
+                this.host.sfx('charge_ready', m.x, m.z, { vol: 0.56, pitch: 1.24 });
+                this.host.pop(m.x, m.z, `🔮 สแตกครบ (${m.chg}/${atkSpd.chargeStacks})`);
+              }
               triggerManualHitstop(
                 mc,
                 spec?.hitstopFrames ??
@@ -1322,6 +1540,7 @@ export class AbyssRuntime {
           m.lungeDone = false;
           m.pendingSkillIdx = -1;
           m.pendingSkillSlot = null;
+          m.pendingCharge = false;
           mc.combatPhase = 'idle';
           mc.lateRecoveryCancel = false;
         }
@@ -1330,8 +1549,42 @@ export class AbyssRuntime {
         mc.lateRecoveryCancel = false;
       }
 
-      if (dashActive) {
+      if (v.av2) {
+        v.av2.swt = m.swT || 0;
+        v.av2.swD = m.swD || Math.max(0.28, atkInterval);
+        v.av2.cd = Math.max(0, m.atkCd - (m.swT || 0));
+        v.av2.chg = m.chg || 0;
+        v.av2.pendingCharge = !!m.pendingCharge;
+      }
+
+      const isSkillCast = isSwinging && m.pendingSkillIdx != null && m.pendingSkillIdx >= 0;
+      const swingSlow = !dashActive && isSwinging ? (isSkillCast ? MANUAL_SKILL_WALK_MUL : MANUAL_ATTACK_WALK_MUL) : 1;
+      const guardSlow = !dashActive && (v.guardT || 0) > 0 ? MANUAL_GUARD_WALK_MUL : 1;
+      const glideSpeedMul = mc.gliding ? MANUAL_GLIDE_SPEED_MUL : isAirborne ? MANUAL_AIR_SPEED_MUL : 1;
+      const walkSpd = getManualWalkSpeed(d) * (isSwinging ? 1 : swingSlow) * guardSlow * glideSpeedMul;
+
+      if (mc.gliding && !dashActive) {
         mc.turnLagT = 0;
+        const baseAbyssSpd = getManualWalkSpeed(d) * swingSlow * guardSlow;
+        const glideOut = { vx: m.vx, vz: m.vz, yaw: m.yaw };
+        stepManualGlideVelocity(
+          m.vx,
+          m.vz,
+          m.yaw,
+          mc.moveX,
+          mc.moveZ,
+          baseAbyssSpd,
+          MANUAL_GLIDE_SPEED_MUL,
+          MANUAL_GLIDE_MIN_SPEED_MUL,
+          heroDt,
+          mc,
+          glideOut
+        );
+        m.vx = glideOut.vx;
+        m.vz = glideOut.vz;
+      } else if (dashActive) {
+        mc.turnLagT = 0;
+        mc.glideBank *= Math.exp(-9 * heroDt);
         const dashU = Math.min(
           1,
           Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION))
@@ -1340,16 +1593,16 @@ export class AbyssRuntime {
         m.vx = mc.dashVx * dashMul;
         m.vz = mc.dashVz * dashMul;
       } else {
+        mc.glideBank *= Math.exp(-9 * heroDt);
         const stillSwinging = (m.swT || 0) > 0.005;
         const inActiveLunge = stillSwinging && mc.combatPhase === 'active';
         const isCombatLocked = stillSwinging && mc.combatPhase !== 'active';
-        const guardMul = (v.guardT || 0) > 0 ? 0.45 : 1;
         const moved = stepWeightedIsometricMovement({
           vx: m.vx,
           vz: m.vz,
           inputX: inActiveLunge ? 0 : mc.moveX,
           inputZ: inActiveLunge ? 0 : mc.moveZ,
-          maxSpeed: baseMoveSpd * guardMul,
+          maxSpeed: walkSpd,
           isAirborne,
           isCombatLocked,
           turnLagT: mc.turnLagT,
@@ -1380,14 +1633,34 @@ export class AbyssRuntime {
       // Guard request (executes once not locked in swing)
       if (mc.reqGuardT > 0 && (m.swT || 0) <= 0 && (v.guardCd || 0) <= 0.05 && (v.guardT || 0) <= 0) {
         clearManualBuffer(mc);
+        const defProf = this.host.getDefenseProfile(d);
         m.weaponHoldT = 3.0;
-        v.guardT = 1.1;
-        v.guardCd = 4.2;
+        v.guardDur = defProf.guardDur;
+        v.guardT = defProf.guardDur;
+        v.guardCdMax = defProf.guardCd;
+        v.guardCd = defProf.guardCd;
+        v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: defProf.guardDur, hv: false };
         if (v.av2) {
-          v.av2.guardT = 1.1;
-          v.av2.guardCd = 4.2;
+          v.av2.guardDur = defProf.guardDur;
+          v.av2.guardT = defProf.guardDur;
+          v.av2.guardCdMax = defProf.guardCd;
+          v.av2.guardCd = defProf.guardCd;
+          v.av2.guardDeflectT = 0;
         }
-        if (visible) this.host.fx.wave(m.x, m.z, 0x38bdf8, 1.0, this.surfaceY + 0.1);
+        if (visible && !this.host.isFar()) {
+          const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
+          this.host.fx.guardBarrier(m.x, this.surfaceY, m.z, gCol, m.yaw, defProf.guardDur, `g:${m.vsIdx}`);
+          this.host.fx.flash(m.x, this.surfaceY + 0.48, m.z, gCol, 0.42, 0.16);
+          this.host.sfx('guard_cast', m.x, m.z, { vol: 0.72, pitch: 1.05 });
+          this.host.pop(m.x, m.z, '🛡️ ตั้งท่าป้องกัน!');
+        }
+      }
+
+      if ((v.guardT || 0) > 0 && (m.swT || 0) <= 0) {
+        v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: Math.max(0.25, v.guardT || 0.25), hv: false };
+        if (visible && !this.host.isFar()) {
+          this.host.fx.syncGuardBarrier(`g:${m.vsIdx}`, m.x, this.surfaceY, m.z);
+        }
       }
 
       // Skill request (starts Startup phase)
@@ -1399,7 +1672,7 @@ export class AbyssRuntime {
           const sk = skills[sIdx];
           if (sk) {
             if (!v.skCds) v.skCds = [0, 0, 0];
-            v.skCds[sIdx] = Math.max(2.5, sk.cd);
+            v.skCds[sIdx] = Math.max(2.0, sk.cd * Math.max(0.52, Math.min(1.25, atkSpd.skillCdScale)));
             const spec = resolveAttackPhaseSpec(
               sk.moveId,
               sk.slot,
@@ -1424,25 +1697,56 @@ export class AbyssRuntime {
             m.lungeDone = false;
             m.pendingSkillIdx = sIdx;
             m.pendingSkillSlot = sk.slot;
+            m.pendingCharge = false;
             m.phaseSpec = spec;
+            v.atkMove = { name: `${sk.icon} ${sk.name}`, t: spec.totalDur, hv: sk.slot === 'ult' };
             mc.combatPhase = 'startup';
             mc.lateRecoveryCancel = false;
           }
         }
       }
 
-      // Basic attack request (starts Startup phase)
+      // Basic attack or Charged Strike request (starts Startup phase)
       if (mc.reqAtkT > 0 && (m.swT || 0) <= 0 && m.atkCd <= 0) {
         clearManualBuffer(mc);
-        m.comboStep = ((m.comboStep || 0) % 3) + 1;
-        const isHeavyCombo = m.comboStep === 3;
-        const spec = resolveAttackPhaseSpec(
-          isHeavyCombo ? 2 : 0,
-          undefined,
-          false,
-          isHeavyCombo,
-          atkSpd.animScale * 0.92
-        );
+        const wProf = getWeaponCombatProfile(d, this.host.st.skins);
+        const useCharged = (m.chg || 0) >= atkSpd.chargeStacks && !!wProf.specialAttack;
+        let spec: AttackPhaseSpec;
+        if (useCharged) {
+          m.pendingCharge = true;
+          spec = resolveAttackPhaseSpec(
+            2,
+            undefined,
+            true,
+            true,
+            atkSpd.animScale * 1.04
+          );
+          v.atkMove = {
+            name: `${wProf.specialAttack.icon} ${wProf.specialAttack.name}`,
+            t: spec.totalDur,
+            hv: true,
+            isCharged: true,
+          };
+          if (visible && !this.host.isFar()) {
+            this.host.sfx('charge_ready', m.x, m.z, { vol: 0.72, pitch: 1.08 });
+          }
+        } else {
+          m.pendingCharge = false;
+          m.comboStep = ((m.comboStep || 0) % 3) + 1;
+          const isHeavyCombo = m.comboStep === 3;
+          spec = resolveAttackPhaseSpec(
+            isHeavyCombo ? 2 : 0,
+            undefined,
+            false,
+            isHeavyCombo,
+            atkSpd.animScale * 0.92
+          );
+          v.atkMove = {
+            name: isHeavyCombo ? '⚔️ ฟันหนัก' : wProf.label || '⚔️ โจมตีปกติ',
+            t: spec.totalDur,
+            hv: isHeavyCombo,
+          };
+        }
         const nearest = this.getNearestEnemy(m.x, m.z);
         const hasIn = Math.hypot(mc.moveX, mc.moveZ) > 0.06;
         const aimY =
@@ -1463,6 +1767,14 @@ export class AbyssRuntime {
         m.phaseSpec = spec;
         mc.combatPhase = 'startup';
         mc.lateRecoveryCancel = false;
+      }
+
+      if (v.av2) {
+        v.av2.swt = m.swT || 0;
+        v.av2.swD = m.swD || Math.max(0.28, atkInterval);
+        v.av2.cd = Math.max(0, m.atkCd - (m.swT || 0));
+        v.av2.chg = m.chg || 0;
+        v.av2.pendingCharge = !!m.pendingCharge;
       }
       return;
     }
@@ -1502,7 +1814,7 @@ export class AbyssRuntime {
           m.sealCd = 4.5;
         }
       } else {
-        this.moveToward(m, ox, oz, baseMoveSpd, dt);
+        this.moveToward(m, ox, oz, aiMoveSpd, dt);
       }
       return;
     }
@@ -1511,24 +1823,79 @@ export class AbyssRuntime {
       cs.combatSec = (cs.combatSec || 0) + dt;
       const desiredRange = reach + (target.isBoss ? 0.85 : 0.1);
       if (targetDist > desiredRange) {
-        this.moveToward(m, target.x, target.z, baseMoveSpd, dt);
+        this.moveToward(m, target.x, target.z, aiMoveSpd, dt);
       } else {
         m.vx = 0;
         m.vz = 0;
         m.yaw += clampAngleDiff(m.yaw, Math.atan2(target.x - m.x, target.z - m.z)) * Math.min(1, dt * 12);
-        // Auto-cast ready unlocked skill
+
+        // AI Auto-Guard against imminent enemy strike / boss special
+        const defProf = this.host.getDefenseProfile(d);
+        if ((v.guardT || 0) <= 0 && (v.guardCd || 0) <= 0.05 && (m.swT || 0) <= 0) {
+          const imminentThreat = this.enemies.some(
+            (e) =>
+              e.hp > 0 &&
+              (e.stunT || 0) <= 0 &&
+              Math.hypot(e.x - m.x, e.z - m.z) <= (e.isBoss ? 4.4 : 2.35) &&
+              (e.atkCd <= 0.42 || (e.isBoss && e.specialCd <= 0.45))
+          );
+          if (imminentThreat && (d.hp < maxHp * 0.86 || target.isBoss || target.isElite)) {
+            m.weaponHoldT = 3.0;
+            v.guardDur = defProf.guardDur;
+            v.guardT = defProf.guardDur;
+            v.guardCdMax = defProf.guardCd;
+            v.guardCd = defProf.guardCd;
+            v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: defProf.guardDur, hv: false };
+            if (v.av2) {
+              v.av2.guardDur = defProf.guardDur;
+              v.av2.guardT = defProf.guardDur;
+              v.av2.guardCdMax = defProf.guardCd;
+              v.av2.guardCd = defProf.guardCd;
+              v.av2.guardDeflectT = 0;
+            }
+            if (visible && !this.host.isFar()) {
+              const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
+              this.host.fx.guardBarrier(m.x, this.surfaceY, m.z, gCol, m.yaw, defProf.guardDur, `g:${m.vsIdx}`);
+              this.host.sfx('guard_cast', m.x, m.z, { vol: 0.48, pitch: 1.05 });
+            }
+            return;
+          }
+        }
+        if ((v.guardT || 0) > 0 && (m.swT || 0) <= 0) {
+          v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: Math.max(0.25, v.guardT || 0.25), hv: false };
+          if (visible && !this.host.isFar()) {
+            this.host.fx.syncGuardBarrier(`g:${m.vsIdx}`, m.x, this.surfaceY, m.z);
+          }
+          return;
+        }
+
+        // Smart AI skill rotation (prioritizes emergency heal/shield & team buffs)
         if (d.ln >= 0) {
           const skills = getLineageSkills(d.ln).slice(1);
-          for (let si = skills.length - 1; si >= 0; si--) {
-            if (d.lv >= skills[si].unlockLv && (v.skCds?.[si] || 0) <= 0.05) {
-              this.castDiscipleSkill(m, v, d, si, visible);
-              return;
-            }
+          const pickSi = this.pickAiAbyssSkillSlot(v, d, maxHp, skills, target);
+          if (pickSi >= 0) {
+            this.castDiscipleSkill(m, v, d, pickSi, visible);
+            return;
           }
         }
         if (m.atkCd <= 0) {
-          this.performBasicAttack(m, v, d, desiredRange + 0.35, atkInterval, visible);
+          const wProfAi = getWeaponCombatProfile(d, this.host.st.skins);
+          if ((m.chg || 0) >= atkSpd.chargeStacks && wProfAi.specialAttack) {
+            this.performChargedAttack(m, v, d, desiredRange + 0.85, atkInterval * 1.15, visible);
+          } else {
+            const hitCount = this.performBasicAttack(m, v, d, desiredRange + 0.35, atkInterval, visible);
+            if (hitCount > 0) {
+              m.chg = Math.min(atkSpd.chargeStacks, (m.chg || 0) + 1);
+            }
+          }
         }
+      }
+      if (v.av2) {
+        v.av2.swt = m.swT || 0;
+        v.av2.swD = m.swD || Math.max(0.28, atkInterval);
+        v.av2.cd = Math.max(0, m.atkCd - (m.swT || 0));
+        v.av2.chg = m.chg || 0;
+        v.av2.pendingCharge = !!m.pendingCharge;
       }
       return;
     }
@@ -1538,12 +1905,12 @@ export class AbyssRuntime {
     m.roamT -= dt;
     if (m.roamT <= 0 || Math.hypot(m.roamX - m.x, m.roamZ - m.z) < 0.7) {
       const a = Math.random() * Math.PI * 2;
-      const r = randRange(3.8, 12.2);
+      const r = randRange(4.2, 12.2);
       m.roamX = this.cx + Math.cos(a) * r;
       m.roamZ = this.cz + Math.sin(a) * r;
       m.roamT = 2.5 + Math.random() * 2.5;
     }
-    this.moveToward(m, m.roamX, m.roamZ, baseMoveSpd * 0.72, dt);
+    this.moveToward(m, m.roamX, m.roamZ, aiMoveSpd * 0.75, dt);
   }
 
   private moveToward(m: AbyssSquadMember, tx: number, tz: number, speed: number, dt: number): void {
@@ -1555,13 +1922,14 @@ export class AbyssRuntime {
       m.vz = 0;
       return;
     }
+    const [ux, uz] = this.steerAroundAltar(m.x, m.z, dx / d, dz / d, ABYSS_ALTAR_RADIUS + 0.45);
     const step = Math.min(d, speed * dt);
-    const next = this.clampToIsland(m.x + (dx / d) * step, m.z + (dz / d) * step);
+    const next = this.clampToIsland(m.x + ux * step, m.z + uz * step);
     m.vx = (next.x - m.x) / Math.max(0.001, dt);
     m.vz = (next.z - m.z) / Math.max(0.001, dt);
     m.x = next.x;
     m.z = next.z;
-    const ty = Math.atan2(dx, dz);
+    const ty = Math.atan2(ux, uz);
     m.yaw += clampAngleDiff(m.yaw, ty) * Math.min(1, dt * 11);
     m.walkPhase += dt * Math.hypot(m.vx, m.vz) * 3.1;
   }
@@ -1600,8 +1968,11 @@ export class AbyssRuntime {
       this.host.sfx('hit', m.x, m.z, { vol: 0.24, pitch: randRange(0.95, 1.15) });
     }
 
-    const atk = this.host.getCombatAtk(d) * (wProf.dmgMul || 1);
-    const maxTargets = Math.max(1, wProf.aoeTargets || 1);
+    const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
+    const teamAtkMul = this.hasActiveTeamAtkBuff() ? 1.28 : 1;
+    const hulkBasicMul = (v.hulkFormT || 0) > 0 ? 1.25 : 1;
+    const atk = this.host.getCombatAtk(d) * (wProf.dmgMul || 1) * catPerk.basicDmgMul * teamAtkMul * hulkBasicMul;
+    const maxTargets = Math.max(catPerk.aoeMinTargets, (wProf.aoeTargets || 1) + catPerk.aoeExtraTargets);
     const candidates = this.enemies
       .filter((e) => e.hp > 0 && Math.hypot(e.x - m.x, e.z - m.z) <= reach + (e.isBoss ? 1.15 : 0.55))
       .sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))
@@ -1619,17 +1990,19 @@ export class AbyssRuntime {
         v,
         false,
         visible,
-        wProf.critBonus || 0
+        (wProf.critBonus || 0) + catPerk.critBonus,
+        { armorPenPct: catPerk.armorPenPct, critMulAdd: catPerk.critDmgAdd }
       );
     }
 
     const mhp = this.host.maxHpOf(d);
     if (wProf.selfHealPct && wProf.selfHealPct > 0) {
-      const healAmt = Math.max(1, Math.round(mhp * wProf.selfHealPct));
+      const healAmt = Math.max(1, Math.round(mhp * wProf.selfHealPct * catPerk.healMul));
       d.hp = Math.min(mhp, d.hp + healAmt);
       if (d.cStats) d.cStats.heal += healAmt;
     }
-    if (wProf.teamHealPct && wProf.teamHealPct > 0) {
+    const teamHealRate = (wProf.teamHealPct || 0) + catPerk.teamHealOnHitPct;
+    if (teamHealRate > 0) {
       const vs = this.host.getVillagers();
       let lowMem: VillagerEntity | null = null;
       let lowRatio = 1.01;
@@ -1644,15 +2017,188 @@ export class AbyssRuntime {
           lowMem = mv;
         }
       }
-      if (lowMem?.sx) {
+      if (lowMem?.sx && lowRatio < 0.995) {
         const tmhp = this.host.maxHpOf(lowMem.sx);
-        const tHeal = Math.max(1, Math.round(tmhp * wProf.teamHealPct));
+        const tHeal = Math.max(1, Math.round(tmhp * teamHealRate * catPerk.healMul));
         lowMem.sx.hp = Math.min(tmhp, lowMem.sx.hp + tHeal);
         if (d.cStats) d.cStats.heal += tHeal;
       }
     }
 
     return candidates.length;
+  }
+
+  private performChargedAttack(
+    m: AbyssSquadMember,
+    v: VillagerEntity,
+    d: DiscipleData,
+    reach: number,
+    interval: number,
+    visible: boolean,
+    preserveTiming = false
+  ): number {
+    if (!preserveTiming) {
+      m.atkCd = interval;
+      m.swingT = 1.0;
+    }
+    m.chg = 0;
+    m.pendingCharge = false;
+    const nearest = this.getNearestEnemy(m.x, m.z);
+    if (!preserveTiming && nearest && nearest.dist <= reach + 2.4) {
+      m.yaw = Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z);
+    }
+    const wProf = getWeaponCombatProfile(d, this.host.st.skins);
+    const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
+    const spec = wProf.specialAttack;
+    const col = spec.fxColor || (d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xfbbf24);
+    const tx = m.x + Math.sin(m.yaw) * 1.15;
+    const tz = m.z + Math.cos(m.yaw) * 1.15;
+
+    if (visible && !this.host.isFar()) {
+      this.host.fx.arc(
+        m.x + Math.sin(m.yaw) * 0.65,
+        this.surfaceY + 0.72,
+        m.z + Math.cos(m.yaw) * 0.65,
+        m.yaw,
+        col,
+        true,
+        Math.min(2.35, reach * 0.88)
+      );
+      this.host.fx.wave(tx, tz, col, Math.min(3.4, reach * 0.92), this.surfaceY + 0.14);
+      this.host.fx.burst(tx, this.surfaceY + 0.75, tz, col, 14, 2.5, 0.085);
+      this.host.pop(m.x, m.z, `${spec.icon} ${spec.name}!`);
+      this.host.sfx('lvl', m.x, m.z, { vol: 0.44, pitch: 1.14 });
+    }
+
+    const teamAtkMul = this.hasActiveTeamAtkBuff() ? 1.28 : 1;
+    const atk =
+      this.host.getCombatAtk(d) *
+      (wProf.dmgMul || 1) *
+      catPerk.basicDmgMul *
+      teamAtkMul *
+      Math.max(1.6, spec.mul || 1.75);
+    const maxTargets = Math.max(3, (wProf.aoeTargets || 1) + 2 + catPerk.aoeExtraTargets);
+    const candidates = this.enemies
+      .filter((e) => e.hp > 0 && Math.hypot(e.x - m.x, e.z - m.z) <= reach + (e.isBoss ? 1.35 : 0.75))
+      .sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))
+      .slice(0, maxTargets);
+
+    for (let idx = 0; idx < candidates.length; idx++) {
+      const target = candidates[idx];
+      const aoeMul = idx === 0 ? 1 : Math.max(0.82, wProf.aoeRatio || 0.82);
+      const bossMul = target.isBoss ? Math.max(1.1, wProf.bossMul || 1) : 1;
+      this.damageEnemy(
+        target,
+        atk * randRange(0.95, 1.12) * aoeMul * bossMul,
+        v,
+        true,
+        visible,
+        0.22 + (wProf.critBonus || 0) + catPerk.critBonus,
+        {
+          guaranteeCrit: !!spec.guaranteeCrit,
+          armorPenPct: Math.min(0.8, catPerk.armorPenPct + 0.25),
+          critMulAdd: catPerk.critDmgAdd,
+        }
+      );
+    }
+
+    const mhp = this.host.maxHpOf(d);
+    const sustainPct = Math.max(spec.selfHealPct || wProf.selfHealPct || 0, 0.04);
+    const healAmt = Math.max(1, Math.round(mhp * sustainPct * catPerk.healMul));
+    d.hp = Math.min(mhp, d.hp + healAmt);
+    if (d.cStats) d.cStats.heal += healAmt;
+
+    if (spec.teamHealPct) {
+      const vs = this.host.getVillagers();
+      for (const mem of this.squad.values()) {
+        if (mem.downT > 0) continue;
+        const mv = vs[mem.vsIdx];
+        if (!mv?.sx) continue;
+        const tmhp = this.host.maxHpOf(mv.sx);
+        const tHeal = Math.max(1, Math.round(tmhp * spec.teamHealPct * catPerk.healMul));
+        mv.sx.hp = Math.min(tmhp, mv.sx.hp + tHeal);
+        if (d.cStats) d.cStats.heal += tHeal;
+      }
+    }
+    if (spec.shieldSec) {
+      v.shieldT = Math.max(v.shieldT || 0, spec.shieldSec);
+    }
+    if (spec.teamAtkBuffSec) {
+      const vs = this.host.getVillagers();
+      for (const mem of this.squad.values()) {
+        if (mem.downT > 0) continue;
+        const mv = vs[mem.vsIdx];
+        if (mv?.sx) mv.teamAtkBuffT = Math.max(mv.teamAtkBuffT || 0, spec.teamAtkBuffSec);
+      }
+    }
+
+    return candidates.length;
+  }
+
+  private pickAiAbyssSkillSlot(
+    v: VillagerEntity,
+    d: DiscipleData,
+    selfMaxHp: number,
+    skills: LineageSkillDef[],
+    target: AbyssEnemyRuntime
+  ): number {
+    const cds = v.skCds || [0, 0, 0];
+    const canUse = (idx: number) => Boolean(skills[idx] && d.lv >= skills[idx].unlockLv && (cds[idx] || 0) <= 0.05);
+    const selfHpPct = d.hp / Math.max(1, selfMaxHp);
+    const vs = this.host.getVillagers();
+    let minTeamHpPct = selfHpPct;
+    for (const mem of this.squad.values()) {
+      if (mem.downT > 0) continue;
+      const mv = vs[mem.vsIdx];
+      if (!mv?.sx) continue;
+      const ratio = mv.sx.hp / Math.max(1, this.host.maxHpOf(mv.sx));
+      if (ratio < minTeamHpPct) minTeamHpPct = ratio;
+    }
+
+    if (minTeamHpPct < 0.72 || selfHpPct < 0.65) {
+      if (canUse(2)) {
+        const ult = skills[2];
+        if (
+          (minTeamHpPct < 0.58 && ((ult.teamHealPct || 0) > 0 || ult.teamShield)) ||
+          (selfHpPct < 0.45 && ((ult.selfHealPct || 0) > 0 || (ult.berserkImmuneSec || 0) > 0))
+        ) {
+          return 2;
+        }
+      }
+      for (const idx of [1, 0]) {
+        if (!canUse(idx)) continue;
+        const sk = skills[idx];
+        const healsAlly = minTeamHpPct < 0.78 && ((sk.teamHealPct || 0) > 0 || sk.teamRegen);
+        const healsSelf =
+          selfHpPct < 0.68 &&
+          ((sk.selfHealPct || 0) > 0 ||
+            ((sk.shieldSec || 0) > 0 && (v.shieldT || 0) <= 0) ||
+            (sk.dodgeBonusPct || 0) > 0);
+        if (healsAlly || healsSelf) return idx;
+      }
+    }
+
+    if (!this.hasActiveTeamAtkBuff()) {
+      for (const idx of [1, 0]) {
+        const sk = skills[idx];
+        if (canUse(idx) && ((sk.teamAtkBuffSec || 0) > 0 || (sk.teamHaste && (sk.hastePct || 0) > 0))) {
+          return idx;
+        }
+      }
+    }
+
+    if (canUse(2)) {
+      const ult = skills[2];
+      const isMajorTeamHeal = (ult.teamHealPct || 0) >= 0.2;
+      if (!isMajorTeamHeal || minTeamHpPct < 0.86 || target.isBoss) {
+        return 2;
+      }
+    }
+
+    for (const idx of [1, 0]) {
+      if (canUse(idx)) return idx;
+    }
+    return -1;
   }
 
   private castDiscipleSkill(
@@ -1665,9 +2211,10 @@ export class AbyssRuntime {
     const skills = getLineageSkills(d.ln).slice(1);
     const sk = skills[slotIdx];
     if (!sk) return 0;
+    const atkSpd = getDiscipleAttackSpeed(d);
     if (!v.skCds) v.skCds = [0, 0, 0];
     if ((v.skCds[slotIdx] || 0) <= 0.05) {
-      v.skCds[slotIdx] = Math.max(2.5, sk.cd);
+      v.skCds[slotIdx] = Math.max(2.0, sk.cd * Math.max(0.52, Math.min(1.25, atkSpd.skillCdScale)));
     }
     if ((m.swT || 0) <= 0) {
       m.swingT = 1.0;
@@ -1675,8 +2222,16 @@ export class AbyssRuntime {
     }
 
     const wProf = getWeaponCombatProfile(d, this.host.st.skins);
+    const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
+    const vs = this.host.getVillagers();
     const col = LN[d.ln]?.c ?? 0x38bdf8;
-    const power = this.host.getSkillPower(d) * Math.max(1.2, sk.mul || 1.6);
+    const teamAtkMul = this.hasActiveTeamAtkBuff() ? 1.28 : 1;
+    const mhp = this.host.maxHpOf(d);
+    const missingSelf = Math.max(0, Math.min(1, 1 - d.hp / Math.max(1, mhp)));
+    const berserkScale =
+      (d.ln === 6 ? 1 + 0.4 * missingSelf : 1) *
+      (sk.berserkScalePct ? 1 + sk.berserkScalePct * missingSelf : 1);
+    const power = this.host.getSkillPower(d) * Math.max(1.2, sk.mul || 1.6) * teamAtkMul * berserkScale;
     const aoeR = slotIdx === 2 ? 4.4 : 2.9;
 
     const nearest = this.getNearestEnemy(m.x, m.z);
@@ -1695,17 +2250,159 @@ export class AbyssRuntime {
       this.host.sfx('lvl', cx, cz, { vol: slotIdx === 2 ? 0.45 : 0.28, pitch: 1.0 + slotIdx * 0.12 });
     }
 
-    const extraCrit = sk.guaranteeCrit ? 1 : (sk.critBonus || 0) + (wProf.critBonus || 0) * 0.5;
-    // Snapshot targets because damageEnemy may remove slain enemies
-    const targets = this.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - cx, e.z - cz) <= aoeR + (e.isBoss ? 0.9 : 0.2));
-    for (const t of targets) {
-      const bossMul = t.isBoss ? (sk.bossMul || 1) * (wProf.bossMul ? 1 + (wProf.bossMul - 1) * 0.5 : 1) : 1;
-      this.damageEnemy(t, power * randRange(0.95, 1.12) * bossMul, v, true, visible, extraCrit);
+    // Utility: Self Heal, Team Heal, Shield, ATK Buff, Regen, Haste, Dodge, Reflect, Immune, CD Refund, Transform
+    const activeMembers = Array.from(this.squad.values()).filter((mem) => mem.downT <= 0 && vs[mem.vsIdx]?.sx);
+    if (sk.selfHealPct) {
+      const healAmt = Math.max(1, Math.round(mhp * sk.selfHealPct * catPerk.healMul));
+      const actualHeal = Math.min(Math.max(0, mhp - d.hp), healAmt);
+      d.hp = Math.min(mhp, d.hp + healAmt);
+      if (d.cStats && actualHeal > 0) d.cStats.heal += actualHeal;
+      if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, `💚+${healAmt}`);
     }
-    // Utility: ultimates also grant a brief 14% heal to keep prolonged farming lively
-    if (slotIdx === 2) {
-      const mhp = this.host.maxHpOf(d);
-      const healAmt = Math.round(mhp * 0.14);
+    if (sk.teamHealPct) {
+      let totalHealed = 0;
+      for (const mem of activeMembers) {
+        const mv = vs[mem.vsIdx];
+        if (!mv?.sx) continue;
+        const mmhp = this.host.maxHpOf(mv.sx);
+        const gain = mmhp * sk.teamHealPct * catPerk.healMul;
+        const actual = Math.min(Math.max(0, mmhp - mv.sx.hp), gain);
+        mv.sx.hp = Math.min(mmhp, mv.sx.hp + gain);
+        totalHealed += actual;
+      }
+      if (d.cStats && totalHealed > 0) d.cStats.heal += Math.round(totalHealed);
+      if (visible && !this.host.isFar()) {
+        this.host.pop(m.x, m.z, `💚 ฮีลทีม +${Math.round(sk.teamHealPct * catPerk.healMul * 100)}%`);
+      }
+    }
+    if (sk.shieldSec) {
+      if (sk.teamShield) {
+        for (const mem of activeMembers) {
+          const mv = vs[mem.vsIdx];
+          if (mv) mv.shieldT = Math.max(mv.shieldT || 0, sk.shieldSec);
+        }
+        v.shieldT = Math.max(v.shieldT || 0, sk.shieldSec);
+        if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🛡️ เกราะปราณทั้งทีม!');
+      } else {
+        v.shieldT = Math.max(v.shieldT || 0, sk.shieldSec);
+        if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🛡️ เกราะกายา');
+      }
+    }
+    if (sk.teamAtkBuffSec) {
+      for (const mem of activeMembers) {
+        const mv = vs[mem.vsIdx];
+        if (mv) mv.teamAtkBuffT = Math.max(mv.teamAtkBuffT || 0, sk.teamAtkBuffSec);
+      }
+      v.teamAtkBuffT = Math.max(v.teamAtkBuffT || 0, sk.teamAtkBuffSec);
+      if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🔥 บัฟทีม +28%');
+    }
+    if (sk.regenPct && sk.regenSec) {
+      const regenTargets = sk.teamRegen ? activeMembers.map((mem) => vs[mem.vsIdx]).filter(Boolean) : [v];
+      for (const rv of regenTargets) {
+        if (!rv?.sx) continue;
+        rv.regenT = Math.max(rv.regenT || 0, sk.regenSec);
+        rv.regenPerSec = Math.max(rv.regenPerSec || 0, this.host.maxHpOf(rv.sx) * sk.regenPct * catPerk.healMul);
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.pop(m.x, m.z, sk.teamRegen ? '🌿 ฟื้นฟูทีมต่อเนื่อง!' : '🌿 ฟื้นฟูต่อเนื่อง!');
+      }
+    }
+    if (sk.hastePct && sk.hasteSec) {
+      const hasteTargets = sk.teamHaste ? activeMembers.map((mem) => vs[mem.vsIdx]).filter(Boolean) : [v];
+      for (const hv of hasteTargets) {
+        if (!hv?.sx) continue;
+        hv.hasteT = Math.max(hv.hasteT || 0, sk.hasteSec);
+        hv.hastePct = Math.max(hv.hastePct || 0, sk.hastePct);
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.pop(m.x, m.z, sk.teamHaste ? `⚡ เร่งทีม +${Math.round(sk.hastePct * 100)}%` : `⚡ เร่งตี +${Math.round(sk.hastePct * 100)}%`);
+      }
+    }
+    if (sk.dodgeBonusPct && sk.dodgeBonusSec) {
+      v.dodgeBuffT = Math.max(v.dodgeBuffT || 0, sk.dodgeBonusSec);
+      v.dodgeBuffPct = Math.max(v.dodgeBuffPct || 0, sk.dodgeBonusPct);
+      if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, `💨 เร้นเงาหลบ +${Math.round(sk.dodgeBonusPct * 100)}%`);
+    }
+    if (sk.reflectPct && sk.reflectSec) {
+      v.reflectT = Math.max(v.reflectT || 0, sk.reflectSec);
+      v.reflectPct = Math.max(v.reflectPct || 0, sk.reflectPct);
+      if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, `🪞 สะท้อน ${Math.round(sk.reflectPct * 100)}%`);
+    }
+    if (sk.berserkImmuneSec) {
+      v.berserkImmuneT = Math.max(v.berserkImmuneT || 0, sk.berserkImmuneSec);
+      if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🔥 อมตะคลั่ง!');
+    }
+    if (sk.cdRefundAllPct) {
+      for (const mem of activeMembers) {
+        const mv = vs[mem.vsIdx];
+        if (!mv?.skCds) continue;
+        for (let si = 0; si < 3; si++) {
+          if (mv.skCds[si] > 0) mv.skCds[si] = Math.max(0, mv.skCds[si] * (1 - sk.cdRefundAllPct));
+        }
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.pop(m.x, m.z, `⏳ เร่ง CD ทีม -${Math.round(sk.cdRefundAllPct * 100)}%`);
+      }
+    }
+    if (sk.transformSec) {
+      v.hulkFormT = Math.max(v.hulkFormT || 0, sk.transformSec);
+      v.hulkScale = sk.transformScale || 1.52;
+      if (visible && !this.host.isFar()) {
+        this.host.pop(m.x, m.z, '💚 แปลงร่างยักษ์มรกต!');
+        this.host.fx.statusProcFx('hulkTransform', m.x, this.surfaceY + 0.5, m.z, 1.15);
+        this.host.sfx('proc_hulk', m.x, m.z, { vol: 0.85 });
+      }
+    }
+
+    const extraCrit = (sk.critBonus || 0) + (wProf.critBonus || 0) * 0.5 + catPerk.critBonus;
+    const targets = this.enemies.filter(
+      (e) => e.hp > 0 && Math.hypot(e.x - cx, e.z - cz) <= aoeR + (e.isBoss ? 0.9 : 0.2)
+    );
+    const soloBoost = sk.soloBossBoostPct && targets.length === 1 && targets[0].isBoss ? 1 + sk.soloBossBoostPct : 1;
+    const armorPenPct = Math.min(0.8, catPerk.armorPenPct + (sk.armorPenPct || 0));
+    const dotBasePower = this.host.getSkillPower(d) * teamAtkMul * berserkScale;
+
+    let totalDealt = 0;
+    let anyCrit = false;
+    for (let ti = 0; ti < targets.length; ti++) {
+      const t = targets[ti];
+      const bossMul = t.isBoss ? (sk.bossMul || 1) * (wProf.bossMul ? 1 + (wProf.bossMul - 1) * 0.5 : 1) : 1;
+      const res = this.damageEnemy(
+        t,
+        power * randRange(0.95, 1.12) * bossMul * soloBoost,
+        v,
+        true,
+        visible,
+        extraCrit,
+        {
+          guaranteeCrit: !!sk.guaranteeCrit,
+          armorPenPct,
+          critMulAdd: catPerk.critDmgAdd,
+          sk,
+          dotBasePower,
+          popDebuffs: ti === 0,
+        }
+      );
+      totalDealt += res.dealt;
+      if (res.isCrit) anyCrit = true;
+    }
+
+    if (sk.lifestealPct && totalDealt > 0) {
+      const lsHeal = Math.max(1, Math.round(totalDealt * sk.lifestealPct * catPerk.healMul));
+      d.hp = Math.min(mhp, d.hp + lsHeal);
+      if (d.cStats) d.cStats.heal += lsHeal;
+    }
+    if (sk.cdRefundOnCritPct && anyCrit && v.skCds && v.skCds[slotIdx] > 0) {
+      v.skCds[slotIdx] = Math.max(0, v.skCds[slotIdx] * (1 - sk.cdRefundOnCritPct));
+      if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '⚡ ลดคูลดาวน์คริ!');
+    }
+
+    // Brief sustain fallback on pure DPS ults that don't have built-in healing/shield/transform
+    const hasUtilityDefense = Boolean(
+      sk.selfHealPct || sk.teamHealPct || sk.regenPct || sk.lifestealPct || sk.shieldSec || sk.berserkImmuneSec || sk.transformSec
+    );
+    if (slotIdx === 2 && !hasUtilityDefense) {
+      const healAmt = Math.round(mhp * 0.1);
       d.hp = Math.min(mhp, d.hp + healAmt);
       if (d.cStats) d.cStats.heal += healAmt;
     }
@@ -1725,8 +2422,71 @@ export class AbyssRuntime {
     if (en.shieldT > 0) en.shieldT = Math.max(0, en.shieldT - dt);
     if (en.swingT > 0) en.swingT = Math.max(0, en.swingT - dt * 3.0);
     if (en.hurtT > 0) en.hurtT = Math.max(0, en.hurtT - dt);
+    if ((en.armorBreakT || 0) > 0) en.armorBreakT = Math.max(0, (en.armorBreakT || 0) - dt);
+    if ((en.vulnT || 0) > 0) en.vulnT = Math.max(0, (en.vulnT || 0) - dt);
+    if ((en.weakenT || 0) > 0) en.weakenT = Math.max(0, (en.weakenT || 0) - dt);
+    if ((en.markT || 0) > 0) en.markT = Math.max(0, (en.markT || 0) - dt);
+
+    // Tick DoTs (burn / bleed / poison) every 0.5s cleanly
+    const hasDot = (en.burnT || 0) > 0 || (en.bleedT || 0) > 0 || (en.poisonT || 0) > 0;
+    if (hasDot) {
+      en.dotTickAcc = (en.dotTickAcc || 0) + dt;
+      if ((en.burnT || 0) > 0) en.burnT = Math.max(0, (en.burnT || 0) - dt);
+      if ((en.bleedT || 0) > 0) en.bleedT = Math.max(0, (en.bleedT || 0) - dt);
+      if ((en.poisonT || 0) > 0) en.poisonT = Math.max(0, (en.poisonT || 0) - dt);
+      if (en.dotTickAcc >= 0.5) {
+        en.dotTickAcc -= 0.5;
+        const ownerV = en.dotOwnerVsIdx != null && en.dotOwnerVsIdx >= 0 ? vs[en.dotOwnerVsIdx] : null;
+        let dotDmg = 0;
+        let dotIcon = '🔥';
+        let dotKind: 'burn' | 'bleed' | 'poison' = 'burn';
+        if ((en.burnT || 0) > 0 && (en.burnDps || 0) > 0) {
+          dotDmg += en.burnDps! * 0.5;
+          dotIcon = '🔥';
+          dotKind = 'burn';
+        }
+        if ((en.bleedT || 0) > 0 && (en.bleedDps || 0) > 0) {
+          dotDmg += en.bleedDps! * 0.5;
+          if (!((en.burnT || 0) > 0)) {
+            dotIcon = '🩸';
+            dotKind = 'bleed';
+          }
+        }
+        if ((en.poisonT || 0) > 0 && (en.poisonDps || 0) > 0) {
+          dotDmg += en.poisonDps! * 0.5;
+          if (!((en.burnT || 0) > 0) && !((en.bleedT || 0) > 0)) {
+            dotIcon = '☠️';
+            dotKind = 'poison';
+          }
+        }
+        if (dotDmg >= 1) {
+          const applied = Math.max(1, Math.round(dotDmg));
+          en.hp = Math.max(0, en.hp - applied);
+          if (ownerV?.sx) {
+            const cs = (ownerV.sx.cStats ||= { dmg: 0, taken: 0, heal: 0, combatSec: 0 });
+            cs.dmg += applied;
+          }
+          if (visible && !this.host.isFar()) {
+            this.host.fx.statusProcFx(dotKind, en.x, this.surfaceY + (en.isBoss ? 0.95 : 0.5), en.z, en.isBoss ? 1.0 : 0.78);
+            this.host.dmg(en.x, this.surfaceY + (en.isBoss ? 2.1 : 1.1), en.z, `${dotIcon}${applied.toLocaleString('en')}`, 'skill');
+          }
+          if (en.hp <= 0) {
+            this.onEnemyKilled(en, ownerV ?? null, visible);
+            return;
+          }
+        }
+      }
+    }
+
+    if ((en.stunT || 0) > 0) {
+      en.stunT = Math.max(0, (en.stunT || 0) - dt);
+      en.vx = 0;
+      en.vz = 0;
+      return;
+    }
 
     const def = ABYSS_MONSTERS[en.kind];
+    const weakenMul = (en.weakenT || 0) > 0 ? Math.max(0.45, 1 - (en.weakenPct || 0)) : 1;
 
     // Find closest living squad member
     let target: AbyssSquadMember | null = null;
@@ -1767,7 +2527,7 @@ export class AbyssRuntime {
           for (const m of this.squad.values()) {
             if (m.downT > 0) continue;
             if (Math.hypot(m.x - en.x, m.z - en.z) <= 5.2) {
-              this.damageDisciple(m, vs[m.vsIdx], en.atk * 1.15, visible);
+              this.damageDisciple(m, vs[m.vsIdx], en.atk * 1.15 * weakenMul, visible, en);
             }
           }
         }
@@ -1776,13 +2536,20 @@ export class AbyssRuntime {
       if (targetD > def.atkRange) {
         const dx = target.x - en.x;
         const dz = target.z - en.z;
+        const [ux, uz] = this.steerAroundAltar(
+          en.x,
+          en.z,
+          dx / targetD,
+          dz / targetD,
+          ABYSS_ALTAR_RADIUS + 0.65
+        );
         const step = Math.min(targetD - def.atkRange * 0.85, def.moveSpeed * dt);
-        const next = this.clampToIsland(en.x + (dx / targetD) * step, en.z + (dz / targetD) * step, 0.7);
+        const next = this.clampToIsland(en.x + ux * step, en.z + uz * step, 0.7);
         en.vx = (next.x - en.x) / Math.max(0.001, dt);
         en.vz = (next.z - en.z) / Math.max(0.001, dt);
         en.x = next.x;
         en.z = next.z;
-        en.yaw += clampAngleDiff(en.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+        en.yaw += clampAngleDiff(en.yaw, Math.atan2(ux, uz)) * Math.min(1, dt * 8);
       } else {
         en.vx = 0;
         en.vz = 0;
@@ -1791,7 +2558,7 @@ export class AbyssRuntime {
           en.atkCd = def.atkCd;
           en.swingT = 1.0;
           const isWyvernCrit = en.kind === 'ember_wyvern' && Math.random() < 0.25;
-          this.damageDisciple(target, vs[target.vsIdx], en.atk * (isWyvernCrit ? 1.4 : 1.0), visible);
+          this.damageDisciple(target, vs[target.vsIdx], en.atk * (isWyvernCrit ? 1.4 : 1.0) * weakenMul, visible, en);
         }
       }
       return;
@@ -1823,18 +2590,87 @@ export class AbyssRuntime {
     m: AbyssSquadMember,
     v: VillagerEntity | undefined,
     rawDmg: number,
-    visible: boolean
+    visible: boolean,
+    attacker?: AbyssEnemyRuntime
   ): void {
     const d = v?.sx;
     if (!v || !d || m.downT > 0 || d.hp <= 0) return;
     if ((v.berserkImmuneT || 0) > 0) return;
+    const mc = this.host.getManualControl();
+    if (mc.active && mc.dashT > 0 && mc.vsIdx === m.vsIdx) {
+      if (visible && !this.host.isFar()) {
+        this.host.fx.jumpWind(m.x, this.surfaceY + 0.05, m.z, 0x9ef6ff, 0.56, 'takeoff');
+        this.host.dmg(m.x, this.surfaceY + 0.96, m.z, '💨 พริ้วหลบ 0', 'skill');
+      }
+      return;
+    }
+
+    const defProf = this.host.getDefenseProfile(d);
+    const dodgeChance = Math.min(0.75, defProf.dodgeChance + ((v.dodgeBuffT || 0) > 0 ? v.dodgeBuffPct || 0 : 0));
+    if (Math.random() < dodgeChance) {
+      if (v.av2) v.av2.dodgeT = 0.24;
+      if (visible && !this.host.isFar()) {
+        this.host.dmg(m.x, this.surfaceY + 0.96, m.z, '💨 หลบหลีก!', 'skill');
+      }
+      return;
+    }
+
+    let guardBrokenMul = 1.0;
+    if ((v.guardT || 0) > 0) {
+      v.guardT = 0;
+      v.guardCd = defProf.guardCd;
+      v.guardCdMax = defProf.guardCd;
+      v.guardDur = defProf.guardDur;
+      if (v.av2) {
+        v.av2.guardT = 0;
+        v.av2.guardCd = defProf.guardCd;
+        v.av2.guardCdMax = defProf.guardCd;
+        v.av2.guardDur = defProf.guardDur;
+      }
+      if (v.atkMove?.name === '🛡️ ตั้งท่าป้องกัน') v.atkMove = null;
+      const gKey = `g:${m.vsIdx}`;
+      const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
+      if (Math.random() < defProf.guardChance) {
+        if (v.av2) v.av2.guardDeflectT = 0.28;
+        if (visible && !this.host.isFar()) {
+          this.host.fx.guardDeflectCross(m.x, this.surfaceY, m.z, gCol, m.yaw, gKey);
+          this.host.fx.hitImpact(m.x, this.surfaceY + 0.48, m.z, gCol, 0.86, m.yaw);
+          this.host.fx.flash(m.x, this.surfaceY + 0.5, m.z, 0xfff3b0, 0.55, 0.22);
+          this.host.sfx('shield', m.x, m.z, { vol: 0.78, pitch: 1.24 });
+          this.host.dmg(m.x, this.surfaceY + 1.05, m.z, '🛡️ ปัดป้อง 0', 'skill');
+        } else {
+          this.host.fx.cancelGuardBarrier(gKey);
+        }
+        if (attacker && attacker.hp > 0) {
+          attacker.stunT = Math.max(attacker.stunT || 0, attacker.isBoss ? 1.4 : 1.2);
+          if (visible && !this.host.isFar()) {
+            this.host.dmg(attacker.x, this.surfaceY + (attacker.isBoss ? 2.1 : 1.25), attacker.z, '💫 มึนงง!', 'skill');
+          }
+          if (d.ln === 10) {
+            const cAtk = this.host.getCombatAtk(d) * (this.hasActiveTeamAtkBuff() ? 1.28 : 1);
+            this.damageEnemy(attacker, cAtk * 0.95, v, true, visible, 0.15);
+          }
+        }
+        return;
+      }
+      this.host.fx.cancelGuardBarrier(gKey);
+      guardBrokenMul = 0.45;
+    }
+
     const eff = this.host.getEffectiveStats(d);
     const mitigation = 100 / (100 + Math.max(0, eff[2] * 0.9));
-    const guardMul = (v.guardT || 0) > 0 ? 0.35 : (v.shieldT || 0) > 0 ? 0.6 : 1.0;
-    const finalDmg = Math.max(1, Math.round(rawDmg * mitigation * guardMul * randRange(0.9, 1.1)));
+    const shieldMul = (v.shieldT || 0) > 0 ? 0.6 : 1.0;
+    const finalDmg = Math.max(1, Math.round(rawDmg * mitigation * guardBrokenMul * shieldMul * randRange(0.9, 1.1)));
     d.hp = Math.max(0, d.hp - finalDmg);
     const cs = (d.cStats ||= { dmg: 0, taken: 0, heal: 0, combatSec: 0 });
     cs.taken += finalDmg;
+    if (v.av2) v.av2.hurtT = 0.16;
+
+    if ((v.reflectT || 0) > 0 && (v.reflectPct || 0) > 0 && attacker && attacker.hp > 0) {
+      const reflDmg = Math.max(1, Math.round(finalDmg * (v.reflectPct || 0)));
+      this.damageEnemy(attacker, reflDmg, v, true, visible);
+    }
+
     if (visible && !this.host.isFar()) {
       this.host.dmg(m.x, this.surfaceY + 1.05, m.z, `-${finalDmg}`, 'enemy');
     }
@@ -1846,38 +2682,157 @@ export class AbyssRuntime {
     time: number,
     jumpY: number,
     isManual = false,
-    v?: VillagerEntity
+    v?: VillagerEntity,
+    mc?: ManualControlState,
+    dt = 0.016
   ): void {
     const spd = Math.hypot(m.vx, m.vz);
+    const moving = spd > 0.15;
+    const isGuard = (v?.guardT || 0) > 0;
     const showWeapon =
       m.downT <= 0 &&
-      (!isManual || (m.swT || 0) > 0 || (v?.guardT || 0) > 0 || (m.weaponHoldT || 0) > 0);
+      (!isManual || (m.swT || 0) > 0 || isGuard || (m.weaponHoldT || 0) > 0);
     if (rig.sw) rig.sw.visible = showWeapon;
     if (rig.swL) rig.swL.visible = showWeapon;
+
     if (m.downT > 0) {
       if (rig.body) {
         rig.body.position.y = -0.32;
-        rig.body.rotation.x = 0.52;
+        rig.body.rotation.set(0.52, 0, 0);
       }
-      rig.leg[0].rotation.x = -0.9;
-      rig.leg[1].rotation.x = 0.7;
-      rig.arm[0].rotation.x = -0.3;
-      rig.arm[1].rotation.x = -0.3;
+      rig.grp.rotation.z = 0;
+      rig.leg[0].rotation.set(-0.9, 0, 0);
+      rig.leg[1].rotation.set(0.7, 0, 0);
+      rig.arm[0].rotation.set(-0.3, 0, 0);
+      rig.arm[1].rotation.set(-0.3, 0, 0);
       return;
     }
-    const stride = spd > 0.15 && jumpY <= 0.05 ? Math.sin(m.walkPhase) * 0.62 : 0;
-    const swing = m.swingT > 0 ? Math.sin(m.swingT * Math.PI) : 0;
-    if (rig.body) {
-      rig.body.position.y = jumpY <= 0.05 ? Math.abs(stride) * 0.06 + Math.sin(time * 2.6) * 0.015 : 0.04;
-      rig.body.rotation.x = swing * 0.24 + (spd > 0.2 ? 0.1 : 0);
+
+    const stride = moving && jumpY <= 0.05 ? Math.sin(m.walkPhase) * 0.62 : 0;
+    const pose: ManualMotionPoseTarget & { swy: number; swz: number } = {
+      lx: stride,
+      rx: -stride,
+      lz0: 0,
+      lz1: 0,
+      a0: -stride * 0.65,
+      a1: stride * 0.65,
+      az0: -0.08,
+      az1: 0.08,
+      ay0: 0,
+      ay1: 0,
+      ea0: moving ? -0.28 : -0.14,
+      ea1: moving ? -0.28 : -0.14,
+      ln: moving ? 0.11 : 0.02 + Math.sin(time * 2.1) * 0.02,
+      tw: 0,
+      y: moving ? Math.abs(stride) * 0.045 : Math.sin(time * 2.6) * 0.014,
+      wr: 1.08,
+      swy: 0,
+      swz: 0,
+    };
+
+    let capeFlare = moving ? 0.22 : 0.06;
+    let airRollZ = 0;
+
+    if (isManual && mc && mc.dashT > 0 && (m.swT || 0) <= 0.005) {
+      const dashU = Math.min(
+        1,
+        Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION))
+      );
+      const dashRes = evalManualDashPose(dashU, pose);
+      capeFlare = dashRes.capeFlare;
+    } else if (isManual && mc && (jumpY > 0.005 || mc.jumpT > 0)) {
+      const airRes = evalManualAirPose(
+        {
+          airTime: time,
+          jumpCount: mc.jumpCount,
+          jumpPhaseT: mc.jumpPhaseT,
+          jumpVy: mc.jumpVy,
+          gliding: mc.gliding,
+          glideBlend: mc.glideBlend,
+          mvI: moving || Math.hypot(mc.moveX, mc.moveZ) > 0.06,
+          applyArms: (m.swT || 0) <= 0.005,
+          glideBank: mc.glideBank,
+          glideAirSpeed: mc.glideAirSpeed,
+          glideOpenT: mc.glideOpenT,
+        },
+        pose
+      );
+      capeFlare = airRes.capeFlare;
+      airRollZ = airRes.rz;
     }
-    rig.leg[0].rotation.x = jumpY > 0.05 ? -0.35 : stride;
-    rig.leg[1].rotation.x = jumpY > 0.05 ? 0.25 : -stride;
-    rig.arm[0].rotation.x = -stride * 0.65 - swing * 0.55;
-    rig.arm[1].rotation.x = stride * 0.65 - swing * 1.45;
+
+    if (m.swingT > 0) {
+      const swing = Math.sin(m.swingT * Math.PI);
+      const isChargedOrSkill =
+        !!m.pendingCharge || (m.pendingSkillIdx != null && m.pendingSkillIdx >= 0);
+      const dir = (m.comboStep || 1) === 2 ? -1 : 1;
+      const keepWalkLegs = isManual && moving && jumpY <= 0.005;
+      const walkLx = pose.lx;
+      const walkRx = pose.rx;
+      pose.ln = Math.max(pose.ln, swing * (isChargedOrSkill ? 0.34 : 0.24));
+      pose.tw = (isChargedOrSkill ? 0.56 : 0.38) * swing * dir;
+      pose.a0 = -0.58 - swing * 0.48;
+      pose.a1 = -0.45 - swing * (isChargedOrSkill ? 1.55 : 1.25);
+      pose.az0 = 0.24 * swing;
+      pose.az1 = -0.28 * swing * dir;
+      pose.ea0 = -0.45 - swing * 0.32;
+      pose.ea1 = -0.28 - swing * 0.25;
+      pose.wr = 1.05 + swing * (isChargedOrSkill ? 0.72 : 0.48);
+      pose.swy = 0.42 * swing * dir;
+      pose.swz = -0.35 * swing * dir;
+      capeFlare = Math.max(capeFlare, isChargedOrSkill ? 0.42 : 0.26);
+      if (keepWalkLegs) {
+        pose.lx = walkLx;
+        pose.rx = walkRx;
+      }
+    } else if (isGuard) {
+      const deflect = (v?.av2?.guardDeflectT || 0) > 0
+        ? Math.sin(Math.min(1, (v?.av2?.guardDeflectT || 0) / 0.28) * Math.PI)
+        : 0;
+      const walkLx = pose.lx;
+      const walkRx = pose.rx;
+      pose.tw = 0.34 - deflect * 0.24;
+      pose.ln = 0.12 - deflect * 0.18;
+      pose.y = -0.07 - deflect * 0.03;
+      pose.a0 = -0.88 - deflect * 0.14;
+      pose.a1 = -1.12 - deflect * 0.2;
+      pose.az0 = 0.38;
+      pose.az1 = -0.52 + deflect * 0.25;
+      pose.ay0 = 0.26;
+      pose.ay1 = -0.24;
+      pose.ea0 = -0.42;
+      pose.ea1 = -0.32;
+      pose.wr = 1.42;
+      pose.swy = 0.58 - deflect * 0.2;
+      pose.swz = 0.45 + deflect * 0.18;
+      capeFlare = Math.max(capeFlare, 0.24 + deflect * 0.24);
+      if (moving && jumpY <= 0.005) {
+        pose.lx = walkLx;
+        pose.rx = walkRx;
+      }
+    }
+
+    rig.grp.rotation.z = airRollZ;
+    rig.leg[0].rotation.set(pose.lx, 0, pose.lz0 || 0);
+    rig.leg[1].rotation.set(pose.rx, 0, pose.lz1 || 0);
+    rig.arm[0].rotation.set(pose.a0, pose.ay0 || 0, pose.az0 || 0);
+    rig.arm[1].rotation.set(pose.a1, pose.ay1 || 0, pose.az1 || 0);
+    if (rig.forearm?.[0]) rig.forearm[0].rotation.set(pose.ea0 || 0, 0, 0);
+    if (rig.forearm?.[1]) rig.forearm[1].rotation.set(pose.ea1 || 0, 0, 0);
+    if (rig.sw) rig.sw.rotation.set(pose.wr ?? 1.08, pose.swy || 0, pose.swz || 0);
+    if (rig.swL) rig.swL.rotation.set(pose.wr ?? 1.08, -(pose.swy || 0), -(pose.swz || 0));
+    if (rig.body) {
+      rig.body.rotation.set(pose.ln, pose.tw || 0, 0);
+      rig.body.position.y = Math.max(pose.y, computeAvatarMinBodyY(pose.ln, pose.lx, pose.rx, !!rig.master));
+    }
+    if (rig.cp) {
+      rig.cpk = (rig.cpk || 0) + (capeFlare - (rig.cpk || 0)) * Math.min(1, Math.max(0.01, dt) * 7);
+      rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (moving ? 5.6 : 1.7) + m.vsIdx) * 0.04;
+    }
     if (rig.blob) {
       rig.blob.visible = true;
       rig.blob.position.y = 0.014 - jumpY / 0.37;
+      rig.blob.scale.setScalar(0.84 * Math.max(0.3, 1 - jumpY * 0.35));
     }
   }
 

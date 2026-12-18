@@ -1274,6 +1274,9 @@ export class SkySectEngine {
         this.emitHud();
         return { ok: true, msg: '🌑 วาร์ปสู่เกาะสุริยคราสแล้ว' };
       },
+      onRescueAbyssHero: (vsIdx, x, z) => {
+        this.abyss?.setSquadMemberPos(vsIdx, x, z);
+      },
     });
 
     const selfEngine = this;
@@ -1295,6 +1298,7 @@ export class SkySectEngine {
       getEffectiveStats: (d) => this.sect.getEffectiveStats(d),
       getCombatAtk: (d, eff) => this.sect.getCombatAtkStat(d, eff),
       getSkillPower: (d, eff) => this.sect.getSkillPowerStat(d, eff),
+      getDefenseProfile: (d) => this.sect.getDiscipleDefenseProfile(d),
       maxHpOf: (d) => this.sect.maxHpOf(d),
       grantExp: (v, gain) => this.sect.grantDiscipleExp(v, gain),
       autoLootGear: (item, prefV) => this.sect.autoLootAndEquipGear(item, prefV, { silent: true }),
@@ -4031,7 +4035,7 @@ export class SkySectEngine {
         this.triggerManualEdgeCross();
         return;
       }
-      if (st?.locKind === 'abyss' && !st.inRange && st.workAction) {
+      if (st?.locKind === 'abyss' && st.workAction && !st.inRange) {
         if (this.abyss.triggerNearestInteract(mc.vsIdx)) {
           this._frameManualRangeValid = false;
           this.emitHud();
@@ -4098,6 +4102,7 @@ export class SkySectEngine {
         towerPv.chargeSeq = null;
         towerPv.pendingCharge = false;
       }
+      this.abyss?.cancelManualAttack?.(mc.vsIdx);
     }
     if (mc.bufferedAction === 'dash') {
       clearManualBuffer(mc);
@@ -4161,6 +4166,13 @@ export class SkySectEngine {
     }
     if (v?.carry) {
       this.toast('🏭 นำทรัพยากรไปส่งที่หอคลังแปรรูปก่อน!');
+      return;
+    }
+    if (v?.sx?.st === 'abyss') {
+      if (this.abyss.triggerNearestInteract(mc.vsIdx)) {
+        this._frameManualRangeValid = false;
+        this.emitHud();
+      }
       return;
     }
     const res = this.sect.startManualEdgeCross(mc.vsIdx);
@@ -4658,6 +4670,21 @@ export class SkySectEngine {
       this.emitHud();
       this.saveGame(false);
     }
+    return res;
+  }
+
+  public getWeakerVaultItemIds(slot?: GearSlot): string[] {
+    return this.sect.getWeakerVaultItemIds(slot);
+  }
+
+  public salvageWeakerVault(slot?: GearSlot): { count: number; total: number } {
+    const res = this.sect.salvageWeakerVault(slot);
+    if (res.count <= 0) {
+      this.toast('ไม่มีอุปกรณ์ที่อ่อนกว่าให้ขายในคลัง');
+      return { count: 0, total: 0 };
+    }
+    this.emitHud();
+    this.saveGame(false);
     return res;
   }
 
@@ -5159,10 +5186,10 @@ export class SkySectEngine {
         }
         if (prevFollowV !== this.sect.v || (this.sect.v === 1 && prevFollowVi !== this.sect.vi)) {
           if (
-            !this.world.manualControl.active &&
-            ((prevFollowV === 1) !== (this.sect.v === 1) ||
-              (prevFollowV === 3) !== (this.sect.v === 3) ||
-              (this.sect.v === 1 && prevFollowVi !== this.sect.vi))
+            (prevFollowV === 3) !== (this.sect.v === 3) ||
+            (!this.world.manualControl.active &&
+              ((prevFollowV === 1) !== (this.sect.v === 1) ||
+                (this.sect.v === 1 && prevFollowVi !== this.sect.vi)))
           ) {
             this.clearZoneOverlays();
           }
@@ -5389,7 +5416,7 @@ export class SkySectEngine {
         };
       }
       const nearInt = this.abyss.getNearbyInteract(hx, hz);
-      if (nearInt && nearInt.dist <= 2.75 && (!inRange || nearInt.dist <= 1.85)) {
+      if (nearInt) {
         workAction = {
           kind: 'job',
           icon: nearInt.icon,
@@ -5679,7 +5706,10 @@ export class SkySectEngine {
     const isCarrying = !!st.deliverPos;
     const isCloseEdge =
       !isCarrying && !!st.edgeJump && !st.edgeJump.crossing && (st.locKind === 'sect' || !st.inRange);
-    const isCloseWork = !isCloseEdge && st.locKind === 'sect' && !!st.workAction;
+    const isCloseWork =
+      !isCloseEdge &&
+      (st.locKind === 'sect' || (st.locKind === 'abyss' && !st.inRange)) &&
+      !!st.workAction;
     const r = isCarrying
       ? st.deliverPos!.inRange
         ? 1.55
