@@ -1,0 +1,4491 @@
+/* =========================================================
+   Tap-to-Open Detail Views & Crisp White Info Theme
+   Scoped strictly to modal roots so 3D-world HUD stays dark glass.
+   ========================================================= */
+
+.ov,
+.lineageDockWrap {
+  --ui-bg-glass: #fffdf8;
+  --ui-bg-card: #fffdf8;
+  --ui-bg-surface: #f7f0e2;
+  --ui-bg-inset: #efe5d1;
+  --ui-border-subtle: #e2cfa9;
+  --ui-border-med: #c8a66b;
+  --ui-border-strong: #9c530c;
+  --ui-gold: #8c4a0a;
+  --ui-text: #2a1d0f;
+  --ui-text-muted: #67523b;
+}
+
+/* ---- Soft Warm Inkwood Backdrops ---- */
+.ov {
+  background: rgba(38, 28, 16, 0.54);
+}
+
+/* ---- Primary Modal Shells ---- */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card.cardSteady,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockPill {
+  background: #fffdf8;
+  background-image: none;
+  color: #2a1d0f;
+  border: 1.5px solid #c9a66b;
+  box-shadow: 0 20px 48px rgba(46, 28, 8, 0.22), 0 4px 12px rgba(46, 28, 8, 0.08);
+  text-shadow: none;
+}
+
+.lineageDockWrap .lineageDockCard,
+.lineageDockWrap .lineageDockPill {
+  box-shadow: 0 10px 26px rgba(46, 28, 8, 0.18);
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardHead {
+  background: linear-gradient(180deg, #fbf4e6 0%, #f3e6cc 100%);
+  border-bottom-color: #d6b984;
+  color: #2a1d0f;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardFoot {
+  background: linear-gradient(180deg, #faf2e2 0%, #f2e4c9 100%);
+  border-top-color: #d6b984;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h1,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h2,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h3,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h4 {
+  color: #2a1d0f;
+  text-shadow: none;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card p {
+  color: #3a2a19;
+  text-shadow: none;
+}
+
+/* ---- Close Button & Scrollbars ---- */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .modalCloseX,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockMinBtn,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockCloseBtn {
+  background: #f2e6cf;
+  border: 1px solid #c9a66b;
+  color: #46321d;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .modalCloseX:hover,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockMinBtn:hover,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockCloseBtn:hover {
+  background: #fde8e5;
+  border-color: #d96b5c;
+  color: #8f2217;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardBody {
+  scrollbar-color: #cbb082 transparent;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardBody::-webkit-scrollbar-thumb {
+  background: #cbb082;
+}
+
+/* =========================================================
+   New Tap-to-Open List & Detail View Layouts
+   ========================================================= */
+
+/* ---- Lightweight Tables (White Theme) ---- */
+
+/* ---- Modal-wide Gacha Summon Ritual Overlay ---- */
+
+/* =========================================================
+   Buttons, Segmented Tabs & Form Controls (Sky Sect Scroll Theme)
+   ========================================================= */
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn {
+  background: linear-gradient(180deg, #b86214 0%, #8f470a 100%);
+  border: 1px solid #803c07;
+  color: #fffdf7;
+  text-shadow: none;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #9c4e0d 0%, #753806 100%);
+  border-color: #632f04;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn:disabled {
+  background: #ede3cf;
+  border-color: #d6c29d;
+  color: #826e54;
+  opacity: 1;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec {
+  background: #fffdf8;
+  border: 1px solid #c9a66b;
+  color: #3a2a19;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec:hover,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec:hover:not(:disabled) {
+  background: #f5ebd7;
+  border-color: #a98142;
+  color: #2a1d0f;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec.sm.isDanger {
+  background: #fdeceb;
+  border-color: #e6958e;
+  color: #9e2318;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec.sm.isDanger:hover {
+  background: #fbd9d6;
+  border-color: #cf4e41;
+  color: #7d1910;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isDangerSolid {
+  background: #b53224;
+  border-color: #8e2116;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isInstallSettings {
+  background: #176985;
+  border-color: #0f4e64;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isInstallSettings:hover {
+  background: #0f4e64;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isUpdateSettingsReady {
+  background: #0e7657;
+  border-color: #085941;
+  color: #ffffff;
+}
+
+/* Primary & Secondary Dock Pull/Action Buttons */
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn:disabled:not(.isSummoning) {
+  background: #efe6d4;
+  border-color: #d8c49e;
+  color: #826e54;
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* Segmented Navigation Tabs */
+.ov .tabs {
+  background: #efe4ce;
+  border: 1px solid #d6bc8b;
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.ov .tabs button {
+  background: transparent;
+  border-color: transparent;
+  color: #5c4832;
+  box-shadow: none;
+}
+
+.ov .tabs button:hover {
+  background: rgba(255, 253, 246, 0.65);
+  color: #2a1d0f;
+}
+
+.ov .tabs button.on {
+  background: #fffdf8;
+  border-color: #c9a66b;
+  color: #2a1d0f;
+  box-shadow: 0 1px 2px rgba(74, 48, 16, 0.1);
+}
+
+/* Filter Chips, Selects, Steppers, Gender Button, Pagers */
+.ov .pg button,
+.ov .heroGenderBtn,
+.ov .au button,
+.lineageDockWrap .lineageDockWatchBtn {
+  background: #fffdf8;
+  border: 1px solid #c9a66b;
+  color: #3a2a19;
+  box-shadow: none;
+}
+
+.ov .heroGenderBtn:hover {
+  background: #f5ebd7;
+  border-color: #a98142;
+  color: #2a1d0f;
+}
+
+.ov .pg button.on,
+.ov .au button.on {
+  background: #fef4d6;
+  border-color: #c87a12;
+  color: #8c4a0a;
+}
+
+/* =========================================================
+   Shared Surfaces, Sections & Cards (White Theme)
+   ========================================================= */
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .au,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .lineageSuspenseReel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .pwaGuideAppRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sg div {
+  background: #faf3e4;
+  background-image: none;
+  border-color: #dec697;
+  color: #2a1d0f;
+  box-shadow: none;
+}
+
+/* Nested boxes inside #f6f7f9 cards stay crisp #ffffff for clear hierarchy */
+
+/* Tinted status variants */
+
+.ov .lineageReelCell.isActive {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #111827;
+}
+
+/* Blacksmith / Stage Scrim */
+
+/* Progress Tracks & Badges */
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .lineageDockBarTrack,
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .lineageDockPillTrack {
+  background: #e5d5b3;
+  border-color: #cca868;
+}
+
+/* Gacha Reveal Spread Cards */
+
+.lineageDockWrap .lineageDockAvatar {
+  background: #f8f0df;
+  border-color: #c9a66b;
+}
+
+/* =========================================================
+   Typography & Semantic Text Colors (WCAG AA on White)
+   ========================================================= */
+
+/* Primary dark text */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockTitle b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideAppInfo b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideSteps b {
+  color: #2a1d0f;
+}
+
+/* Secondary / muted slate text */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockBadge,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockPillOpen small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockSub,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockTimer,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageQueueTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideAppInfo span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideSteps,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyStarGlyph {
+  color: #4b5563;
+}
+
+/* Amber / Gold accent ink */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockTimer.isSuspense,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyStarGlyph.isLit {
+  color: #92400e;
+}
+
+/* Green / Success ink */
+
+/* Sky / Azure / Info ink */
+
+/* Violet / Special / Ultimate ink */
+
+/* Red / Danger / Lack / Warning ink */
+
+/* =========================================================
+   Responsive Detail View Tuning (Portrait & Compact Screens)
+   ========================================================= */
+
+/* =========================================================
+   Unified Sky Sect Celestial Scroll & Jade-Bronze Menu System (.sm*)
+   Warm sunlit parchment, antique bronze trim, zero pill clutter.
+   ========================================================= */
+
+:root {
+  --chrome-bg: linear-gradient(180deg, rgba(254, 250, 241, 0.96) 0%, rgba(244, 234, 214, 0.96) 100%);
+  --chrome-bg-solid: linear-gradient(180deg, #fefaf1 0%, #f3e8d1 100%);
+  --chrome-bg-flat: #f6edd9;
+  --chrome-border: #c6a05d;
+  --chrome-border-soft: #dfc593;
+  --chrome-ink: #2b1d10;
+  --chrome-muted: #67523a;
+  --chrome-shadow: 0 8px 24px rgba(44, 27, 8, 0.18), 0 1px 3px rgba(44, 27, 8, 0.09);
+  --chrome-inset: inset 0 1px 0 rgba(255, 253, 245, 0.94);
+  --accent-pri: #b25d12;
+  --accent-pri-h: #8c440a;
+  --accent-ok: #0e7657;
+  --accent-ok-h: #085941;
+  --accent-info: #176985;
+  --accent-info-h: #0f4e64;
+  --accent-danger: #b53224;
+  --accent-danger-h: #8e2116;
+}
+
+@keyframes smFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ov {
+  background: rgba(38, 28, 16, 0.54);
+}
+
+.ov .smCard,
+.ov .smCard.isWide {
+  position: relative;
+  width: min(780px, calc(100vw - 16px));
+  height: min(600px, calc(100dvh - 18px));
+  max-height: calc(100dvh - 14px);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fffdf8;
+  color: var(--chrome-ink);
+  border: 1.5px solid var(--chrome-border);
+  box-shadow: 0 22px 52px rgba(44, 27, 8, 0.26), 0 4px 14px rgba(44, 27, 8, 0.1);
+  font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  text-shadow: none;
+}
+
+.ov .smCard.isRosterCard,
+.ov .smCard.isRecruitCard {
+  width: min(940px, calc(100vw - 18px));
+  height: min(680px, calc(100dvh - 18px));
+  max-height: calc(100dvh - 16px);
+}
+
+.ov .smCard * {
+  box-sizing: border-box;
+  text-shadow: none;
+}
+
+/* Header (matches floating Sky Sect scroll HUD chrome) */
+.ov .smHead,
+.smSheet .smHead {
+  flex-shrink: 0;
+  padding: 10px 14px 9px;
+  background: var(--chrome-bg-solid);
+  border-bottom: 1px solid var(--chrome-border);
+  box-shadow: var(--chrome-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ov .smHeadRow,
+.smSheet .smHeadRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.ov .smHeadLeft,
+.smSheet .smHeadLeft {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.ov .smHeadLeft.isCenter,
+.smSheet .smHeadLeft.isCenter {
+  align-items: center;
+}
+
+.ov .smSectEmblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1.5px solid #c69a49;
+  box-shadow: 0 2px 5px rgba(74, 48, 16, 0.16);
+  flex-shrink: 0;
+}
+
+.ov .smSectHeadText {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ov .smTitle,
+.smSheet .smTitle {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--chrome-ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ov .smMeta,
+.smSheet .smMeta {
+  font-size: 11.6px;
+  font-weight: 600;
+  color: var(--chrome-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smHeadRight,
+.smSheet .smHeadRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ov .smClose,
+.smSheet .smClose {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #c49c57;
+  background: linear-gradient(180deg, #fffdf8 0%, #f0e1c2 100%);
+  color: #3a2a19;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 245, 0.9), inset 0 -1.5px 0 rgba(160, 120, 56, 0.18), 0 1px 2px rgba(44, 27, 8, 0.08);
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.ov .smClose:hover,
+.smSheet .smClose:hover {
+  background: linear-gradient(180deg, #fff5f4 0%, #f9dad6 100%);
+  border-color: #d96b5c;
+  color: #8f2217;
+}
+
+.ov .smClose:active,
+.smSheet .smClose:active {
+  transform: scale(0.94);
+}
+
+/* Top Flat Tabs (merged cleanly into scroll body) */
+.ov .smTabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0 -14px -10px;
+  padding: 0 10px;
+}
+
+.ov .smTab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 33px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: #5c4832;
+  font: inherit;
+  font-size: 12.2px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.ov .smTab:hover:not(.on) {
+  color: #2a1d0f;
+  background: rgba(255, 253, 246, 0.58);
+}
+
+.ov .smTab.on {
+  background: linear-gradient(180deg, #fffdf8 0%, #fcf6e8 100%);
+  color: #8c440a;
+  border-color: var(--chrome-border);
+  border-bottom: 2.5px solid #b25d12;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.ov .smTabCount {
+  font-size: 9.8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: #b53224;
+  color: #ffffff;
+}
+
+.ov .smTabCount.isSoft {
+  background: #f9e29c;
+  color: #753806;
+}
+
+/* Segmented Control (functional filter/view toggle) */
+.ov .smSeg,
+.smSheet .smSeg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2.5px;
+  border-radius: 9px;
+  background: #efe2c9;
+  border: 1px solid #cfa968;
+  box-shadow: inset 0 1px 2px rgba(74, 48, 16, 0.1);
+  max-width: 100%;
+}
+
+.ov .smSeg.isFull,
+.smSheet .smSeg.isFull {
+  display: flex;
+  width: 100%;
+}
+
+.ov .smSeg.isFull > button,
+.smSheet .smSeg.isFull > button {
+  flex: 1 1 0;
+}
+
+.ov .smSeg > button,
+.smSheet .smSeg > button {
+  height: 27px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6.5px;
+  background: transparent;
+  color: #4f3d28;
+  font: inherit;
+  font-size: 11.4px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ov .smSeg > button:hover:not(:disabled):not(.on),
+.smSheet .smSeg > button:hover:not(:disabled):not(.on) {
+  background: rgba(255, 253, 246, 0.72);
+  color: #2a1d0f;
+}
+
+.ov .smSeg > button.on,
+.smSheet .smSeg > button.on {
+  background: linear-gradient(180deg, #cf761d 0%, #9f4f0b 100%);
+  border-color: #7c3b06;
+  color: #fffaf0;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 212, 0.38), 0 1px 2px rgba(74, 38, 6, 0.24);
+}
+
+.ov .smSeg > button.hasReady:not(.on),
+.smSheet .smSeg > button.hasReady:not(.on) {
+  background: rgba(230, 249, 238, 0.85);
+  border-color: rgba(16, 132, 92, 0.38);
+  color: #0b5d40;
+}
+
+.ov .smSegBadge,
+.smSheet .smSegBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3.5px;
+  border-radius: 5px;
+  font-size: 9.4px;
+  font-weight: 800;
+  line-height: 1;
+  background: #b53224;
+  color: #ffffff;
+}
+
+.ov .smSeg > button.on .smSegBadge,
+.smSheet .smSeg > button.on .smSegBadge {
+  background: rgba(255, 255, 255, 0.94);
+  color: #8c3f08;
+}
+
+.ov .smSeg > button:disabled,
+.smSheet .smSeg > button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Body & Footer */
+.ov .smBody,
+.smSheet .smBody {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #cbb082 transparent;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.ov .smBody > *,
+.smSheet .smBody > * {
+  flex-shrink: 0;
+}
+
+/* Footer (matches floating HUD chrome, locked height) */
+.ov .smFoot,
+.smSheet .smFoot {
+  flex-shrink: 0;
+  height: 54px;
+  min-height: 54px;
+  padding: 8px 14px 9px;
+  border-top: 1px solid var(--chrome-border);
+  background: var(--chrome-bg-solid);
+  box-shadow: var(--chrome-inset);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ov .smFoot > .smBtn,
+.smSheet .smFoot > .smBtn {
+  flex: 1 1 0;
+}
+
+.ov .smFoot.isSpread > .smBtn,
+.smSheet .smFoot.isSpread > .smBtn,
+.ov .smFoot > .smBtn.isFit,
+.smSheet .smFoot > .smBtn.isFit {
+  flex: 0 0 auto;
+  min-width: 78px;
+}
+
+/* Toolbar Row inside body */
+.ov .smBar,
+.smSheet .smBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 29px;
+  flex-shrink: 0;
+}
+
+.ov .smBarGroup,
+.smSheet .smBarGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Buttons — Sky Sect carved lacquer & bronze seal hierarchy */
+.ov .smBtn,
+.smSheet .smBtn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #c49c57;
+  background: linear-gradient(180deg, #fffdf8 0%, #f1e3c7 100%);
+  color: #2b1d10;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 246, 0.92), inset 0 -1.5px 0 rgba(160, 120, 56, 0.2), 0 1px 2px rgba(44, 27, 8, 0.08);
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease;
+}
+
+.ov .smBtn:hover:not(:disabled),
+.smSheet .smBtn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fffdf9 0%, #ead6b0 100%);
+  border-color: #a47b3b;
+}
+
+.ov .smBtn:active:not(:disabled),
+.smSheet .smBtn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ov .smBtn.isPri,
+.smSheet .smBtn.isPri {
+  background: linear-gradient(180deg, #cf761d 0%, #a5520d 100%);
+  border-color: #823d07;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 212, 0.4), inset 0 -1.5px 0 rgba(88, 38, 4, 0.28), 0 2px 5px rgba(120, 53, 15, 0.22);
+}
+
+.ov .smBtn.isPri:hover:not(:disabled),
+.smSheet .smBtn.isPri:hover:not(:disabled) {
+  background: linear-gradient(180deg, #dc8024 0%, #b45a0f 100%);
+  border-color: #6b3105;
+}
+
+.ov .smBtn.isOk,
+.smSheet .smBtn.isOk {
+  background: linear-gradient(180deg, #168d69 0%, #0b684c 100%);
+  border-color: #074d38;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(215, 255, 238, 0.34), inset 0 -1.5px 0 rgba(4, 52, 36, 0.28), 0 2px 5px rgba(6, 78, 59, 0.22);
+}
+
+.ov .smBtn.isOk:hover:not(:disabled),
+.smSheet .smBtn.isOk:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1a9b74 0%, #0d7455 100%);
+  border-color: #053e2c;
+}
+
+.ov .smBtn.isInfo,
+.smSheet .smBtn.isInfo {
+  background: linear-gradient(180deg, #1e7c9c 0%, #125c76 100%);
+  border-color: #0c465a;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(215, 244, 255, 0.34), inset 0 -1.5px 0 rgba(8, 44, 58, 0.28), 0 2px 5px rgba(12, 74, 110, 0.22);
+}
+
+.ov .smBtn.isInfo:hover:not(:disabled),
+.smSheet .smBtn.isInfo:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2289ab 0%, #156784 100%);
+  border-color: #083849;
+}
+
+.ov .smBtn.isInfoSoft,
+.smSheet .smBtn.isInfoSoft {
+  background: linear-gradient(180deg, #f3fafd 0%, #e0eff6 100%);
+  border-color: #74b2ca;
+  color: #115269;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1.5px 0 rgba(23, 105, 133, 0.14);
+}
+
+.ov .smBtn.isInfoSoft:hover:not(:disabled),
+.smSheet .smBtn.isInfoSoft:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e7f5fb 0%, #cfe7f2 100%);
+  border-color: #176985;
+}
+
+.ov .smBtn.isDanger,
+.smSheet .smBtn.isDanger {
+  color: #962016;
+  border-color: #dd837a;
+  background: linear-gradient(180deg, #fef5f4 0%, #f9dfdc 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -1.5px 0 rgba(181, 50, 36, 0.14);
+}
+
+.ov .smBtn.isDanger:hover:not(:disabled),
+.smSheet .smBtn.isDanger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fde8e6 0%, #f6cbc6 100%);
+  border-color: #cf4e41;
+}
+
+.ov .smBtn.isDangerSolid,
+.smSheet .smBtn.isDangerSolid {
+  background: linear-gradient(180deg, #ca4030 0%, #9f271b 100%);
+  border-color: #7a1b12;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 218, 0.32), inset 0 -1.5px 0 rgba(88, 16, 10, 0.28), 0 2px 5px rgba(127, 29, 29, 0.22);
+}
+
+.ov .smBtn.isDangerSolid:hover:not(:disabled),
+.smSheet .smBtn.isDangerSolid:hover:not(:disabled) {
+  background: linear-gradient(180deg, #d74736 0%, #ac2b1e 100%);
+}
+
+.ov .smBtn.isXs,
+.smSheet .smBtn.isXs {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 11.2px;
+  border-radius: 7px;
+}
+
+.ov .smBtn.isSq,
+.smSheet .smBtn.isSq {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.ov .smBtn:disabled,
+.smSheet .smBtn:disabled {
+  background: #efe6d4;
+  border-color: #d8c49e;
+  color: #826e54;
+  box-shadow: none;
+  opacity: 0.85;
+  cursor: not-allowed;
+}
+
+.ov .smBtn:focus-visible,
+.smSheet .smBtn:focus-visible,
+.ov .smTab:focus-visible,
+.ov .smClose:focus-visible,
+.smSheet .smClose:focus-visible,
+.ov .smSeg > button:focus-visible,
+.smSheet .smSeg > button:focus-visible,
+.ov .smSelect:focus-visible,
+.ov .smSort:focus-visible,
+.ov .smGearBtn:focus-visible,
+.ov .smTable tbody tr.isClick:focus-visible {
+  outline: 2px solid var(--accent-info);
+  outline-offset: 1px;
+}
+
+/* Select */
+.ov .smSelect {
+  height: 29px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid #c6a05d;
+  background: #faf3e4;
+  color: #2b1d10;
+  font: inherit;
+  font-size: 11.4px;
+  font-weight: 700;
+  max-width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.ov .smSelect:hover:not(:disabled) {
+  background: #fffdf8;
+  border-color: #9e7738;
+}
+
+.ov .smSelect:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Progress Track */
+.ov .smProg,
+.smSheet .smProg {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: #e5d5b3;
+  overflow: hidden;
+  display: flex;
+}
+
+.ov .smProg.isMd,
+.smSheet .smProg.isMd {
+  height: 6px;
+}
+
+.ov .smProg > i,
+.smSheet .smProg > i {
+  display: block;
+  height: 100%;
+  background: #b25d12;
+  transition: width 0.2s ease;
+}
+
+.ov .smProg > i.isOk,
+.smSheet .smProg > i.isOk {
+  background: #0e7657;
+}
+
+.ov .smProg > i.isSky,
+.smSheet .smProg > i.isSky {
+  background: #176985;
+}
+
+.ov .smProg > i.isWarn,
+.smSheet .smProg > i.isWarn {
+  background: #c87a12;
+}
+
+/* Semantic Text Helpers */
+.ov .smMuted,
+.smSheet .smMuted {
+  color: #67523b;
+  font-size: 11.2px;
+}
+
+.ov .smOk,
+.smSheet .smOk {
+  color: #0d6949;
+  font-weight: 700;
+}
+
+.ov .smLack,
+.smSheet .smLack {
+  color: #9e2318;
+  font-weight: 600;
+}
+
+.ov .smAccent,
+.smSheet .smAccent {
+  color: #8c440a;
+  font-weight: 700;
+}
+
+.ov .smInfo,
+.smSheet .smInfo {
+  color: #135a75;
+  font-weight: 600;
+}
+
+.ov .smChev {
+  margin-left: 4px;
+  color: #9b8262;
+  font-weight: 700;
+}
+
+/* Clean Compact Tables */
+.ov .smTableWrap,
+.smSheet .smTableWrap {
+  border: 1px solid #dec697;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fffdf8;
+}
+
+.ov .smTable,
+.smSheet .smTable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11.8px;
+}
+
+.ov .smTable thead th,
+.smSheet .smTable thead th {
+  padding: 6px 8px;
+  background: #f5ebd6;
+  border-bottom: 1px solid #dec697;
+  color: #553f27;
+  font-size: 10.6px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ov .smTable tbody td,
+.smSheet .smTable tbody td {
+  padding: 5.5px 8px;
+  border-bottom: 1px solid #f2e8d4;
+  color: #2a1d0f;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+.ov .smTable.isTight tbody td,
+.smSheet .smTable.isTight tbody td {
+  padding: 4.5px 8px;
+  font-size: 11.2px;
+}
+
+.ov .smLvSummaryBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px 10px;
+  border: 1px solid #e2cca0;
+  border-radius: 8px;
+  background: #faf2df;
+  color: #4f3a22;
+  font-size: 10.8px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ov .smTableWrap.isLvFit {
+  flex: 1 1 auto;
+  min-height: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.ov .smTable.isLvTable {
+  flex: 1 1 auto;
+  height: 100%;
+}
+
+.ov .smTable.isLvTable tbody td {
+  height: auto;
+  padding: 4px 8px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+
+.ov .smLvCell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ov .smLvCell b {
+  font-size: 11.4px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.ov .smLvCellTitle {
+  font-size: 9.9px;
+  font-weight: 600;
+  line-height: 1.15;
+  opacity: 0.9;
+  word-break: break-word;
+}
+
+.ov .smLvRewards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 10.6px;
+  line-height: 1.25;
+  color: #5b462e;
+}
+
+.ov .smLvTok {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smLvTok.isKey {
+  color: #8c440a;
+  font-weight: 700;
+}
+
+.ov .smQuestHeadRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smQuestRerollBtn {
+  height: 19px;
+  padding: 0 6px;
+  font-size: 9.8px;
+  line-height: 1;
+}
+
+.ov .smQuestBarRow {
+  margin-top: 3px;
+}
+
+.ov .smQuestMeta {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smQuestColCell {
+  font-size: 10.6px;
+  color: #3f2e1b;
+}
+
+.ov .smLvStatusSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 22px;
+  line-height: 1;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.ov .smBtn.isXs.smLvClaimBtn {
+  min-width: 44px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 10.6px;
+  border-radius: 6px;
+  vertical-align: middle;
+  box-shadow: inset 0 1px 0 rgba(220, 255, 240, 0.44), 0 1px 0 #043828;
+}
+
+.ov .smBtn.isXs.smLvClaimBtn:active:not(:disabled) {
+  transform: none;
+}
+
+.ov .smTable tbody tr:last-child td,
+.smSheet .smTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ov .smTable tbody tr.isClick {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.ov .smTable tbody tr.isClick:hover {
+  background: #f8f0df;
+}
+
+.ov .smTable tbody tr.isCur {
+  background: #fef4d6;
+}
+
+.ov .smTable tbody tr.isDim {
+  opacity: 0.62;
+}
+
+.ov .smTable th.isR,
+.ov .smTable td.isR,
+.smSheet .smTable th.isR,
+.smSheet .smTable td.isR {
+  text-align: right;
+}
+
+.ov .smTable th.isC,
+.ov .smTable td.isC,
+.smSheet .smTable th.isC,
+.smSheet .smTable td.isC {
+  text-align: center;
+}
+
+.ov .smSort {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ov .smSort.on,
+.ov .smSort:hover {
+  color: #8c440a;
+}
+
+.ov .smNameCell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.ov .smNameCell > span.isTxt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smNewBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  font-size: 9.2px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: #ecfdf5;
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+  border: 1px solid rgba(167, 243, 208, 0.82);
+  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.34);
+  flex-shrink: 0;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.smNewBadge.isInline {
+  font-size: 8.6px;
+  padding: 1px 4.5px;
+}
+
+.ov .smSegNewTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 4.5px;
+  border-radius: 4px;
+  font-size: 8.6px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #ecfdf5;
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+  border: 1px solid rgba(167, 243, 208, 0.72);
+  white-space: nowrap;
+}
+
+.ov .smSeg > button.on .smSegNewTag {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #ffffff;
+}
+
+/* Divider List */
+.ov .smList,
+.smSheet .smList {
+  border: 1px solid #dec697;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fffdf8;
+}
+
+.ov .smListItem,
+.smSheet .smListItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #f2e8d4;
+  min-width: 0;
+}
+
+.ov .smListItem:last-child,
+.smSheet .smListItem:last-child {
+  border-bottom: 0;
+}
+
+.ov .smListItem.isDone {
+  opacity: 0.6;
+}
+
+.ov .smListItem.isReady {
+  background: #eaf8f0;
+}
+
+.ov .smListMain,
+.smSheet .smListMain {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ov .smListTop,
+.smSheet .smListTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ov .smListTitle,
+.smSheet .smListTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2a1d0f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smListSub,
+.smSheet .smListSub {
+  font-size: 10.8px;
+  color: #67523b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smListWrap,
+.smSheet .smListWrap {
+  font-size: 11px;
+  line-height: 1.42;
+  color: #4f3d28;
+  white-space: normal;
+}
+
+/* Semantic Skill Number Highlights */
+.ov .skNum,
+.smSheet .skNum,
+.followSkillPop .skNum {
+  display: inline-block;
+  padding: 0 3.5px;
+  margin: 0 0.5px;
+  border-radius: 4px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.followSkillPop .skNum {
+  padding: 0 2.5px;
+}
+
+.ov .skNum.isDmg,
+.smSheet .skNum.isDmg,
+.followSkillPop .skNum.isDmg {
+  color: #b42318;
+  background: rgba(220, 38, 38, 0.11);
+}
+
+.ov .skNum.isHeal,
+.smSheet .skNum.isHeal,
+.followSkillPop .skNum.isHeal {
+  color: #067647;
+  background: rgba(16, 185, 129, 0.13);
+}
+
+.ov .skNum.isDef,
+.smSheet .skNum.isDef,
+.followSkillPop .skNum.isDef {
+  color: #175cd3;
+  background: rgba(37, 99, 235, 0.11);
+}
+
+.ov .skNum.isBuff,
+.smSheet .skNum.isBuff,
+.followSkillPop .skNum.isBuff {
+  color: #6941c6;
+  background: rgba(124, 58, 237, 0.11);
+}
+
+.ov .skNum.isTime,
+.smSheet .skNum.isTime,
+.followSkillPop .skNum.isTime {
+  color: #0e7490;
+  background: rgba(14, 116, 144, 0.1);
+}
+
+.ov .skNum.isTarget,
+.smSheet .skNum.isTarget,
+.followSkillPop .skNum.isTarget {
+  color: #b54708;
+  background: rgba(217, 119, 6, 0.12);
+}
+
+/* Character Overview Skills Section */
+.ov .smSecHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-top: 2px;
+}
+
+.ov .smSecTitle {
+  font-size: 12px;
+  font-weight: 800;
+  color: #3a2a19;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ov .smLegend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: #f8f1e2;
+  border: 1px solid #e6d5b2;
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #5c4832;
+}
+
+.ov .smLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ov .smLegendDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ov .smLegendDot.isDmg {
+  background: #b42318;
+}
+
+.ov .smLegendDot.isHeal {
+  background: #067647;
+}
+
+.ov .smLegendDot.isDef {
+  background: #175cd3;
+}
+
+.ov .smLegendDot.isBuff {
+  background: #6941c6;
+}
+
+.ov .smLegendDot.isTarget {
+  background: #b54708;
+}
+
+.ov .smLegendDot.isTime {
+  background: #0e7490;
+}
+
+.ov .smSkillSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ov .smSkillGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ov .smSkillGroupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 3px 0;
+}
+
+.ov .smSkillGroupTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.2px;
+  font-weight: 800;
+  color: #4a351e;
+}
+
+.ov .smSkillGroupHint {
+  font-size: 10px;
+  font-weight: 700;
+  color: #826a4d;
+}
+
+.ov .smSkillGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ov .smSkillCard {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #e4cfa3;
+  border-left: 3.5px solid #9a6b2f;
+  background: #fffdf8;
+  box-shadow: 0 1px 2px rgba(92, 62, 22, 0.04);
+}
+
+.ov .smSkillCard.isPassive {
+  border-color: #d7caf2;
+  border-left-color: #6941c6;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.055) 0%, #fffdf8 58%);
+}
+
+.ov .smSkillCard.isWeapon {
+  border-color: #ead0a1;
+  border-left-color: #b45309;
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.055) 0%, #fffdf8 58%);
+}
+
+.ov .smSkillCard.isGuard {
+  border-color: #c2d7f5;
+  border-left-color: #175cd3;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.05) 0%, #fffdf8 58%);
+}
+
+.ov .smSkillCard.isUlt {
+  border-color: #efbd6e;
+  border-left-color: #c2410c;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.11) 0%, #fffaf0 65%);
+  box-shadow: 0 2px 6px rgba(194, 65, 12, 0.08);
+}
+
+.ov .smSkillCard.isLocked {
+  opacity: 0.72;
+  background: #faf6ee;
+  border-style: dashed;
+  border-left-style: solid;
+  border-left-color: #9e8a72;
+  box-shadow: none;
+}
+
+.ov .smSkillIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  background: #f5ebd4;
+  border: 1px solid #dec697;
+  flex-shrink: 0;
+}
+
+.ov .smSkillCard.isPassive .smSkillIcon {
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.24);
+}
+
+.ov .smSkillCard.isWeapon .smSkillIcon {
+  background: rgba(217, 119, 6, 0.11);
+  border-color: rgba(217, 119, 6, 0.25);
+}
+
+.ov .smSkillCard.isGuard .smSkillIcon {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.24);
+}
+
+.ov .smSkillCard.isUlt .smSkillIcon {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(217, 119, 6, 0.38);
+}
+
+.ov .smSkillCard.isLocked .smSkillIcon {
+  background: #efe7d8;
+  border-color: #d6c5a9;
+}
+
+.ov .smSkillBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ov .smSkillHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ov .smSkillName {
+  font-size: 12.4px;
+  font-weight: 800;
+  color: #2a1d0f;
+  line-height: 1.28;
+}
+
+.ov .smSkillBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  flex-shrink: 0;
+  color: #7c4a15;
+  background: #f3e6cc;
+}
+
+.ov .smSkillBadge.isPassive {
+  color: #6941c6;
+  background: rgba(124, 58, 237, 0.12);
+}
+
+.ov .smSkillBadge.isWeapon {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.12);
+}
+
+.ov .smSkillBadge.isGuard {
+  color: #175cd3;
+  background: rgba(37, 99, 235, 0.11);
+}
+
+.ov .smSkillBadge.isUlt {
+  color: #b42318;
+  background: rgba(245, 158, 11, 0.22);
+}
+
+.ov .smSkillBadge.isLocked {
+  color: #5c4d3c;
+  background: #eae1cf;
+}
+
+.ov .smSkillDesc {
+  font-size: 11.2px;
+  line-height: 1.48;
+  color: #4a3824;
+  white-space: normal;
+}
+
+.ov .smSkillSubLine {
+  font-size: 10.6px;
+  line-height: 1.4;
+  color: #67523b;
+}
+
+.ov .smSkillChips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.ov .smSkillChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6.5px;
+  border-radius: 5px;
+  font-size: 10.1px;
+  font-weight: 700;
+  background: #f6efe0;
+  border: 1px solid #e6d5b2;
+  color: #54402a;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smSkillChip.isDmg {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.2);
+  color: #991b1b;
+}
+
+.ov .smSkillChip.isHeal {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.24);
+  color: #067647;
+}
+
+.ov .smSkillChip.isDef {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.2);
+  color: #1d4ed8;
+}
+
+.ov .smSkillChip.isBuff {
+  background: rgba(124, 58, 237, 0.08);
+  border-color: rgba(124, 58, 237, 0.2);
+  color: #6941c6;
+}
+
+.ov .smSkillChip.isTime {
+  background: rgba(14, 116, 144, 0.08);
+  border-color: rgba(14, 116, 144, 0.2);
+  color: #0e7490;
+}
+
+.ov .smSkillChip.isTarget {
+  background: rgba(217, 119, 6, 0.09);
+  border-color: rgba(217, 119, 6, 0.22);
+  color: #b45309;
+}
+
+.ov .smListActs,
+.smSheet .smListActs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* Soft recessed strip */
+.ov .smBox,
+.smSheet .smBox {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #faf3e4;
+  border: 1px solid #dec697;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.ov .smBox.isRow,
+.smSheet .smBox.isRow {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ov .smBox.isReady {
+  background: #eaf8f0;
+  border-color: #7ccba1;
+}
+
+.ov .smBox.isWarn {
+  background: #fef4d6;
+  border-color: #e2b04d;
+}
+
+/* Compact Detail Hero — 3D stage unobstructed, controls sit cleanly below */
+.ov .smHero {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 10px;
+  background: #faf3e4;
+  border: 1px solid #dec697;
+}
+
+.ov .smHeroMedia {
+  position: relative;
+  width: 112px;
+  min-height: 122px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ov .smHeroMedia .rosterHeroCenter {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.ov .smHeroMedia .heroPreviewStage {
+  position: relative;
+  width: 100%;
+  height: 122px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 50% 56%,
+    color-mix(in srgb, var(--sm-acc, #d4a54a) 26%, #1c2538),
+    #0b101c 88%
+  );
+  border: 1px solid color-mix(in srgb, var(--sm-acc, #d4a54a) 46%, #334155);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov .smHeroMedia .rosterHeroCenter.hasControls .heroPreviewStage {
+  height: 110px;
+}
+
+.ov .smHeroMedia .heroMediaControls {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+}
+
+.ov .smHeroMedia .heroRotateBtns {
+  position: static;
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ov .smHeroMedia .heroRotBtn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid #c9a66b;
+  background: #fffdf8;
+  color: #3a2a19;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ov .smHeroMedia .heroRotBtn:hover {
+  background: #f5ebd7;
+  border-color: #a98142;
+}
+
+.ov .smHeroMedia .sectPortraitImg,
+.ov .smHeroMedia img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(74, 48, 16, 0.18));
+}
+
+.ov .smHeroMedia .heroGenderBtn {
+  position: static;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 9.4px;
+  font-weight: 700;
+  border-radius: 5px;
+  background: #fffdf8;
+  color: #2a1d0f;
+  border: 1px solid #c9a66b;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ov .smHeroMedia .heroGenderBtn:hover {
+  background: #f5ebd7;
+  border-color: #a98142;
+}
+
+.ov .smHeroInfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ov .smHeroInfo .smListSub,
+.ov .smHeroInfo .smListTitle {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ov .smHeroName {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #2a1d0f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smVital {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.6px;
+  color: #553f27;
+}
+
+.ov .smVitalLbl {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Martial Lineage Codex Gallery & Obsidian-Gold Hero Showcase */
+.ov .smBody.isCodexListBody,
+.ov .smBody.isCodexDetailBody {
+  padding: 8px 14px;
+  gap: 6px;
+}
+
+.ov .smNewBadge.isCompact {
+  padding: 1px 4px;
+  font-size: 8.8px;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ov .lnCodexToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.ov .lnTargetSelect {
+  max-width: 190px;
+}
+
+.ov .lnNewBanner {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  height: auto;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(16, 185, 129, 0.56);
+  background: linear-gradient(135deg, #0b1b17 0%, #112a22 58%, #16372b 100%);
+  color: #ecfdf5;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(6, 78, 59, 0.14);
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease;
+}
+
+.ov .lnNewBanner:hover {
+  transform: translateY(-1px);
+  border-color: #34d399;
+}
+
+.ov .lnNewBannerPortrait {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: radial-gradient(circle at 50% 45%, rgba(52, 232, 106, 0.28), #07130f 82%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov .lnNewBannerPortrait .sectPortraitFrame {
+  width: 100%;
+  height: 100%;
+}
+
+.ov .lnNewBannerBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  white-space: normal;
+  overflow: visible;
+}
+
+.ov .lnNewBannerTitle {
+  font-size: 12.2px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #6ee7b7;
+  flex-shrink: 0;
+}
+
+.ov .lnNewBannerDesc {
+  font-size: 11px;
+  line-height: 1.38;
+  color: #d1fae5;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  min-width: 0;
+}
+
+.ov .lnNewBannerCta {
+  font-size: 10.8px;
+  font-weight: 800;
+  color: #a7f3d0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ov .lnCodexGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(70px, auto);
+  align-content: start;
+  gap: 6px;
+}
+
+.ov .lnCodexCard {
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  height: 100%;
+  min-height: 70px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid #dec697;
+  background: linear-gradient(
+    135deg,
+    #fffdf8 0%,
+    color-mix(in srgb, var(--ln-col, #d4a64a) 6%, #fbf4e4) 100%
+  );
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  overflow: visible;
+  box-shadow: 0 1px 2px rgba(74, 48, 16, 0.05);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ov .lnCodexCard:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--ln-col, #b45309) 64%, #dec697);
+  box-shadow: 0 4px 10px rgba(44, 27, 8, 0.1);
+}
+
+.ov .lnCodexCard:focus-visible {
+  outline: 2px solid var(--accent-info);
+  outline-offset: 1px;
+}
+
+.ov .lnCodexCard.isCur {
+  border-color: color-mix(in srgb, var(--ln-col, #b45309) 80%, #92400e);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ln-col, #b45309) 48%, transparent), 0 3px 8px rgba(44, 27, 8, 0.08);
+}
+
+.ov .lnCodexCard.isNewClass {
+  border-color: rgba(16, 185, 129, 0.68);
+  background: linear-gradient(135deg, #f3fcf7 0%, #e7f9ef 100%);
+}
+
+.ov .lnCodexThumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ln-col, #d4a64a) 52%, #334155);
+  background: radial-gradient(
+    circle at 50% 48%,
+    color-mix(in srgb, var(--ln-col, #d4a64a) 30%, #172030),
+    #0b101b 88%
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ov .lnCodexThumb .sectPortraitFrame {
+  width: 100%;
+  height: 100%;
+}
+
+.ov .lnCodexMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+
+.ov .lnCodexHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 18px;
+}
+
+.ov .lnCodexName {
+  font-size: 12.2px;
+  font-weight: 800;
+  line-height: 1.35;
+  padding-block: 1px;
+  color: var(--ln-ink, #2a1d0f);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  min-width: 0;
+}
+
+.ov .lnCodexCount {
+  margin-left: auto;
+  font-size: 10.2px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #0d6949;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ov .lnCodexMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1px 4px;
+  font-size: 10.2px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #67523b;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ov .lnCodexMeta > span {
+  white-space: nowrap;
+}
+
+.ov .lnCodexFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(160, 120, 56, 0.16);
+  font-size: 10px;
+  line-height: 1.35;
+  min-height: 16px;
+}
+
+.ov .lnCodexUlt {
+  color: #7c4a15;
+  font-weight: 700;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  min-width: 0;
+}
+
+.ov .lnCodexStats {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #4f3d28;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Quick Class Jump Strip */
+.ov .lnQuickStrip {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.ov .lnQuickBtn {
+  position: relative;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid #d8c298;
+  background: #faf3e4;
+  color: #3a2a19;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.ov .lnQuickBtn:hover:not(.isCur) {
+  transform: translateY(-1px);
+  background: #fffdf8;
+  border-color: color-mix(in srgb, var(--ln-col, #b45309) 65%, #d8c298);
+}
+
+.ov .lnQuickBtn.isCur {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ln-col, #d97706) 22%, #1d2638),
+    #111827
+  );
+  border-color: color-mix(in srgb, var(--ln-col, #fbbf24) 85%, #ffffff);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24);
+}
+
+.ov .lnQuickNew {
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 7.4px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #ffffff;
+  background: #059669;
+  border: 1px solid #a7f3d0;
+  pointer-events: none;
+}
+
+/* Obsidian-Gold Detail Hero Showcase (Consistent min-height across all classes & overview/skins tabs) */
+.ov .lnHeroShowcase {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  height: auto;
+  min-height: 142px;
+  max-height: none;
+  padding: 8px 14px;
+  border-radius: 11px;
+  background: linear-gradient(
+    135deg,
+    #111723 0%,
+    #182133 52%,
+    color-mix(in srgb, var(--sm-acc, #d4a54a) 24%, #111827) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--sm-acc, #d4a54a) 48%, #334155);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px rgba(15, 23, 42, 0.14);
+  color: #f8fafc;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.ov .lnHeroShowcase.isNewClass {
+  border-color: rgba(52, 211, 153, 0.65);
+}
+
+.ov .lnHeroMedia {
+  width: 120px;
+  height: auto;
+  min-height: 122px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov .lnHeroMedia .rosterHeroCenter {
+  width: 100%;
+  height: 100%;
+}
+
+.ov .lnHeroShowcase .heroPreviewStage {
+  height: 120px;
+  border-radius: 8px;
+}
+
+.ov .lnHeroShowcase .rosterHeroCenter.hasControls .heroPreviewStage {
+  height: 96px;
+}
+
+.ov .lnHeroInfo {
+  min-width: 0;
+  height: auto;
+  min-height: 122px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.ov .lnHeroKicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  line-height: 1.35;
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ov .lnHeroTitle {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #fef3c7;
+  min-width: 0;
+}
+
+.ov .lnHeroTitleText {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  min-width: 0;
+}
+
+.ov .lnHeroDesc {
+  font-size: 11.4px;
+  line-height: 1.48;
+  height: auto;
+  min-height: 2.96em;
+  max-height: none;
+  color: #e2e8f0;
+  display: block;
+  overflow: visible;
+}
+
+.ov .lnHeroSubRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 26px;
+  min-width: 0;
+}
+
+.ov .lnHeroSubMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 10.8px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  min-width: 0;
+}
+
+.ov .lnHeroSelect {
+  height: 26px;
+  max-width: 240px;
+  padding: 0 7px;
+  font-size: 10.8px;
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #f8fafc;
+  flex-shrink: 0;
+}
+
+.ov .lnHeroSelect:hover:not(:disabled) {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: #fbbf24;
+}
+
+/* Visual Growth Bars */
+.ov .lnGrowthPanel {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid #dec697;
+  background: #fffdf8;
+  flex-shrink: 0;
+}
+
+.ov .lnGrowthCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ov .lnGrowthHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.4px;
+}
+
+.ov .lnGrowthLbl {
+  color: #67523b;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .lnGrowthVal {
+  font-size: 12.2px;
+  font-weight: 800;
+  color: #3a2a19;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .lnGrowthCell.isTop .lnGrowthVal {
+  color: var(--ln-ink, #8c440a);
+}
+
+.ov .lnGrowthTrack {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: #efe2c9;
+  overflow: hidden;
+}
+
+.ov .lnGrowthFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ln-col, #b45309) 70%, #94a3b8);
+}
+
+.ov .lnGrowthCell.isTop .lnGrowthFill {
+  background: var(--ln-col, #b45309);
+}
+
+/* Overview Compact 4-Skill Preview Strip (equal height across all classes) */
+.ov .lnOverviewSkills {
+  flex: 1 0 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 7px;
+}
+
+.ov .lnOverviewSkillCard {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid #e4cfa3;
+  border-top: 2.5px solid #9a6b2f;
+  background: #fffdf8;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  height: 100%;
+  overflow: visible;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ov .lnOverviewSkillCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(74, 48, 16, 0.08);
+}
+
+.ov .lnOverviewSkillCard.isPassive {
+  border-color: #d7caf2;
+  border-top-color: #6941c6;
+  background: linear-gradient(180deg, rgba(124, 58, 237, 0.06) 0%, #fffdf8 55%);
+}
+
+.ov .lnOverviewSkillCard.isUlt {
+  border-color: #efbd6e;
+  border-top-color: #c2410c;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.12) 0%, #fffaf0 60%);
+}
+
+.ov .lnOverviewSkillTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ov .lnOverviewSkillIcon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.ov .lnOverviewSkillName {
+  font-size: 11.6px;
+  font-weight: 800;
+  color: #2a1d0f;
+  line-height: 1.32;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  flex-shrink: 0;
+}
+
+.ov .lnOverviewSkillDesc {
+  font-size: 10.4px;
+  line-height: 1.42;
+  color: #5c4832;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.ov .lnOverviewSkillMeta {
+  margin-top: auto;
+  padding-top: 2px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #67523b;
+  white-space: normal;
+  overflow: visible;
+}
+
+.ov .lnDetailNote {
+  height: auto;
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid #e4cfa3;
+  background: #faf3e4;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 10.8px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+/* Codex Skills Tab (Full-Text Equal 2x2 Grid) */
+.ov .lnSkillClassBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ln-col, #d4a54a) 45%, #334155);
+  background: linear-gradient(
+    90deg,
+    #121926 0%,
+    color-mix(in srgb, var(--ln-col, #d4a54a) 18%, #182235) 100%
+  );
+  color: #f8fafc;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.ov .lnSkillClassTitle {
+  font-size: 12.4px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #fef3c7;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  min-width: 0;
+}
+
+.ov .lnSkillClassRole {
+  font-size: 10.6px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.ov .lnSkillClassFormula {
+  font-size: 10.6px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #e2e8f0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: right;
+  min-width: 0;
+}
+
+.ov .lnSkillClassFormula .skNum {
+  color: #fde68a;
+}
+
+.ov .smBody.isCodex-skills .smLegend {
+  padding: 0 2px;
+  gap: 4px 10px;
+  font-size: 10px;
+  min-height: 18px;
+  flex-shrink: 0;
+}
+
+.ov .lnCodexSkillGrid {
+  flex: 1 0 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: 1fr;
+  gap: 8px;
+}
+
+.ov .lnCodexSkillGrid.hasOddTop {
+  grid-template-rows: auto;
+  grid-auto-rows: 1fr;
+}
+
+.ov .lnCodexSkillGrid.hasOddTop .smSkillCard.isPassive {
+  grid-column: 1 / -1;
+}
+
+.ov .lnCodexSkillGrid .smSkillCard {
+  height: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  gap: 10px;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: stretch;
+  overflow: visible;
+}
+
+.ov .lnCodexSkillGrid .smSkillIcon {
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+  border-radius: 7px;
+  align-self: start;
+}
+
+.ov .lnCodexSkillGrid .smSkillBody {
+  height: 100%;
+  min-height: 0;
+  gap: 5px;
+}
+
+.ov .lnCodexSkillGrid .smSkillHeader {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  min-height: 20px;
+}
+
+.ov .lnCodexSkillGrid .smSkillName {
+  font-size: 12.2px;
+  line-height: 1.32;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  min-width: 0;
+}
+
+.ov .lnCodexSkillGrid .smSkillBadge {
+  font-size: 9.6px;
+  line-height: 1.25;
+  padding: 1px 6px;
+}
+
+.ov .lnCodexSkillGrid .smSkillDesc {
+  font-size: 11px;
+  line-height: 1.44;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.ov .lnCodexSkillGrid .smSkillChips {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 3px;
+  gap: 4px;
+  max-height: none;
+  overflow: visible;
+}
+
+.ov .lnCodexSkillGrid .smSkillChip {
+  font-size: 9.8px;
+  line-height: 1.3;
+  padding: 1.5px 6px;
+}
+
+/* Flat Stat Strip */
+.ov .smStats,
+.smSheet .smStats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: 1px solid #dec697;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fffdf8;
+}
+
+.ov .smStats.is3,
+.smSheet .smStats.is3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ov .smStats.is4,
+.smSheet .smStats.is4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.ov .smStats.is2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ov .smStats.isGrid3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ov .smStat,
+.smSheet .smStat {
+  padding: 7px 6px;
+  text-align: center;
+  border-right: 1px solid #f0e4cc;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ov .smStat:last-child,
+.smSheet .smStat:last-child {
+  border-right: 0;
+}
+
+.ov .smStats.isGrid3 .smStat {
+  border-bottom: 1px solid #f0e4cc;
+}
+
+.ov .smStats.isGrid3 .smStat:nth-child(3n) {
+  border-right: 0;
+}
+
+.ov .smStats.isGrid3 .smStat:nth-last-child(-n + 3) {
+  border-bottom: 0;
+}
+
+.ov .smStat span,
+.smSheet .smStat span {
+  font-size: 10px;
+  color: #67523b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smStat b,
+.smSheet .smStat b {
+  font-size: 12.8px;
+  font-weight: 700;
+  color: #2a1d0f;
+  white-space: nowrap;
+}
+
+/* 5-Slot Gear Row */
+.ov .smGearRow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ov .smGearBtn {
+  padding: 5px 4px;
+  border-radius: 9px;
+  border: 1px solid #d4b681;
+  background: #faf3e4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.ov .smGearBtn:hover {
+  border-color: var(--accent-pri);
+  background: #fef4d6;
+}
+
+.ov .smGearBtn .smGearArt {
+  width: 32px;
+  height: 32px;
+}
+
+.ov .smGearBtn > span {
+  font-size: 9.8px;
+  font-weight: 600;
+  color: #4f3d28;
+  white-space: nowrap;
+}
+
+/* Blacksmith Compact Forge Showcase Banner */
+.ov .smAnvilBanner {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #faf3e4;
+  border: 1px solid #dec697;
+}
+
+.ov .smAnvilWrap {
+  width: 92px;
+  height: 92px;
+  border-radius: 10px;
+  border: 1px solid #d7b87d;
+  background: radial-gradient(
+    circle at 50% 44%,
+    color-mix(in srgb, var(--sm-acc, #b25d12) 15%, #fffdf8),
+    #f1e2c4 92%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov .smAnvilWrap .smithyAnvilSvg {
+  width: 86px;
+  height: 86px;
+}
+
+/* Inline Cost List */
+.ov .smCosts,
+.smSheet .smCosts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 10.6px;
+  color: #553f27;
+}
+
+/* Inline Pager */
+.ov .smPager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.4px;
+  font-weight: 700;
+  color: #3a2a19;
+}
+
+/* Empty & Quiet Note */
+.ov .smEmpty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #67523b;
+}
+
+.ov .smNote,
+.smSheet .smNote {
+  font-size: 11px;
+  color: #67523b;
+  line-height: 1.35;
+}
+
+/* Settings Range & Grid */
+.ov .smRangeRow {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.4px;
+  color: #3a2a19;
+}
+
+.ov .smRangeRow input[type='range'] {
+  width: 100%;
+  accent-color: #b25d12;
+  cursor: pointer;
+}
+
+.ov .smSliderPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin-top: 4px;
+}
+
+.ov .smSliderPair.isMuted {
+  opacity: 0.45;
+}
+
+.ov .smPwaRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ov .smPwaRow:empty {
+  display: none;
+}
+
+.ov .smPwaRow .btn {
+  flex: 1 1 0;
+  height: 30px;
+  font-size: 11.2px;
+  font-weight: 700;
+  border-radius: 7px;
+  border: 1px solid #74b2ca;
+  background: linear-gradient(180deg, #f3fafd 0%, #e0eff6 100%);
+  color: #115269;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(23, 105, 133, 0.14);
+  text-shadow: none;
+}
+
+.ov .smPwaRow .btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e7f5fb 0%, #cfe7f2 100%);
+  border-color: #176985;
+}
+
+.ov .smPwaRow .btn.isUpdateSettingsReady {
+  background: linear-gradient(180deg, #168d69 0%, #0b684c 100%);
+  border-color: #074d38;
+  color: #ffffff;
+}
+
+/* Compact Inline Sheet Backdrop */
+.smSheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(38, 28, 16, 0.54);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.smSheet {
+  width: min(440px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  background: #fffdf8;
+  color: #2a1d0f;
+  border: 1.5px solid #c6a05d;
+  border-radius: 12px;
+  box-shadow: 0 20px 44px rgba(44, 27, 8, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-family: 'Noto Sans Thai', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.smSheet * {
+  box-sizing: border-box;
+}
+
+.smSheet.isWide {
+  width: min(600px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+}
+
+/* Compact Pull Reveal Grid (deduplicated entries fit neatly without overflow) */
+
+/* Queue & Slot mini chips */
+.ov .smChipRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ov .smChipBtn {
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #c49c57;
+  background: linear-gradient(180deg, #fffdf8 0%, #f1e3c7 100%);
+  color: #2b1d10;
+  font: inherit;
+  font-size: 10.4px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 1px rgba(44, 27, 8, 0.06);
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.ov .smChipBtn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fef5f4 0%, #f9dfdc 100%);
+  border-color: #d96b5c;
+  color: #8f2217;
+}
+
+.ov .smChipBtn.isInfo {
+  background: linear-gradient(180deg, #1e7c9c 0%, #125c76 100%);
+  border-color: #0c465a;
+  color: #ffffff;
+}
+
+.ov .smChipBtn.isInfo:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2289ab 0%, #156784 100%);
+  border-color: #083849;
+  color: #ffffff;
+}
+
+.ov .smChipBtn.isOk {
+  background: linear-gradient(180deg, #168d69 0%, #0b684c 100%);
+  border-color: #074d38;
+  color: #ffffff;
+}
+
+.ov .smChipBtn.isOk:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1a9b74 0%, #0d7455 100%);
+  border-color: #053e2c;
+  color: #ffffff;
+}
+
+.ov .smChipBtn.isDanger {
+  background: linear-gradient(180deg, #fef5f4 0%, #f9dfdc 100%);
+  border-color: #dd837a;
+  color: #962016;
+}
+
+.ov .smChipBtn.isDanger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fde8e6 0%, #f6cbc6 100%);
+  border-color: #cf4e41;
+  color: #7d1910;
+}
+
+.ov .smChipBtn:disabled {
+  background: #efe6d4;
+  border-color: #d8c49e;
+  color: #826e54;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.ov .smSlotGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ov .smSlotCard {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid #dec697;
+  background: #faf3e4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ov .smGrid2,
+.smSheet .smGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ov .smGrid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.smSheet .smTextarea {
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #c9a66b;
+  background: #faf3e4;
+  color: #2a1d0f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  resize: none;
+}
+
+.ov .smStoryText p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #3a2a19;
+}
+
+.ov .smStoryText p:last-child {
+  margin-bottom: 0;
+}
+
+/* 3-Candidate Recruit Board (Size unified with .smCard.isRosterCard above) */
+.ov .smBody.isRecruitBody {
+  padding: 8px 14px;
+  gap: 7px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.ov .smRecruitBar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid #b88c3b;
+  background: linear-gradient(135deg, #111c26 0%, #1a2a36 62%, #281f12 100%);
+  color: #f8f1e1;
+  box-shadow: 0 3px 10px rgba(14, 18, 26, 0.14);
+  flex-shrink: 0;
+}
+
+.ov .smRecruitBar.isReady {
+  border-color: #eab308;
+  background: linear-gradient(135deg, #16242f 0%, #242112 64%, #38270d 100%);
+}
+
+.ov .smRecruitBar.isWarn {
+  border-color: #dc685a;
+  background: linear-gradient(135deg, #2b1615 0%, #3a1d19 100%);
+}
+
+.ov .smRecruitPityBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ov .smRecruitPityTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #f8f1e1;
+  white-space: nowrap;
+}
+
+.ov .smRecruitPityMain b {
+  color: #ffd866;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smRecruitPityHint {
+  font-size: 10px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smRecruitTrack {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.ov .smRecruitTrack > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4ab0ff 0%, #ffd23a 100%);
+}
+
+.ov .smRecruitStatus {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e8dcc4;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ov .smRecruitStatus.isReady {
+  color: #ffd866;
+}
+
+.ov .smRecruitStatus.isOk {
+  color: #86efac;
+}
+
+.ov .smRecruitStatus.isWarn {
+  color: #fca5a5;
+}
+
+.ov .smRecruitRatesPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ov .smRatesHero {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #b88c3b;
+  background: linear-gradient(135deg, #101b24 0%, #192935 60%, #271f13 100%);
+  color: #f8f1e1;
+  box-shadow: 0 4px 12px rgba(14, 18, 26, 0.16);
+  flex-shrink: 0;
+}
+
+.ov .smRatesHeroTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ov .smRatesTitleCol {
+  min-width: 0;
+}
+
+.ov .smRatesHeading {
+  margin: 0;
+  font-family: 'Noto Serif Thai', serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fde6a4;
+  line-height: 1.25;
+}
+
+.ov .smRatesSub {
+  margin: 2px 0 0;
+  font-size: 10.6px;
+  color: #cbd5e1;
+  line-height: 1.3;
+}
+
+.ov .smRatesPityBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.ov .smRatesPityLabel {
+  font-size: 9.6px;
+  color: #e2c88d;
+  line-height: 1.1;
+}
+
+.ov .smRatesPityVal {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd866;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.ov .smRatesHeroTrack {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.ov .smRatesHeroTrack > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4ab0ff 0%, #ffd23a 100%);
+}
+
+.ov .smRatesSpectrumList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.ov .smRatesSpecRow {
+  display: grid;
+  grid-template-columns: 206px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.ov .smRatesSpecLabel {
+  font-size: 10.6px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #f4ebd8;
+  white-space: nowrap;
+}
+
+.ov .smRatesSpecLabel em {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 9.6px;
+  color: #b7c2d0;
+}
+
+.ov .smRatesSpecBar {
+  display: flex;
+  height: 15px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ov .smRatesSpecSeg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.2px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  border-right: 1px solid rgba(16, 24, 34, 0.25);
+}
+
+.ov .smRatesSpecSeg:last-child {
+  border-right: 0;
+}
+
+.ov .smRatesTierGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: 1fr;
+  gap: 8px;
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.ov .smRatesTierCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tier-col, #cbb58d) 46%, #dcc8a4);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tier-col, #d8d0bc) 10%, #fffdf8) 0%,
+    #faf2e1 100%
+  );
+  min-width: 0;
+}
+
+.ov .smRatesTierCard.isImmortal {
+  border-color: #d69820;
+  background: linear-gradient(180deg, #fffaf0 0%, #fdf0cb 100%);
+  box-shadow: 0 3px 10px rgba(196, 134, 22, 0.14);
+}
+
+.ov .smRatesTierHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.ov .smRatesTierIdentity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ov .smRatesTierEmblem {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--tier-col, #d8d0bc) 24%, #15212c),
+    #0e1620
+  );
+  border: 1px solid color-mix(in srgb, var(--tier-col, #d8d0bc) 62%, #b89858);
+  flex-shrink: 0;
+}
+
+.ov .smRatesTierNameWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ov .smRatesTierName {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--tier-ink, #2a1d0f);
+  line-height: 1.32;
+}
+
+.ov .smRatesTierSub {
+  font-size: 10px;
+  color: #6b563c;
+  line-height: 1.32;
+}
+
+.ov .smRatesTierPower {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px;
+  min-height: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.ov .smRatesTierPower strong {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--tier-ink, #2a1d0f);
+  line-height: 1.15;
+}
+
+.ov .smRatesTierPower span {
+  font-size: 9.8px;
+  font-weight: 600;
+  color: #5c4832;
+  line-height: 1.15;
+}
+
+.ov .smRatesPowerStd {
+  font-size: 10.4px !important;
+  color: #6b563c !important;
+}
+
+.ov .smRatesTierOdds {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(114, 83, 44, 0.14);
+}
+
+.ov .smRatesOddRow {
+  display: grid;
+  grid-template-columns: 102px minmax(0, 1fr) 68px;
+  align-items: center;
+  gap: 8px;
+}
+
+.ov .smRatesOddMode {
+  font-size: 10.4px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #4f3b25;
+  white-space: nowrap;
+}
+
+.ov .smRatesOddTrack {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(92, 72, 50, 0.12);
+  overflow: hidden;
+}
+
+.ov .smRatesOddTrack > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tier-col, #8b7b65);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.16);
+}
+
+.ov .smRatesOddPct {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2a1d0f;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ov .smRatesOddPct em {
+  font-style: normal;
+  font-size: 9.6px;
+  font-weight: 800;
+  color: #0e7490;
+}
+
+.ov .smRatesOddPct.isZero {
+  color: #9c8a72;
+  font-weight: 600;
+}
+
+.ov .smRatesRules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #e2cca2;
+  background: #fdf8ec;
+  font-size: 10.6px;
+  color: #4b3822;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.ov .smRatesRules b {
+  color: #2a1d0f;
+}
+
+.ov .smRecruitGrid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.ov .smRecruitCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 11px;
+  border: 1.5px solid color-mix(in srgb, var(--rec-acc, #d4a54a) 38%, #dec697);
+  background: linear-gradient(180deg, #fffdf8 0%, #f8eed9 100%);
+  box-shadow: 0 3px 10px rgba(74, 48, 16, 0.08);
+  min-width: 0;
+  min-height: 0;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ov .smRecruitCard.isHighGrade {
+  border-color: color-mix(in srgb, var(--rec-acc, #d4a54a) 68%, #d8bf8e);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--rec-acc, #d4a54a) 10%, #fffdf8) 0%,
+    #faf0db 100%
+  );
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--rec-acc, #d4a54a) 18%, transparent);
+}
+
+.ov .smRecruitCard.isImmortal {
+  border-color: #d69820;
+  background: linear-gradient(180deg, #fffbf2 0%, #fcedc4 100%);
+  box-shadow: 0 5px 16px rgba(196, 134, 22, 0.2);
+}
+
+.ov .smRecruitCard.isLocked {
+  border-color: #b25d12;
+  box-shadow: 0 0 0 1px rgba(178, 93, 18, 0.26);
+}
+
+.ov .smRecruitCard.isHired {
+  opacity: 0.72;
+  background: #f3ecdd;
+}
+
+.ov .smRecruitCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: auto;
+  min-height: 22px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ov .smRecruitGradeGroup {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  height: auto;
+  min-height: 22px;
+  min-width: 0;
+}
+
+.ov .smRecruitGradeTag {
+  font-size: 11.4px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smRecruitGradeBonus {
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #5c4832;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ov .smRecruitLock {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid #d4b681;
+  background: #fffdf8;
+  color: #5c4832;
+  font: inherit;
+  font-size: 10.2px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.ov .smRecruitLock:hover:not(:disabled) {
+  background: #f5ebd7;
+  border-color: #b28740;
+}
+
+.ov .smRecruitLock.on {
+  background: #fef0c7;
+  border-color: #c27816;
+  color: #8c440a;
+}
+
+.ov .smRecruitLock:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.ov .smRecruitPortrait {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 100px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--rec-acc, #d4a54a) 46%, #2c3849);
+  background:
+    radial-gradient(
+      ellipse at 50% 48%,
+      color-mix(in srgb, var(--rec-acc, #d4a54a) 24%, #1d2b3b),
+      #0c141d 84%
+    );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov .smRecruitStagePedestal {
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  width: 68%;
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--rec-acc, #d4a54a) 38%, rgba(255, 255, 255, 0.18)) 0%,
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.ov .smRecruitPortrait .rosterHeroCenter,
+.ov .smRecruitPortrait .heroPreviewStage,
+.ov .smRecruitPortrait .sectPortraitFrame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.ov .smRecruitPortrait img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.42));
+}
+
+.ov .smRecruitInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ov .smRecruitIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ov .smRecruitNameRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  height: auto;
+  min-height: 20px;
+  min-width: 0;
+}
+
+.ov .smRecruitName {
+  font-size: 12.6px;
+  font-weight: 800;
+  line-height: 1.35;
+  padding-block: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ov .smRecruitCp {
+  font-size: 10.8px;
+  line-height: 1.3;
+  color: #67523b;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smRecruitCp b {
+  color: #2a1d0f;
+}
+
+.ov .smRecruitLook {
+  font-size: 10.2px;
+  line-height: 1.4;
+  height: auto;
+  min-height: 16px;
+  color: #67523b;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ov .smRecruitStats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px 3px;
+  border-radius: 7px;
+  background: #fffdf8;
+  border: 1px solid #e7d5b2;
+}
+
+.ov .smRecruitStat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 1.5px 0;
+  border-radius: 4px;
+  font-size: 9.2px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smRecruitStat b {
+  font-size: 10.4px;
+  font-weight: 800;
+  color: #2a1d0f;
+}
+
+.ov .smRecruitStat.isTop {
+  background: color-mix(in srgb, var(--rec-acc, #d4a54a) 16%, #fef8e7);
+}
+
+.ov .smRecruitStat.isTop b {
+  color: var(--rec-ink, #8c440a);
+}
+
+.ov .smRecruitPickBtn {
+  width: 100%;
+  height: 30px;
+}
+
+/* Sect Modal Artwork Showcase Cards */
+.ov .smSectHero,
+.ov .smSectStoryHero {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 11px;
+  align-items: center;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #dec697;
+  background: linear-gradient(135deg, #fffdf8 0%, #f8eed9 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.ov .smSectStoryHero {
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+.ov .smSectArtWrap {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid #c99e52;
+  background: #1b2436;
+  box-shadow: 0 3px 8px rgba(74, 48, 16, 0.14);
+  flex-shrink: 0;
+}
+
+.ov .smSectArtWrap.isSmall {
+  width: 62px;
+  height: 62px;
+  border-radius: 8px;
+}
+
+.ov .smSectArtImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ov .smSectMasterBadge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1.5px solid #f7d996;
+  background: rgba(16, 23, 38, 0.88);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.ov .smSectArtWrap.isSmall .smSectMasterBadge {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.ov .smSectHeroInfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ov .smSectChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.ov .smSectChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid #e0cb9f;
+  background: #fffdf8;
+  color: #4a351e;
+  font-size: 10.2px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Tablet / Narrow Window Tuning (Codex & Recruit) */
+@media (max-width: 780px) {
+  .ov .lnCodexGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(68px, auto);
+  }
+
+  .ov .lnOverviewSkills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ov .smRatesSpecRow {
+    grid-template-columns: 184px minmax(0, 1fr);
+  }
+
+  .ov .smRecruitGrid {
+    gap: 7px;
+  }
+}
+
+/* Portrait / Compact Mobile Tuning */
+@media (max-width: 560px) {
+  .ov {
+    padding: max(6px, env(safe-area-inset-top)) max(7px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(7px, env(safe-area-inset-left));
+  }
+
+  .ov .smCard,
+  .ov .smCard.isWide {
+    width: calc(100vw - 14px);
+    height: min(600px, calc(100dvh - 16px));
+  }
+
+  .ov .smCard.isRosterCard,
+  .ov .smCard.isRecruitCard {
+    width: calc(100vw - 12px);
+    height: min(720px, calc(100dvh - 14px));
+  }
+
+  .ov .smHead,
+  .smSheet .smHead {
+    padding: 8px 11px 7px;
+    gap: 6px;
+  }
+
+  .ov .smTabs {
+    margin: 0 -11px -8px;
+    padding: 0 6px;
+    gap: 2px;
+  }
+
+  .ov .smTab {
+    height: 31px;
+    font-size: 11.4px;
+    padding: 0 3px;
+  }
+
+  .ov .smBody,
+  .smSheet .smBody {
+    padding: 8px 11px;
+    gap: 6px;
+  }
+
+  .ov .smFoot,
+  .smSheet .smFoot {
+    height: 50px;
+    min-height: 50px;
+    padding: 7px 11px 8px;
+    gap: 6px;
+  }
+
+  .ov .smTitle,
+  .smSheet .smTitle {
+    font-size: 14.5px;
+  }
+
+  .ov .smMeta,
+  .smSheet .smMeta {
+    font-size: 10.6px;
+  }
+
+  .ov .smTable thead th,
+  .smSheet .smTable thead th {
+    padding: 5px 4px;
+    font-size: 9.8px;
+  }
+
+  .ov .smTable tbody td,
+  .smSheet .smTable tbody td {
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+
+  .ov .smTable.isTight tbody td,
+  .smSheet .smTable.isTight tbody td {
+    padding: 4px 4px;
+    font-size: 10.4px;
+  }
+
+  .ov .smLvSummaryBar {
+    padding: 4px 8px;
+    gap: 2px 6px;
+    font-size: 9.8px;
+  }
+
+  .ov .smTable.isLvTable tbody td {
+    height: auto;
+    padding: 3px 4px;
+  }
+
+  .ov .smLvCell b {
+    font-size: 10.4px;
+  }
+
+  .ov .smLvCellTitle {
+    font-size: 9px;
+  }
+
+  .ov .smLvRewards {
+    gap: 1.5px 6px;
+    font-size: 9.6px;
+    line-height: 1.22;
+  }
+
+  .ov .smLvStatusSlot,
+  .ov .smBtn.isXs.smLvClaimBtn {
+    min-width: 40px;
+    height: 21px;
+  }
+
+  .ov .smListItem,
+  .smSheet .smListItem {
+    padding: 6px 8px;
+    gap: 7px;
+  }
+
+  .ov .smSkillCard {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 9px;
+  }
+
+  .ov .smSkillIcon {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+  }
+
+  .ov .smSkillName {
+    font-size: 11.8px;
+  }
+
+  .ov .smSkillDesc {
+    font-size: 10.8px;
+  }
+
+  .ov .smHero {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 9px;
+    padding: 8px;
+  }
+
+  .ov .smHeroMedia {
+    width: 96px;
+    min-height: 104px;
+  }
+
+  .ov .smHeroMedia .heroPreviewStage {
+    height: 104px;
+  }
+
+  .ov .smHeroMedia .rosterHeroCenter.hasControls .heroPreviewStage {
+    height: 92px;
+  }
+
+  .ov .smHeroMedia .heroRotBtn {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
+
+  .ov .smHeroMedia .heroGenderBtn {
+    height: 20px;
+    font-size: 8.8px;
+    padding: 0 3px;
+  }
+
+  .ov .smHeroName {
+    font-size: 13.8px;
+  }
+
+  .ov .lnCodexToolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .ov .lnCodexGrid {
+    grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+    gap: 5px;
+  }
+
+  .ov .lnCodexCard {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px;
+    height: auto;
+    min-height: 58px;
+    padding: 6px 8px;
+  }
+
+  .ov .lnCodexThumb {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ov .lnCodexName {
+    font-size: 11.4px;
+  }
+
+  .ov .lnCodexUlt {
+    display: block;
+    font-size: 9.8px;
+  }
+
+  .ov .lnNewBanner {
+    grid-template-columns: 28px minmax(0, 1fr);
+    height: auto;
+    min-height: 36px;
+    padding: 5px 8px;
+  }
+
+  .ov .lnNewBannerPortrait {
+    width: 28px;
+    height: 28px;
+  }
+
+  .ov .lnNewBannerCta {
+    display: none;
+  }
+
+  .ov .lnQuickStrip {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .ov .lnQuickBtn {
+    height: 24px;
+    font-size: 11.5px;
+  }
+
+  .ov .lnHeroShowcase {
+    grid-template-columns: 94px minmax(0, 1fr);
+    gap: 9px;
+    height: auto;
+    min-height: 120px;
+    max-height: none;
+    padding: 8px 10px;
+  }
+
+  .ov .lnHeroMedia {
+    width: 94px;
+    height: auto;
+    min-height: 108px;
+  }
+
+  .ov .lnHeroInfo {
+    height: auto;
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .ov .lnHeroShowcase .heroPreviewStage {
+    height: 106px;
+  }
+
+  .ov .lnHeroShowcase .rosterHeroCenter.hasControls .heroPreviewStage {
+    height: 84px;
+  }
+
+  .ov .lnHeroTitle {
+    font-size: 14.8px;
+    height: auto;
+  }
+
+  .ov .lnHeroDesc {
+    font-size: 10.6px;
+    line-height: 1.44;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .ov .lnHeroSelect {
+    max-width: 100%;
+  }
+
+  .ov .lnGrowthPanel {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 7px;
+  }
+
+  .ov .lnGrowthLbl {
+    font-size: 9px;
+  }
+
+  .ov .lnGrowthVal {
+    font-size: 10.8px;
+  }
+
+  .ov .lnOverviewSkills {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 6px;
+  }
+
+  .ov .lnOverviewSkillCard {
+    height: auto;
+    padding: 7px 9px;
+    gap: 3px;
+  }
+
+  .ov .lnOverviewSkillDesc {
+    display: block;
+    -webkit-line-clamp: unset;
+    font-size: 10.2px;
+  }
+
+  .ov .lnCodexSkillGrid {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 6px;
+  }
+
+  .ov .lnCodexSkillGrid .smSkillCard {
+    height: auto;
+    padding: 8px 10px;
+  }
+
+  .ov .lnCodexSkillGrid .smSkillDesc {
+    display: block;
+    -webkit-line-clamp: unset;
+  }
+
+  .ov .smSeg > button,
+  .smSheet .smSeg > button {
+    height: 25px;
+    padding: 0 4px;
+    font-size: 10.4px;
+  }
+
+  .ov .smBtn,
+  .smSheet .smBtn {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 11.4px;
+  }
+
+  .ov .smBtn.isXs,
+  .smSheet .smBtn.isXs {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 10.6px;
+  }
+
+  .ov .smSliderPair {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .ov .smAnvilBanner {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 10px;
+    padding: 8px 10px;
+  }
+
+  .ov .smAnvilWrap {
+    width: 76px;
+    height: 76px;
+  }
+
+  .ov .smAnvilWrap .smithyAnvilSvg {
+    width: 72px;
+    height: 72px;
+  }
+
+  .ov .smBody.isRecruitBody {
+    padding: 7px 9px;
+    gap: 6px;
+  }
+
+  .ov .smRecruitBar {
+    grid-template-columns: 1fr;
+    gap: 5px;
+    padding: 6px 9px;
+  }
+
+  .ov .smRecruitPityTop {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .ov .smRecruitStatus {
+    font-size: 10.4px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .ov .smRatesHero {
+    padding: 8px 9px;
+    gap: 6px;
+  }
+
+  .ov .smRatesSpecRow {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .ov .smRatesSpecLabel {
+    font-size: 10px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .ov .smRatesTierGrid {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 6px;
+  }
+
+  .ov .smRatesTierCard {
+    padding: 7px 9px;
+    gap: 4px;
+  }
+
+  .ov .smRatesTierEmblem {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+
+  .ov .smRatesOddRow {
+    grid-template-columns: 92px minmax(0, 1fr) 58px;
+    gap: 6px;
+  }
+
+  .ov .smRatesRules {
+    font-size: 10px;
+    padding: 5px 8px;
+    gap: 4px;
+  }
+
+  .ov .smRecruitGrid {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: minmax(118px, auto);
+    gap: 6px;
+  }
+
+  .ov .smRecruitCard {
+    display: grid;
+    grid-template-columns: 94px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 4px;
+    padding: 6px;
+  }
+
+  .ov .smRecruitPortrait {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    min-height: 106px;
+    height: 100%;
+  }
+
+  .ov .smRecruitCardHead {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .ov .smRecruitGradeTag {
+    font-size: 10.6px;
+  }
+
+  .ov .smRecruitLock {
+    height: 20px;
+    padding: 0 5px;
+    font-size: 9.6px;
+  }
+
+  .ov .smRecruitInfo {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .ov .smRecruitStats {
+    padding: 3px 2px;
+  }
+
+  .ov .smRecruitPickBtn {
+    height: 27px;
+  }
+
+  .ov .smCard.isRecruitCard .smFoot > .smBtn {
+    padding: 0 6px;
+    font-size: 10.8px;
+  }
+
+  .ov .smCard.isRecruitCard .smFoot > .smBtn.isFit {
+    min-width: 52px;
+  }
+
+  .ov .smSectHero {
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 9px;
+    padding: 8px 9px;
+  }
+
+  .ov .smSectArtWrap {
+    width: 70px;
+    height: 70px;
+  }
+}

@@ -1,0 +1,317 @@
+/* ===== Simple & Clean Spirit Forge & Armory Modal ===== */
+
+/* Simple Forge Tab */
+
+/* Summon Buttons */
+
+/* Pull Results & Vault Gear Cards */
+
+/* Vault Tab */
+
+/* RPG Inventory Slot Grid (5x2) & Inspector */
+
+/* Selected Item Inspector */
+
+@keyframes forgeRingSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes forgeFlameBreathe {
+  0%,
+  100% {
+    transform: scale(0.97, 0.96);
+  }
+  50% {
+    transform: scale(1.04, 1.08);
+  }
+}
+
+@keyframes forgeFlameBurst {
+  0% {
+    transform: scale(1, 1);
+  }
+  55% {
+    transform: scale(1.26, 1.38);
+  }
+  100% {
+    transform: scale(1.05, 1.08);
+  }
+}
+
+@keyframes forgeHaloPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes forgeEmberRise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.7);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-24px) scale(0.35);
+  }
+}
+
+@keyframes forgeRingSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes forgeOrbitConverge {
+  0% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  75% {
+    transform: rotate(220deg) scale(0.32);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(310deg) scale(0.14);
+    opacity: 0.15;
+  }
+}
+
+@keyframes forgeCauldronShake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(-1.5px, 0.8px) rotate(-1.1deg);
+  }
+  75% {
+    transform: translate(1.5px, -0.8px) rotate(1.1deg);
+  }
+}
+
+@keyframes forgeSpiritBeam {
+  0% {
+    opacity: 0.2;
+    transform: scaleX(0.35) scaleY(0.15);
+  }
+  55% {
+    opacity: 0.95;
+    transform: scaleX(1.15) scaleY(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.35) scaleY(1.15);
+  }
+}
+
+@keyframes forgeShockwaveExpand {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.5);
+    stroke-width: 3.5;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.45);
+    stroke-width: 0.4;
+  }
+}
+
+@keyframes forgeBannerFlash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes forgeJadeFlip {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) rotateY(22deg) rotateX(10deg) translateY(10px) scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(-4deg) rotateX(0deg) translateY(-1px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) rotateY(0deg) rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes gachaSheenSweep {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+
+@keyframes recruitSealFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes recruitLockAnchor {
+  from {
+    box-shadow: 0 0 0 1px #ffe28a, 0 4px 12px rgba(255, 210, 58, 0.24);
+  }
+  to {
+    box-shadow: 0 0 0 2px #fff2a8, 0 0 18px rgba(255, 218, 92, 0.5);
+  }
+}
+
+@keyframes recruitScrollUnfurl {
+  0% {
+    opacity: 0;
+    transform: perspective(760px) rotateX(-18deg) rotateY(12deg) translateY(12px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(760px) rotateX(3deg) rotateY(-2deg) translateY(-2px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(760px) rotateX(0deg) rotateY(0deg) translateY(0) scale(1);
+  }
+}
+
+/* Gacha Pull Result Relic Card Popup Modal */
+
+/* 5x2 Collectible Xianxia Relic Card Spread */
+
+/* Inner filigree hairline */
+
+/* Sheen sweep on higher rarities */
+
+/* Focused Card Spotlight Inspector */
+
+@keyframes forgeResultFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes forgeResultPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes relicCardDeal {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-64deg) translateY(14px) scale(0.88);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(7deg) translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes relicCardSheen {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes relicSealSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Sealed Weapon Cards & Vault Slots */
+
+/* Lineage Awakening Ceremony Modal */
+
+.lineageQueueTag {
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #ffe8a3;
+  background: rgba(255, 214, 110, 0.14);
+  border: 1px solid rgba(255, 214, 110, 0.32);
+}
+
+@keyframes lineageWheelOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lineageSigilCounter {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickRecruitNotifDot,
+.quickRecruitNotifDot::after {
+    animation: none;
+  }
+}
+
+.pan.bar.isClickable {
+  cursor: pointer;
+  transition: border-color 0.14s, filter 0.14s;
+}
+.pan.bar.isClickable:hover {
+  border-color: rgba(255, 224, 130, 0.72);
+  filter: brightness(1.06);
+}

@@ -37,10 +37,10 @@ const RosterModal = lazy(() =>
   import('./components/DiscipleModals').then((m) => ({ default: m.RosterModal }))
 );
 const BuildingsModal = lazy(() =>
-  import('./components/DiscipleModals').then((m) => ({ default: m.BuildingsModal }))
+  import('./components/BuildingsModal').then((m) => ({ default: m.BuildingsModal }))
 );
 const MasterDetailModal = lazy(() =>
-  import('./components/DiscipleModals').then((m) => ({ default: m.MasterDetailModal }))
+  import('./components/MasterDetailModal').then((m) => ({ default: m.MasterDetailModal }))
 );
 const DemonsModal = lazy(() =>
   import('./components/ManageModal').then((m) => ({ default: m.DemonsModal }))

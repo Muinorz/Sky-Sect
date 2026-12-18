@@ -79,6 +79,7 @@ import {
   MANUAL_GUARD_WALK_MUL,
   MANUAL_SKILL_WALK_MUL,
   rollGearItem,
+  type WeaponSpecialAttack,
 } from './gear';
 import {
   COMBAT_PHYSICS_CONFIG,

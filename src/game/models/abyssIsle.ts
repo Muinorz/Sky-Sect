@@ -1045,6 +1045,7 @@ export interface AbyssMonsterFadeMat {
 
 export interface AbyssMonsterRig {
   kind: AbyssMonsterKind;
+  root: THREE.Group;
   body: THREE.Group;
   core?: THREE.Object3D;
   wings?: [THREE.Object3D, THREE.Object3D];
@@ -1177,6 +1178,7 @@ export function buildAbyssMonsterMesh(
 
   const rig: AbyssMonsterRig = {
     kind,
+    root,
     body,
     statusAura,
     statusAuraMat,

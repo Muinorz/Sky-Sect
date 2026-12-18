@@ -4,7 +4,6 @@ import {
   COST,
   COSTB,
   DEC,
-  FN,
   getWorkerCraftRank,
   HTF,
   N4,
@@ -33,7 +32,7 @@ import {
   type ManualBufferedAction,
   type ManualCombatPhase,
 } from './manualCombatPhysics';
-import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './materials';
+import { gBox, gCyl, gDodeca, gIco, gSph, mkMesh } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildMerchantMesh, buildVillagerMesh, computeVillagerMinBodyY } from './models/characters';
 import { FxSystem } from './models/fx';
@@ -63,6 +62,7 @@ import type {
   BedSlotMeta,
   BuildingEntry,
   GhostPoint,
+  GhostVector3,
   ResourceNode,
   TileCoord,
   VillagerEntity,
@@ -3706,7 +3706,7 @@ export class WorldState {
     }
   }
 
-  private crossRiverX(p: THREE.Vector3, tx: number, tz: number, ra: number): number | null {
+  private crossRiverX(p: { x: number; z: number }, tx: number, tz: number, ra: number): number | null {
     const crossOpposite = (p.z - this.FZ) * (tz - this.FZ) < 0;
     const onApproach = Math.abs(p.z - this.FZ) < 0.45 && Math.abs(tz - this.FZ) > 0.25;
     if (!crossOpposite && !onApproach) return null;
@@ -3760,7 +3760,7 @@ export class WorldState {
     return [laneX, sealZ];
   }
 
-  public tryTriggerTrainCloudStep(p: any, tx: number, tz: number, windScale = 0.68): boolean {
+  public tryTriggerTrainCloudStep(p: GhostPoint, tx: number, tz: number, windScale = 0.68): boolean {
     if ((p.ghost || 0) > 0) return false;
     const voidMidZ = this.yardStartJ - 4.5;
     const pYard = p.z >= voidMidZ;
@@ -3799,7 +3799,7 @@ export class WorldState {
   }
 
   public steer(
-    p: any,
+    p: GhostPoint,
     ux: number,
     uz: number,
     ra: number,
@@ -3909,7 +3909,7 @@ export class WorldState {
     const maxLook = ra + 0.6;
     const L = Math.min(maxLook, d < 1.0 ? Math.max(0.24, d * 0.88) : maxLook);
     if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
-    const checkBuildings = !(p.ghost > 0);
+    const checkBuildings = !((p.ghost || 0) > 0);
     const ignoreBedB =
       actorSelf?.br?.k === 'sleep' && actorSelf.br.entered && actorSelf.br.bedB
         ? (actorSelf.br.bedB as BuildingEntry)
@@ -4359,8 +4359,6 @@ export class WorldState {
 
   private brPose(v: VillagerEntity, p: THREE.Vector3, dt: number) {
     const b = v.br;
-    const k = b.k;
-    const adt = dt / 0.36;
     const o = {
       a0: 0,
       a1: 0,
@@ -4379,6 +4377,9 @@ export class WorldState {
       sitL: 0,
       sw: 0,
     };
+    if (!b) return o;
+    const k = b.k;
+    const adt = dt / 0.36;
     const cl = (x: number) => Math.max(0, Math.min(1, x));
     const ss = (x: number) => {
       x = cl(x);
@@ -4529,8 +4530,8 @@ export class WorldState {
       o.a1 = -2.2 * e;
       o.a0 = -0.12 * e;
       o.ln = 0.06 * e;
-      const baseLookYaw = b.hubX != null && b.hubZ != null ? Math.atan2(b.hubX - p.x, b.hubZ - p.z) : b.yaw;
-      turn(v.m, baseLookYaw + Math.sin(b.at * 1.4) * (b.hubX != null ? 0.55 : 1.2) * e, adt * 12);
+      const baseLookYaw = b.hubX != null && b.hubZ != null ? Math.atan2(b.hubX - p.x, b.hubZ - p.z) : (b.yaw ?? v.m.rotation.y);
+      turn(v.m, baseLookYaw + Math.sin((b.at || 0) * 1.4) * (b.hubX != null ? 0.55 : 1.2) * e, adt * 12);
     } else if (k === 'dance') {
       const sn = Math.sin(this.atime * 9) * e;
       o.hop = Math.abs(Math.sin(this.atime * 9)) * 0.13 * e;
@@ -4610,12 +4611,14 @@ export class WorldState {
           const q = this.sideSpot(ps.x, ps.z, p, 0.54, v);
           v.task = { drop: 1, px: ps.x, pz: ps.z, q };
         }
-        v.tx = v.task.q.x;
-        v.tz = v.task.q.z;
+        if (v.task.q) {
+          v.tx = v.task.q.x;
+          v.tz = v.task.q.z;
+        }
       }
       return;
     }
-    if (!v.task || v.task.drop || v.task.n.hp <= 0 || (v.task.n.b && v.task.n.b.dead)) {
+    if (!v.task || v.task.drop || !v.task.n || v.task.n.hp <= 0 || (v.task.n.b && v.task.n.b.dead)) {
       const have = [this.wood, this.stone, this.food, this.dirt, this.water];
       const busyOnNode = (n: ResourceNode) =>
         this.vs.reduce((cnt, u) => {
@@ -4668,17 +4671,18 @@ export class WorldState {
       }
       v.w = v.n = 0;
     }
-    if (v.task) {
-      const off = v.task.n.b
+    if (v.task?.n) {
+      const tn = v.task.n;
+      const off = tn.b
         ? 0.52
-        : v.task.n.t === 0
+        : tn.t === 0
         ? 0.31
-        : v.task.n.t === 3
+        : tn.t === 3
         ? 0.38
-        : v.task.n.t === 4
+        : tn.t === 4
         ? 0.39
         : 0.4;
-      const q = v.task.q || (v.task.q = this.sideSpot(v.task.n.x, v.task.n.z, p, off, v));
+      const q = v.task.q || (v.task.q = this.sideSpot(tn.x, tn.z, p, off, v));
       v.tx = q.x;
       v.tz = q.z;
     }
@@ -5032,7 +5036,7 @@ export class WorldState {
 
     for (let vsIdx = 0; vsIdx < this.vs.length; vsIdx++) {
       const v = this.vs[vsIdx];
-      const p: any = v.m.position;
+      const p = v.m.position as GhostVector3;
       if (v.hold) continue;
       if ((v.drop || 0) > 0) {
         v.drop = (v.drop || 0) - dt;
@@ -5421,8 +5425,8 @@ export class WorldState {
         P_.az1 += ((poseTgt.az1 ?? 0.08) - (P_.az1 || 0)) * kk;
         P_.ay0 += ((poseTgt.ay0 ?? 0) - (P_.ay0 || 0)) * kk;
         P_.ay1 += ((poseTgt.ay1 ?? 0) - (P_.ay1 || 0)) * kk;
-        P_.ea0 += ((poseTgt.ea0 ?? -0.18) - (P_.ea0 || 0)) * kk;
-        P_.ea1 += ((poseTgt.ea1 ?? -0.22) - (P_.ea1 || 0)) * kk;
+        P_.ea0 = (P_.ea0 || 0) + ((poseTgt.ea0 ?? -0.18) - (P_.ea0 || 0)) * kk;
+        P_.ea1 = (P_.ea1 || 0) + ((poseTgt.ea1 ?? -0.22) - (P_.ea1 || 0)) * kk;
         P_.toolRoll = (P_.toolRoll ?? 1.15) + ((poseTgt.wr ?? 1.15) - (P_.toolRoll ?? 1.15)) * kk;
         P_.tw = (P_.tw || 0) + ((poseTgt.tw ?? 0) - (P_.tw || 0)) * kk;
         P_.ln += (poseTgt.ln - P_.ln) * kk;
@@ -5529,17 +5533,19 @@ export class WorldState {
               v.br.bedY = live.topY;
             }
             if (!v.br.entered) {
-              v.br.x = v.br.entryX;
-              v.br.z = v.br.entryZ;
-              if (!((p.ghost || 0) > 0) && Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.22) {
+              const ex = v.br.entryX ?? v.br.x;
+              const ez = v.br.entryZ ?? v.br.z;
+              v.br.x = ex;
+              v.br.z = ez;
+              if (!((p.ghost || 0) > 0) && Math.hypot(p.x - ex, p.z - ez) < 0.22) {
                 v.br.entered = true;
-                v.br.x = v.br.bedX;
-                v.br.z = v.br.bedZ;
+                v.br.x = v.br.bedX ?? ex;
+                v.br.z = v.br.bedZ ?? ez;
                 v._arrived = false;
               }
             } else {
-              v.br.x = v.br.bedX;
-              v.br.z = v.br.bedZ;
+              v.br.x = v.br.bedX ?? v.br.x;
+              v.br.z = v.br.bedZ ?? v.br.z;
             }
           }
         }
@@ -5552,11 +5558,11 @@ export class WorldState {
         v.tx = v.pk.x;
         v.tz = v.pk.z;
         if ((v.pk.to -= dt) <= 0) v.pk = null;
-      } else if ((v.look || 0) > 0 && !v.carry && (v.job || v.task)) {
+      } else if ((v.look || 0) > 0 && !v.carry && (v.job || v.task?.n)) {
         v.look = (v.look || 0) - dt;
         v.st = 0;
-        const bx = v.job ? v.job.x : v.task.n.x;
-        const bz = v.job ? v.job.z : v.task.n.z;
+        const bx = v.job ? v.job.x : v.task!.n!.x;
+        const bz = v.job ? v.job.z : v.task!.n!.z;
         if (!v.lk) {
           v.lk = this.nearSpot(bx, bz);
           v.lw = rnd(0.7, 1.6);
@@ -5803,7 +5809,7 @@ export class WorldState {
         ? 'x'
         : v._personalGather === 'stone'
         ? 'p'
-        : v.task && !v.task.drop && d <= stopR + 0.14
+        : v.task && !v.task.drop && v.task.n && d <= stopR + 0.14
         ? toolForNode(v.task.n.t)
         : v.proc && d <= stopR + 0.16
         ? 'h'
@@ -5827,7 +5833,9 @@ export class WorldState {
           ? v.carry
             ? toolForNode(v.carry.t)
             : ''
-          : toolForNode(v.task.n.t)
+          : v.task.n
+          ? toolForNode(v.task.n.t)
+          : ''
         : v.pk?.td || v.fe
         ? 'w'
         : '';
@@ -6068,13 +6076,10 @@ export class WorldState {
           this.cb.pop(p.x, p.z, '🌿');
         }
         k.t += dt;
-        turn(v.m, k.a, adt * 10);
+        const ka = k.a ?? v.m.rotation.y;
+        turn(v.m, ka, adt * 10);
         // Deliberate, heavy two-handed hoe tilling rhythm with apex hold & planted stroke
         const cyc = (k.t * 0.92) % 1;
-        const ss_ = (x: number) => {
-          const c = Math.max(0, Math.min(1, x));
-          return c * c * (3 - 2 * c);
-        };
         const sweep = Math.sin(k.t * 1.45) * 0.13;
         const hw = evalHeavyTwoHandSwing(cyc);
         a1 = lerp(lerp(lerp(-0.82, -1.82, hw.u), -0.46, hw.s), -0.82, hw.r);
@@ -6095,8 +6100,8 @@ export class WorldState {
         const hitN = Math.floor(k.t * 0.92 + 0.28);
         if (hitN > (k.n || 0)) {
           k.n = hitN;
-          const tx = k.bx != null ? lerp(p.x, k.bx, 0.64) : p.x + Math.sin(k.a) * 0.36;
-          const tz = k.bz != null ? lerp(p.z, k.bz, 0.64) : p.z + Math.cos(k.a) * 0.36;
+          const tx = k.bx != null ? lerp(p.x, k.bx, 0.64) : p.x + Math.sin(ka) * 0.36;
+          const tz = k.bz != null ? lerp(p.z, k.bz, 0.64) : p.z + Math.cos(ka) * 0.36;
           if (this.sectIslandVisible) {
             this.fx.farmTendFx(tx + sweep * 0.18, 0.16, tz, 'hoe');
           }
@@ -6117,7 +6122,8 @@ export class WorldState {
           this.cb.pop(p.x, p.z, '😮');
         }
         k.t += dt;
-        turn(v.m, k.a, adt * 8);
+        const ka = k.a ?? v.m.rotation.y;
+        turn(v.m, ka, adt * 8);
         const lean = Math.min(1, k.t / 0.25) * (k.t > 3.2 ? Math.max(0, 1 - (k.t - 3.2) / 0.2) : 1);
         ln = 0.78 * lean + Math.sin(this.atime * 2.5) * 0.04 * lean;
         a0 = a1 = -0.78 * lean - 0.1 + Math.sin(this.atime * 3) * 0.05;
@@ -6126,7 +6132,7 @@ export class WorldState {
             k.sl = 2;
             this.cb.pop(p.x, p.z, '😱');
             if (this.sectIslandVisible) {
-              this.fx.burst(p.x + Math.sin(k.a) * 0.4, 0, p.z + Math.cos(k.a) * 0.4, 0x8a6a4a, 6, 0.7, 0.08);
+              this.fx.burst(p.x + Math.sin(ka) * 0.4, 0, p.z + Math.cos(ka) * 0.4, 0x8a6a4a, 6, 0.7, 0.08);
             }
           }
           const w = Math.sin(this.atime * 26);
@@ -6290,16 +6296,16 @@ export class WorldState {
               const dropPx = dtDrop.px;
               const dropPz = dtDrop.pz;
               if (c) {
-                const qty = c.t === 2 ? c.q : c.y;
-                if (c.t === 2) this.food += c.q;
-                else if (c.t === 1) this.stone += c.y;
-                else if (c.t === 3) this.dirt += c.y;
-                else if (c.t === 4) this.water += c.y;
-                else this.wood += c.y;
+                const qty = c.t === 2 ? (c.q ?? 0) : (c.y ?? 0);
+                if (c.t === 2) this.food += c.q ?? 0;
+                else if (c.t === 1) this.stone += c.y ?? 0;
+                else if (c.t === 3) this.dirt += c.y ?? 0;
+                else if (c.t === 4) this.water += c.y ?? 0;
+                else this.wood += c.y ?? 0;
                 if (v.sx || v.wk === 1) {
                   this.cb.onDiscipleChore?.(v, 'deliver', qty || 1, c.t);
                 }
-                u.b.remove(c.m);
+                if (c.m) u.b.remove(c.m);
                 v.carry = null;
                 if (d0Now) {
                   const fxX = lerp(d0Now.x, p.x, 0.36);
@@ -6665,7 +6671,7 @@ export class WorldState {
 
       if (!this.sectIslandVisible) {
         if ((p.ghost || 0) > 0) {
-          const uProg = 1 - Math.max(0, Math.min(1, p.ghost / gDur));
+          const uProg = 1 - Math.max(0, Math.min(1, (p.ghost || 0) / gDur));
           const qj = evalQinggongJump(uProg, 1.32);
           p.y = qj.arc * gH + baseGroundY + hop * (1 - qj.env);
         } else {
@@ -6679,7 +6685,7 @@ export class WorldState {
         (v.br ? v.br.k : '') +
         (v.job ? 'j' : '') +
         (v._personalBuild || '') +
-        (v.task ? (v.task.drop ? ((v.task.dropT || 0) > 0 ? 'dp' : 'd') : 'g' + v.task.n.t) : '') +
+        (v.task ? (v.task.drop ? ((v.task.dropT || 0) > 0 ? 'dp' : 'd') : v.task.n ? 'g' + v.task.n.t : '') : '') +
         (v.carry ? 'c' : '') +
         (v.proc ? 'pr' : '') +
         (v.pk ? 'p' : '');
@@ -6777,7 +6783,7 @@ export class WorldState {
         computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
       );
       if ((p.ghost || 0) > 0) {
-        const uProg = 1 - Math.max(0, Math.min(1, p.ghost / gDur));
+        const uProg = 1 - Math.max(0, Math.min(1, (p.ghost || 0) / gDur));
         const qj = evalQinggongJump(uProg, 1.32);
         const dip = -0.068 * qj.prep - 0.064 * qj.land;
         const prepOrLand = Math.max(qj.prep * 0.85, qj.land * 0.9);
@@ -6824,7 +6830,7 @@ export class WorldState {
           }
         }
       } else if ((p.landT || 0) > 0) {
-        const ld = Math.pow(Math.sin((Math.min(0.28, p.landT) / 0.28) * Math.PI * 0.5), 1.2);
+        const ld = Math.pow(Math.sin((Math.min(0.28, p.landT || 0) / 0.28) * Math.PI * 0.5), 1.2);
         u.leg[0].rotation.x = lerp(u.leg[0].rotation.x, -0.34, ld * 0.58);
         u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, -0.22, ld * 0.58);
         u.b.rotation.x = ln + 0.12 * ld;

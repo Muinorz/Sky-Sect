@@ -1,0 +1,872 @@
+/* ===== Revamped Sect Management & Warehouse Modal ===== */
+
+/* Warehouse Banner & Treasury */
+
+/* Sect Tab Overview */
+
+/* ======================== Endless Tower Dungeon Modal ======================== */
+
+/* Live 3D Eternal Island Floating 1v1 Duel HUD (Compact, Collapsible, Non-Shifting) */
+#towerLiveHud {
+  grid-column: 2;
+  justify-self: center;
+  pointer-events: auto;
+  width: min(296px, 90vw);
+  max-width: 90vw;
+  box-sizing: border-box;
+  contain: layout style;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: rgba(12, 22, 28, 0.9);
+  border: 1.5px solid rgba(123, 240, 212, 0.54);
+  box-shadow: 0 5px 16px rgba(4, 10, 14, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #f4fbf8;
+}
+#towerLiveHud.isCollapsed {
+  width: fit-content;
+  min-width: 204px;
+}
+.tlhHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+  height: 19px;
+}
+.tlhToggleBtn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.tlhTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 10.2px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tlhCount {
+  flex: 0 0 auto;
+  min-width: 38px;
+  text-align: center;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: rgba(24, 52, 56, 0.86);
+  border: 1px solid rgba(123, 240, 212, 0.34);
+  font-size: 9.2px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #9bf5df;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tlhChev {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  color: #9ed2c8;
+  line-height: 1;
+}
+.tlhHomeBtn {
+  flex: 0 0 auto;
+  padding: 1.5px 6px;
+  border-radius: 5.5px;
+  border: 1px solid rgba(154, 228, 210, 0.42);
+  background: rgba(24, 48, 54, 0.92);
+  color: #ecfff9;
+  font: inherit;
+  font-size: 9.4px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tlhHomeBtn:hover {
+  border-color: #ffe28a;
+  background: rgba(34, 66, 72, 0.96);
+}
+.tlhDuelList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 112px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.tlhDuelList::-webkit-scrollbar {
+  display: none;
+}
+.tlhDuelRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: rgba(8, 15, 20, 0.72);
+  border: 1px solid rgba(123, 240, 212, 0.16);
+  height: 23px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.tlhSide {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tlhSide.isWaiting {
+  opacity: 0.72;
+}
+.tlhNameRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+  height: 12px;
+}
+.tlhName {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tlhHpMini {
+  flex-shrink: 0;
+  font-size: 8.2px;
+  font-weight: 800;
+  line-height: 11px;
+  color: #9bf5be;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tlhHpMini.isEnemy {
+  color: #ff9c8a;
+}
+.tlhVs {
+  text-align: center;
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+  color: rgba(255, 224, 140, 0.65);
+  user-select: none;
+}
+.tlhTrack {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(4, 8, 12, 0.9);
+  overflow: hidden;
+}
+.tlhFill {
+  height: 100%;
+  transition: width 0.14s linear;
+}
+.tlhFill.isParty {
+  background: linear-gradient(90deg, #3fd47e, #8bf4a8);
+}
+.tlhFill.isEnemy {
+  background: linear-gradient(90deg, #d23c32, #ff7b61);
+}
+.tlhEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #cbe6df;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ======================== Non-Blocking Lineage Ceremony Dock ======================== */
+.lineageDockWrap {
+  grid-column: 3;
+  justify-self: end;
+  position: relative;
+  z-index: 22;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: min(306px, 100%);
+}
+
+.lineageDockCard {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  width: min(306px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px 10px;
+  border-radius: 13px;
+  background: rgba(14, 21, 24, 0.9);
+  border: 1.5px solid color-mix(in srgb, var(--ln-color, #ffd23a) 66%, #d8b154);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.56),
+    0 0 22px color-mix(in srgb, var(--ln-color, #ffd23a) 18%, transparent);
+  color: #f6f0de;
+  animation: forgeResultPopIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lineageDockCard.isDone {
+  border-color: var(--ln-color, #ffd23a);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.62),
+    0 0 28px color-mix(in srgb, var(--ln-color, #ffd23a) 32%, transparent);
+}
+
+.lineageDockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lineageDockBadges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.lineageDockBadge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: color-mix(in srgb, var(--ln-color, #ffe399) 80%, #fff);
+  letter-spacing: 0.02em;
+}
+
+.lineageDockMinBtn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 224, 140, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6dac0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lineageDockMinBtn:hover {
+  background: rgba(255, 224, 140, 0.16);
+  border-color: rgba(255, 224, 140, 0.52);
+}
+
+.lineageDockMain {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.lineageDockAvatar {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid var(--ln-color, #ffd23a);
+  background: rgba(10, 16, 18, 0.85);
+}
+
+.lineageDockAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lineageDockInfo {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lineageDockTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lineageDockTitle b {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff6de;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lineageDockTimer {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lineageDockSub {
+  font-size: 10.6px;
+  line-height: 1.32;
+  color: #d6cbb2;
+}
+
+.lineageDockBarTrack {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(6, 10, 12, 0.85);
+  overflow: hidden;
+}
+
+.lineageDockBarFill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #e2b44c, var(--ln-color, #ffe28a));
+  transition: width 0.28s linear, transform 0.12s linear;
+}
+
+.lineageDockBarFill.isWalk {
+  opacity: 0.65;
+  animation: pulseFade 1.2s ease-in-out infinite;
+}
+
+@keyframes pulseFade {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.9; }
+}
+
+.lineageDockActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lineageDockWatchBtn {
+  flex: 1 1 auto;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ln-color, #ffd23a) 68%, #fff);
+  background: linear-gradient(135deg, rgba(64, 52, 22, 0.95), rgba(112, 84, 28, 0.95));
+  color: #fff6de;
+  font: inherit;
+  font-size: 11.2px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lineageDockWatchBtn:hover {
+  filter: brightness(1.12);
+}
+
+.lineageDockWatchBtn.isTiny {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  font-size: 10.6px;
+}
+
+.lineageDockCloseBtn {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6dac0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lineageDockCloseBtn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lineageQueueTag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #ffe28a;
+  background: rgba(255, 210, 90, 0.16);
+  border: 1px solid rgba(255, 210, 90, 0.4);
+  border-radius: 999px;
+  padding: 0 5px;
+  line-height: 1.35;
+}
+
+.lineageDockPill {
+  position: relative;
+  overflow: hidden;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px 6px 9px;
+  border-radius: 12px;
+  background: rgba(14, 21, 24, 0.88);
+  border: 1.5px solid color-mix(in srgb, var(--ln-color, #ffd23a) 65%, #d8b154);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.44);
+  color: #f8f0dc;
+}
+
+.lineageDockPillTrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(6, 10, 12, 0.85);
+}
+
+.lineageDockPillOpen {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.lineageDockPillOpen b {
+  font-weight: 700;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lineageDockPillOpen small {
+  color: #ffe28a;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.lineageDockCard.isSuspense,
+.lineageDockPill.isSuspense {
+  border-color: var(--ln-color, #ffd23a);
+  animation: lineageSuspenseGlow 1.15s ease-in-out infinite;
+}
+
+.lineageDockTimer.isSuspense {
+  color: color-mix(in srgb, var(--ln-color, #ffe28a) 78%, #ffffff);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--ln-color, #ffe28a) 55%, transparent);
+  transform: scale(1.06);
+  transition: transform 0.25s ease;
+}
+
+.lineageDockBarFill.isSuspense {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ln-color, #ffe28a) 68%, transparent);
+  transition: width 0.14s cubic-bezier(0.22, 1, 0.36, 1), transform 0.12s linear;
+}
+
+.lineageSuspenseReel {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(6, 11, 14, 0.78);
+  border: 1px solid rgba(255, 224, 140, 0.22);
+}
+
+.lineageReelCell {
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  opacity: 0.38;
+  transform: scale(0.92);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.lineageReelCell.isActive {
+  opacity: 1;
+  transform: scale(1.1);
+  border-color: var(--cell-col, #ffd23a);
+  background: color-mix(in srgb, var(--cell-col, #ffd23a) 24%, rgba(16, 22, 24, 0.92));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cell-col, #ffd23a) 55%, transparent);
+}
+
+.lineageReelCell.isLocked {
+  transform: scale(1.16);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--cell-col, #ffd23a) 82%, transparent);
+}
+
+@keyframes lineageSuspenseGlow {
+  0%, 100% {
+    box-shadow:
+      0 8px 24px rgba(0, 0, 0, 0.54),
+      0 0 12px color-mix(in srgb, var(--ln-color, #ffd23a) 24%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 10px 30px rgba(0, 0, 0, 0.62),
+      0 0 26px color-mix(in srgb, var(--ln-color, #ffd23a) 54%, transparent);
+  }
+}
+
+@media (max-width: 600px) {
+  .lineageDockWrap {
+    max-width: 100%;
+  }
+  .lineageDockCard {
+    width: min(276px, calc(100vw - 12px));
+  }
+}
+
+/* ======================== PWA Install & Mobile Ergonomics ======================== */
+#home .go.sec.isInstall {
+  border-color: rgba(126, 232, 168, 0.62);
+  background: linear-gradient(180deg, rgba(34, 84, 64, 0.94) 0%, rgba(20, 52, 39, 0.97) 100%);
+  color: #ecfff5;
+}
+#home .go.sec.isInstall:hover {
+  border-color: #8df2b8;
+  background: linear-gradient(180deg, rgba(44, 106, 80, 0.96) 0%, rgba(26, 68, 50, 0.98) 100%);
+  color: #ffffff;
+}
+#home .go.sec.isInstall .goIc {
+  border-color: rgba(141, 242, 184, 0.52);
+  color: #9ff8c6;
+}
+
+#home .go.sec.isUpdateHome {
+  border-color: #ffe07d;
+  background: linear-gradient(180deg, rgba(168, 108, 28, 0.96) 0%, rgba(108, 64, 14, 0.98) 100%);
+  color: #fff8e2;
+  box-shadow: 0 6px 20px rgba(255, 210, 96, 0.22);
+}
+#home .go.sec.isUpdateHome:hover:not(:disabled) {
+  border-color: #fff0a8;
+  filter: brightness(1.08);
+}
+#home .go.sec.isUpdateHome .goIc {
+  border-color: rgba(255, 234, 150, 0.6);
+  color: #ffe89a;
+}
+
+.card .btn.sm.isInstallSettings {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  height: auto;
+  padding: 5px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  border-color: #7ee8a8;
+  background: linear-gradient(180deg, #27644b 0%, #194432 100%);
+  color: #f0fff7;
+}
+.card .btn.sm.isInstallSettings:hover {
+  background: linear-gradient(180deg, #327c5e 0%, #215740 100%);
+}
+.card .btn.sm.isUpdateSettingsReady,
+.card .btn.sm.isUpdateSettingsCheck {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  height: auto;
+  padding: 5px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+.card .btn.sm.isUpdateSettingsReady {
+  border-color: #ffe07d;
+  background: linear-gradient(180deg, #aa6f20 0%, #73460e 100%);
+  color: #fff9e6;
+}
+.card .btn.sm.isUpdateSettingsReady:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.ov.pwaGuideOv {
+  z-index: 80;
+}
+.card.cardSteady.pwaGuideCard {
+  width: min(410px, 94vw);
+  height: min(360px, 88dvh);
+}
+.pwaGuideBody {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+}
+.pwaGuideAppRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(20, 11, 4, 0.62);
+  border: 1px solid rgba(212, 166, 74, 0.35);
+}
+.pwaGuideIcon {
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+  border: 1px solid #d4a64a;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.pwaGuideAppInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pwaGuideAppInfo b {
+  font-size: 13px;
+  color: #ffe8a3;
+}
+.pwaGuideAppInfo span {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #e6d6b8;
+}
+.pwaGuideSteps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.48;
+  color: #f7ebd2;
+}
+.pwaGuideSteps b {
+  color: #ffe28a;
+}
+
+.pwaOfflineBanner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(20, 12, 6, 0.9);
+  border: 1px solid rgba(230, 186, 90, 0.55);
+  color: rgba(255, 234, 178, 0.92);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+.pwaOfflineBannerClose {
+  opacity: 0.65;
+  font-size: 9px;
+  margin-left: 1px;
+}
+
+@media (max-width: 640px) {
+  .ov {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .card {
+    max-height: 93dvh;
+    padding: 9px 10px 8px;
+  }
+  .card.cardSteady {
+    height: min(540px, 93dvh);
+  }
+
+  .cardBody {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .card .btn.sm {
+    min-height: 30px;
+  }
+  .cardFoot {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 38px;
+    gap: 5px;
+  }
+  .card.cardSteady .cardFoot {
+    height: auto;
+    min-height: 40px;
+  }
+  .cardFoot .btn {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
+  .cardFoot .btn.sm {
+    min-height: 31px;
+    height: auto;
+    padding: 5px 9px;
+    font-size: 10.5px;
+  }
+}
+
+.pwaUpdateBanner {
+  position: relative;
+  pointer-events: auto;
+  width: min(390px, 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(42, 26, 11, 0.96) 0%, rgba(26, 15, 6, 0.98) 100%);
+  border: 1.5px solid #ffd56b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(255, 213, 107, 0.22);
+}
+.pwaUpdateBannerText {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pwaUpdateBannerIc {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.pwaUpdateBannerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+.pwaUpdateBannerCopy b {
+  font-size: 12px;
+  line-height: 1.25;
+  color: #ffe8a3;
+}
+.pwaUpdateBannerCopy span {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #e6d6b8;
+  overflow-wrap: anywhere;
+}
+.pwaUpdateBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.pwaUpdateBannerBtn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #9df5be;
+  background: linear-gradient(180deg, #2d8759 0%, #1d5d3c 100%);
+  color: #f4fff8;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pwaUpdateBannerBtn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.pwaUpdateBannerBtn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.pwaUpdateBannerClose {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 226, 138, 0.35);
+  background: rgba(66, 42, 20, 0.8);
+  color: #f6e6c2;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+#portraitLock {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at center, rgba(46, 26, 10, 0.97) 0%, rgba(18, 9, 3, 0.99) 100%);
+}
+
+@keyframes portraitTiltHint {
+  0%, 100% {
+    transform: rotate(-90deg);
+  }
+  50% {
+    transform: rotate(0deg);
+  }
+}
+
+/* Skin Summon Gacha, Codex & Sect Skin Wardrobe */
+
+/* Codex & Wardrobe Pinned Toolbars + Scrollable Lists */
+
+/* How to Play 2x2 Grid */

@@ -4,7 +4,6 @@ import { AudioEngine, type SfxKey, type SfxOptions } from './audio';
 import {
   BUILDING_INFO,
   computeWorkerBaseStats,
-  COST,
   CP,
   DISCIPLE_GRADE_META,
   type DiscipleGrade,
@@ -61,7 +60,6 @@ import {
   ABYSS_ISLE_SURFACE_Y,
   ABYSS_MONSTERS,
   ABYSS_OBELISK_LOCAL,
-  ABYSS_PHASES,
   ABYSS_PLAYABLE_RADIUS,
   type AbyssExchangeId,
   type AbyssHudSnapshot,
@@ -4609,10 +4607,6 @@ export class SkySectEngine {
 
   public setForgeLineage(ln: number | null): void {
     this.sect.setForgeLineage(ln);
-  }
-
-  public gachaPull(mode: 'coin1' | 'coin5' | 'coin10' | 'ess1' | 'ess10'): GearItem[] | null {
-    return this.sect.gachaPull(mode);
   }
 
   public equipGear(vsIdx: number, itemId: string): boolean {

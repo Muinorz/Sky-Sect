@@ -30,6 +30,9 @@ export interface GhostPosFields {
   st?: number;
   idle?: number;
   wpKey?: string;
+  ss?: number;
+  sdx?: number;
+  sdz?: number;
 }
 
 export type GhostPoint = { x: number; z: number } & GhostPosFields;
@@ -228,6 +231,142 @@ export interface DiscipleCombatStats {
   combatSec?: number;
 }
 
+export interface DiscipleRoutineDest {
+  x: number;
+  z: number;
+  k: string;
+  a?: number;
+  pk?: boolean;
+  hubX?: number;
+  hubZ?: number;
+  p?: VillagerEntity;
+  trainB?: BuildingEntry;
+  bedB?: BuildingEntry;
+  bedIdx?: number;
+  entryX?: number;
+  entryZ?: number;
+  bedX?: number;
+  bedZ?: number;
+  bedYaw?: number;
+  bedY?: number;
+}
+
+export interface AvatarLeapState {
+  t: number;
+  x0: number;
+  z0: number;
+  y0: number;
+  du: number;
+  s2: number;
+}
+
+export interface BuildJobState {
+  x: number;
+  z: number;
+  c: [number, number];
+  ht?: number;
+  t?: number;
+  lv?: number;
+  title?: string;
+  upgrade?: boolean;
+  savedW?: number;
+  pay?: () => void;
+  fn: () => void;
+  rb?: { i: number; j: number; t: number };
+}
+
+export interface VillagerTaskState {
+  n?: ResourceNode;
+  drop?: number;
+  dropT?: number;
+  dropSpan?: number;
+  dropKind?: number;
+  dropDone?: boolean;
+  px?: number;
+  pz?: number;
+  q?: { x: number; z: number; a?: number } | null;
+}
+
+export interface VillagerCarryState {
+  t: number;
+  y?: number;
+  q?: number;
+  m: THREE.Object3D | null;
+}
+
+export interface VillagerBreakState {
+  k: string;
+  x: number;
+  z: number;
+  t: number;
+  d: number;
+  to: number;
+  o: number;
+  at?: number;
+  yaw?: number;
+  _zPop?: number;
+  ls?: number;
+  lt?: number;
+  p?: VillagerEntity;
+  hubX?: number;
+  hubZ?: number;
+  entryX?: number;
+  entryZ?: number;
+  bedX?: number;
+  bedZ?: number;
+  bedYaw?: number;
+  bedY?: number;
+  bedB?: BuildingEntry;
+  bedIdx?: number;
+  entered?: boolean;
+}
+
+export interface VillagerSpotAction {
+  x: number;
+  z: number;
+  bx?: number;
+  bz?: number;
+  a?: number;
+  t: number;
+  to: number;
+  sl: number;
+  td: number;
+  n?: number;
+}
+
+export interface VillagerFeedState {
+  ph: number;
+  t: number;
+  w: number;
+  walkT?: number;
+  q?: { x: number; z: number } | null;
+  rerouted?: boolean;
+  b?: number;
+  m?: THREE.Object3D | null;
+}
+
+export interface VillagerPoseCache {
+  a0: number;
+  a1: number;
+  az0: number;
+  az1: number;
+  ay0: number;
+  ay1: number;
+  ea0?: number;
+  ea1?: number;
+  toolRoll?: number;
+  tw: number;
+  ln: number;
+  by: number;
+  rz: number;
+  lz0: number;
+  lz1: number;
+  hop: number;
+  sitL: number;
+  wb: number;
+  sw: number;
+}
+
 export interface DiscipleData {
   name?: string;
   lv: number;
@@ -243,7 +382,7 @@ export interface DiscipleData {
   eq?: Partial<Record<GearSlot, GearItem>>;
   ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; swallowFx?: boolean };
   out?: number;
-  rt?: { ph: number; t: number; w: number; cam: number; dst?: any; workT?: number; workMode?: 'work' | 'train' } | null;
+  rt?: { ph: number; t: number; w: number; cam: number; dst?: DiscipleRoutineDest | null; workT?: number; workMode?: 'work' | 'train' } | null;
   bf?: { k: number; cam?: number } | null;
   jb?: number;
   mo?: number;
@@ -399,7 +538,7 @@ export interface AvatarRig {
   tur?: THREE.Group;
   turRecoil?: number;
   lod?: THREE.Group;
-  lp?: any;
+  lp?: AvatarLeapState | null;
   lpCoilT?: number;
   lpWindCd?: number;
   ed?: { x: number; z: number } | null;
@@ -563,7 +702,7 @@ export interface VillagerEntity {
   m: THREE.Group;
   tx: number;
   tz: number;
-  job: any;
+  job: BuildJobState | null;
   w: number;
   n: number;
   ph: number;
@@ -637,15 +776,15 @@ export interface VillagerEntity {
   hold?: number;
   drop?: number;
   bal?: THREE.Object3D | null;
-  task?: any;
-  carry?: any;
+  task?: VillagerTaskState | null;
+  carry?: VillagerCarryState | null;
   rest?: number;
   look?: number;
-  lk?: any;
+  lk?: { x: number; z: number } | null;
   st?: number;
   jt?: number;
-  br?: any;
-  pk?: any;
+  br?: VillagerBreakState | null;
+  pk?: VillagerSpotAction | null;
   zt?: { x: number; z: number } | null;
   zp?: { a0: number; a1: number; ln: number; az0?: number; az1?: number; ay0?: number; ay1?: number; ea0?: number; ea1?: number; toolRoll?: number; tw?: number; by?: number; sitL?: number; lz0?: number; lz1?: number } | null;
   ceremonyStill?: boolean;
@@ -663,8 +802,8 @@ export interface VillagerEntity {
     sparkStep?: number;
   } | null;
   zc?: number;
-  fe?: any;
-  ch?: any;
+  fe?: VillagerFeedState | null;
+  ch?: number[] | null;
   cD?: number;
   cs?: number;
   fT?: number;
@@ -688,9 +827,9 @@ export interface VillagerEntity {
   vs_?: number;
   swp?: number;
   sc?: THREE.Group | null;
-  sk?: any;
+  sk?: string;
   bl?: number;
-  ps?: any;
+  ps?: VillagerPoseCache | null;
   kr?: THREE.Group | null;
   raidWarp?: { isl: number; t: number; du: number; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean; swallowFx?: boolean } | null;
   retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal'; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean; swallowFx?: boolean } | null;

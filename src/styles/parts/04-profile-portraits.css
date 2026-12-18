@@ -1,0 +1,447 @@
+/* ===== Complete 2-Column Character Profile Card & Master Profile ===== */
+
+/* ===== 3D Character Portrait & Equipment Artwork Frames ===== */
+.sectPortraitImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
+  display: block;
+}
+
+.gearArtFrame {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1.5px solid color-mix(in srgb, var(--rar-color, #b4853c) 72%, #334155);
+  background: radial-gradient(
+    circle at 50% 42%,
+    color-mix(in srgb, var(--rar-color, #d4a54a) 22%, #1e293b),
+    #0b101b 92%
+  );
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 6px rgba(2, 6, 23, 0.34);
+}
+.gearArtFrame.isMuted {
+  opacity: 0.48;
+  filter: grayscale(0.35);
+}
+.gearArtFrame.isSealed {
+  border-style: dashed;
+  box-shadow:
+    0 2px 6px rgba(74, 48, 16, 0.16),
+    0 0 10px color-mix(in srgb, var(--rar-color, #c48828) 28%, transparent);
+}
+
+.gearArtImg,
+.gearArtSvg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.72));
+}
+.gearArtImg {
+  object-fit: contain;
+  object-position: center center;
+  padding: 2px;
+}
+
+/* Forge Drop-Rate & 3D Catalog Tab */
+
+/* Direct Non-Gacha Recruitment Hall */
+
+/* Deterministic Cultivation & Villager Training Controls */
+
+/* Top/Sub-HUD Next Locked Monster Island */
+#nextIslHud {
+  pointer-events: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: #dce9fb;
+  background: rgba(24, 34, 52, 0.86);
+  border-color: rgba(132, 174, 232, 0.48);
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+#nextIslHud:hover {
+  background: rgba(34, 48, 72, 0.94);
+  border-color: rgba(180, 214, 255, 0.75);
+}
+#nextIslHud:active {
+  transform: scale(0.985);
+}
+
+/* Merged Recruit Bar & Awaken Alerts in RosterModal */
+
+/* BuildingsModal Auto-Build Toggle & Queue Chips */
+
+/* Top-Left Compact Disciple Combat Status Table */
+#combatHud {
+  pointer-events: auto;
+  width: 100%;
+  padding: 3px 5px 4px;
+  border-radius: 8px;
+  background: rgba(44, 27, 12, 0.9);
+  border-color: rgba(199, 154, 68, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+#combatHud.isCollapsed {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2.5px 8px;
+  border-radius: 7px;
+}
+.combatHudHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 16px;
+}
+.combatHudToggle {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  color: #ffe8a3;
+  font: inherit;
+  font-size: 9.6px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  text-align: left;
+}
+.combatHudToggle:hover {
+  color: #fff6dc;
+}
+.combatHudCount {
+  font-size: 8.8px;
+  font-weight: 700;
+  color: #b8e6c6;
+  font-variant-numeric: tabular-nums;
+}
+.combatHudChev {
+  margin-left: auto;
+  font-size: 9.2px;
+  line-height: 1;
+  color: #e6c98a;
+}
+
+.combatHudBody {
+  max-height: min(195px, var(--combat-body-max-h, 130px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 5px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(199, 154, 68, 0.45) transparent;
+}
+.combatHudBody::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+.combatHudBody::-webkit-scrollbar-thumb {
+  background: rgba(199, 154, 68, 0.45);
+  border-radius: 3px;
+}
+.combatHudTable {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.combatHudTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: rgba(34, 20, 8, 0.96);
+  padding: 0;
+  font-size: 7.9px;
+  font-weight: 700;
+  color: #e8cfa0;
+  border-bottom: 1px solid rgba(212, 166, 74, 0.32);
+  white-space: nowrap;
+}
+.chSortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 2px 3px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.chSortBtn:hover {
+  color: #fff2cc;
+  background: rgba(212, 166, 74, 0.14);
+}
+.chSortBtn:focus-visible {
+  outline: 1px solid rgba(255, 217, 120, 0.75);
+  outline-offset: -1px;
+}
+.chSortBtn.isActive {
+  color: #ffd978;
+  background: rgba(212, 166, 74, 0.18);
+}
+.chSortArrow {
+  font-size: 7.2px;
+  line-height: 1;
+  color: #ffe38e;
+  flex-shrink: 0;
+}
+.combatHudTable th.chColName,
+.combatHudTable td.chColName {
+  width: 40%;
+  text-align: left;
+}
+.combatHudTable th.chColName .chSortBtn {
+  justify-content: flex-start;
+}
+.combatHudTable th.chColIsl,
+.combatHudTable td.chColIsl {
+  width: 21%;
+  text-align: center;
+}
+.combatHudTable th.chColIsl .chSortBtn {
+  justify-content: center;
+}
+.combatHudTable th.chColNum,
+.combatHudTable td.chColNum {
+  text-align: right;
+}
+.combatHudTable th:nth-child(3),
+.combatHudTable td:nth-child(3) {
+  width: 14%;
+}
+.combatHudTable th:nth-child(4),
+.combatHudTable td:nth-child(4) {
+  width: 12%;
+}
+.combatHudTable th:nth-child(5),
+.combatHudTable td:nth-child(5) {
+  width: 13%;
+}
+.combatHudTable th.chColNum .chSortBtn {
+  justify-content: flex-end;
+}
+.combatHudTable thead th:last-child .chSortBtn,
+.combatHudRow td:last-child {
+  padding-right: 4px;
+}
+.combatHudRow {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.combatHudRow td {
+  height: 20px;
+  padding: 1.5px 2.5px;
+  font-size: 8.2px;
+  font-weight: 700;
+  line-height: 1.1;
+  border-bottom: 1px solid rgba(212, 166, 74, 0.12);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.combatHudRow:last-child td {
+  border-bottom: none;
+}
+.combatHudRow:hover {
+  background: rgba(140, 92, 34, 0.34);
+}
+.combatHudRow.isFollowed {
+  background: rgba(186, 126, 28, 0.36);
+  box-shadow: inset 2px 0 0 rgba(255, 214, 102, 0.9);
+}
+.combatHudRow.isKo {
+  opacity: 0.76;
+}
+.chPersonCell {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.chPortrait {
+  position: relative;
+  width: 15px;
+  height: 15px;
+  border-radius: 3.5px;
+  border: 1px solid #c6a05d;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 50% 38%, #fffdf8, #f2e5cb 92%);
+}
+
+.chFollowPin {
+  flex-shrink: 0;
+  font-size: 7.5px;
+  line-height: 1;
+  opacity: 0.92;
+}
+.chNameWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 16px;
+  padding: 0 3.5px;
+  border-radius: 3.5px;
+  background: rgba(14, 8, 3, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.16);
+  overflow: hidden;
+}
+.chHpBg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(40, 178, 96, 0.36), rgba(92, 232, 148, 0.24));
+  box-shadow: inset -1px 0 0 rgba(132, 255, 180, 0.45);
+  transition: width 0.15s linear;
+}
+.chHpBg.isMid {
+  background: linear-gradient(90deg, rgba(216, 134, 22, 0.42), rgba(255, 206, 68, 0.28));
+  box-shadow: inset -1px 0 0 rgba(255, 224, 120, 0.5);
+}
+.chHpBg.isLow {
+  background: linear-gradient(90deg, rgba(206, 44, 46, 0.48), rgba(255, 92, 84, 0.32));
+  box-shadow: inset -1px 0 0 rgba(255, 132, 122, 0.58);
+}
+.chNameLine {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  width: 100%;
+  min-width: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+.chIcon {
+  font-size: 8px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.chName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: 8.4px;
+  line-height: 1.05;
+}
+.chIslTag {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
+  font-size: 7.7px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: #e6d5b3;
+}
+.chIslTag.isRaid {
+  color: #ffd37a;
+}
+.chIslTag.isKo {
+  color: #ff9c92;
+}
+.chIslTag.isHeal {
+  color: #84f2b0;
+}
+.chIslTag.isAbyss {
+  color: #d8b4fe;
+}
+.chBuffRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: auto;
+  font-size: 7px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.chColNum.isDmg {
+  color: #ffd778;
+}
+.chColNum.isTaken {
+  color: #ff9a8c;
+}
+.chColNum.isHeal {
+  color: #82f0a8;
+}
+@media (max-width: 600px) {
+  #combatHud {
+    padding: 2.5px 4px 3.5px;
+  }
+  .combatHudBody {
+    max-height: min(160px, var(--combat-body-max-h, 108px));
+  }
+  .combatHudTable thead th {
+    font-size: 7.6px;
+  }
+  .chSortBtn {
+    padding: 1.5px 2px;
+  }
+  .combatHudRow td {
+    height: 19px;
+    font-size: 7.9px;
+    padding: 1px 2px;
+  }
+  .combatHudTable thead th:last-child .chSortBtn,
+  .combatHudRow td:last-child {
+    padding-right: 4px;
+  }
+  .chPersonCell {
+    gap: 2.5px;
+  }
+  .chPortrait {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+  }
+  .chNameWrap {
+    height: 15px;
+    padding: 0 3px;
+  }
+  .chName {
+    font-size: 8.2px;
+  }
+  .chIslTag {
+    font-size: 7.5px;
+  }
+}

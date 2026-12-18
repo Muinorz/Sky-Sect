@@ -33,7 +33,6 @@ const dimColor = (hex: number, factor: number): number => {
   return (r << 16) | (g << 8) | b;
 };
 
-const STONE_WALL_COLS = [0xf5ecd8, 0xf0e6d2, 0xeae0ca, 0xf8f1e2];
 const STONE_BASE_COLS = [0xcbc2ae, 0xbeb5a1, 0xd4cbb6, 0xb5ac98];
 const WOOD_COLS = [0x6b4426, 0x5c391e, 0x784e2d, 0x4f3018];
 const SLATE_ROOF_COLS = [0x3b5978, 0x334d68, 0x446688];
@@ -44,7 +43,6 @@ const FLOWER_COLS = [0xffb7c5, 0xffe07a, 0xfaf6ec, 0xa8e6ff];
 const WEATHER_STONE_COLS = [0x8c8474, 0x766e60, 0x615a4f, 0x9e9582];
 const MOSS_COLS = [0x3d7236, 0x4b8540, 0x32602c, 0x5c964c];
 const WEATHER_WOOD_COLS = [0x472a14, 0x3a2210, 0x56341a];
-const CRACK_COL = 0x3b3228;
 const GOLD_TRIM = 0xe5b84b;
 const BRONZE_WARM = 0xc9963b;
 

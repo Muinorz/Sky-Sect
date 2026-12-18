@@ -1,0 +1,108 @@
+/* ===== Unified Top Bar Segments ===== */
+.topUnifiedBar .bar.isClickable {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: background-color 0.14s;
+}
+.topUnifiedBar .bar.isClickable:hover {
+  background: rgba(255, 214, 120, 0.08);
+  filter: none;
+}
+.topUnifiedBar .topIconBtn:hover,
+.topUnifiedBar #topCfg:hover {
+  background: rgba(255, 214, 120, 0.12);
+}
+.topSectLvBtn {
+  position: relative;
+  height: 100%;
+  padding: 2px 9px 3px;
+  border: none;
+  border-right: 1px solid rgba(255, 226, 138, 0.22);
+  border-radius: 9px 0 0 9px;
+  background: transparent;
+  color: #fff6dc;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+  transition: transform 0.12s, background-color 0.15s;
+}
+.topSectLvBtn:hover {
+  background: rgba(255, 214, 120, 0.1);
+}
+.topSectLvBtn:active {
+  transform: scale(0.97);
+}
+.topSectLvBtn.hasReady {
+  background: linear-gradient(180deg, rgba(255, 210, 106, 0.16) 0%, rgba(180, 120, 28, 0.14) 100%);
+}
+.topSectLvBtn .topStoryBadge {
+  top: -5px;
+  right: -4px;
+  z-index: 2;
+}
+.topSectLvMain {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.topSectLvIcon {
+  font-size: 12px;
+  line-height: 1;
+}
+.topSectLvMain b {
+  color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+}
+.topSectLvTitle {
+  font-weight: 700;
+  font-size: 11px;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topSectLvTrack {
+  width: 100%;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(12, 7, 2, 0.85);
+  overflow: hidden;
+}
+.topSectLvTrack > i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+
+/* ===== Buildings Modal -> Sect Level Link & Button ===== */
+
+/* ===== Sect Level, Daily Quests & Villagers Modal ===== */
+
+@media (max-width: 600px) {
+  .topSectLvBtn {
+    height: 100%;
+    padding: 2px 7px 3px;
+    border-radius: 8px 0 0 8px;
+  }
+  .topSectLvMain {
+    font-size: 10.5px;
+    gap: 3px;
+  }
+  .topSectLvTitle {
+    max-width: 140px;
+    font-size: 10px;
+  }
+
+}
+
+/* Unified Roster + Skin Showcase Tabs & Minimal Skin Stage */

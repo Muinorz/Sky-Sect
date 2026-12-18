@@ -429,7 +429,7 @@ export function stepHulkRigVisual(v: VillagerEntity, rig: AvatarRig, dt: number,
 export function guardPose(
   animGroup: WeaponAnimGroup,
   br: number,
-  o: any,
+  o: DisciplePoseState,
   ln = -1,
   weaponStyle?: string,
   shoulderX = 0.26
@@ -672,7 +672,7 @@ export function waitingReadyPose(
   animGroup: WeaponAnimGroup,
   time: number,
   seedIdx: number,
-  o: any,
+  o: DisciplePoseState,
   ln = -1,
   weaponStyle?: string,
   shoulderX = 0.26
@@ -719,7 +719,7 @@ export function defenseGuardPose(
   guardU: number,
   br: number,
   time: number,
-  o: any,
+  o: DisciplePoseState,
   ln = -1,
   deflectT = 0,
   weaponStyle?: string,
@@ -931,7 +931,7 @@ export function applyDodgePoseOffset(
   dodgeT: number,
   dodgeDur: number,
   dodgeDir: number,
-  o: any,
+  o: DisciplePoseState,
   out: DodgePoseFx = _dodgeFxScratch
 ): DodgePoseFx {
   const u = 1 - Math.max(0, Math.min(1, dodgeT / Math.max(0.1, dodgeDur)));
@@ -955,7 +955,7 @@ export function applyDodgePoseOffset(
 export function chargePose(
   p: number,
   tClock: number,
-  o: any,
+  o: DisciplePoseState,
   animGroup: WeaponAnimGroup,
   ln: number,
   choreo: WeaponSpecialChoreo,
@@ -1150,7 +1150,7 @@ export function applyRigPose(rig: AvatarRig, Z: number[]): void {
 export function swp(
   id: number,
   p: number,
-  o: any,
+  o: DisciplePoseState,
   animGroup: WeaponAnimGroup,
   ln = -1,
   skillSlot?: SkillSlotKey | null,
@@ -1263,7 +1263,7 @@ export function swp(
 export function swpCore(
   id: number,
   p: number,
-  o: any,
+  o: DisciplePoseState,
   animGroup: WeaponAnimGroup,
   ln = -1,
   skillSlot?: SkillSlotKey | null,

@@ -286,8 +286,6 @@ function buildLineageBackMount(
   bd: THREE.Group,
   isMaster: boolean,
   f: number,
-  tier: number,
-  ln: number,
   theme: LineageOutfitTheme,
   trimCol: number,
   trimEm: number,
@@ -3633,7 +3631,7 @@ export function dressAvatar(h: AvatarRig): void {
     }
   }
 
-  h.cp = buildLineageBackMount(bd, !!h.master, f, t, ln, theme, trimCol, trimEm, trimOpts);
+  h.cp = buildLineageBackMount(bd, !!h.master, f, theme, trimCol, trimEm, trimOpts);
 
   // Crisp sculpted 6-sided faceted hair crown, hexagonal back volume & varied bangs/cheek locks
   mkMesh(gLowPolyHead(f ? 0.45 : 0.456, 0.245, f ? 0.432 : 0.438, 0.94), hairCol, 0, 1.298, -0.016, bd, 0, HAIR_OPTS);

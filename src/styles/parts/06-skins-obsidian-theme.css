@@ -1,0 +1,348 @@
+/* ===== Full-Screen-Proportioned Hero Preview Stage + Floating Grouped Panels ===== */
+
+/* Floating Glass Group Containers */
+
+/* Floating Left & Right Icon Groups */
+
+/* Bottom Floating Inspector & Action Dock */
+
+@keyframes celestialRingSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* ===== World-Class UX/UI Refinement Layer: Obsidian-Lacquer & Antique-Gold ===== */
+:root {
+  --ui-bg-glass: rgba(16, 13, 10, 0.88);
+  --ui-bg-card: linear-gradient(180deg, rgba(25, 20, 16, 0.97) 0%, rgba(15, 12, 9, 0.985) 100%);
+  --ui-bg-surface: rgba(34, 27, 21, 0.74);
+  --ui-bg-inset: rgba(18, 14, 11, 0.78);
+  --ui-border-subtle: rgba(218, 178, 98, 0.22);
+  --ui-border-med: rgba(218, 178, 98, 0.38);
+  --ui-border-strong: rgba(244, 204, 118, 0.72);
+  --ui-gold: #f4d284;
+  --ui-text: #f7eed8;
+  --ui-text-muted: #c9b99a;
+}
+
+.ov {
+  background: rgba(8, 6, 4, 0.76);
+}
+
+.pan {
+  background: var(--ui-bg-glass);
+  border: 1px solid rgba(232, 186, 98, 0.36);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 236, 178, 0.12);
+}
+
+/* Unified HUD Dock & Controls */
+#sp {
+  background: rgba(16, 13, 10, 0.94);
+  border: 1px solid var(--ui-border-med);
+  border-radius: 15px;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 232, 176, 0.12);
+}
+#sp .bt {
+  background: rgba(33, 27, 21, 0.94);
+  border: 1px solid rgba(218, 178, 98, 0.28);
+  border-radius: 11px;
+  color: var(--ui-text);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#sp .bt:hover {
+  background: rgba(50, 40, 30, 0.96);
+  border-color: var(--ui-border-strong);
+}
+#sp .bt:active {
+  transform: scale(0.97);
+}
+#sp .bt.pri {
+  background: linear-gradient(180deg, rgba(166, 114, 34, 0.96), rgba(116, 76, 19, 0.98));
+  border-color: rgba(246, 206, 116, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 194, 0.28);
+}
+
+#sp .bt.islM {
+  background: linear-gradient(180deg, rgba(72, 29, 25, 0.95), rgba(44, 18, 16, 0.97));
+  border-color: rgba(246, 148, 112, 0.58);
+}
+#sp .bt.tower {
+  background: linear-gradient(180deg, rgba(22, 54, 52, 0.94), rgba(15, 35, 34, 0.96));
+  border-color: rgba(118, 232, 208, 0.48);
+}
+
+/* Home Screen — Centered & Grouped Below Title over Live 3D Island */
+#home {
+  justify-content: center;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(16, 12, 8, 0.36) 0%,
+    rgba(10, 8, 6, 0.72) 100%
+  );
+  padding: max(22px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+}
+#home.isError {
+  background: radial-gradient(circle at 50% 45%, rgba(24, 18, 13, 0.88), rgba(10, 8, 6, 0.96));
+}
+#home h1 {
+  background: linear-gradient(180deg, #fffdf4 14%, #f4cf7a 94%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.85));
+  text-shadow: none;
+}
+#home .sub {
+  color: rgba(247, 238, 216, 0.94);
+  margin: 0 0 20px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.88);
+}
+#home .hb {
+  width: min(348px, 100%);
+  gap: 9px;
+}
+#home .go {
+  min-height: 50px;
+  background: linear-gradient(180deg, #cf9434 0%, #9b641a 100%);
+  border: 1px solid #f4cc74;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 245, 210, 0.45);
+}
+#home .go.sec {
+  min-height: 44px;
+  background: rgba(20, 16, 12, 0.9);
+  border-color: var(--ui-border-med);
+}
+#home .go.sec:hover {
+  background: rgba(42, 33, 24, 0.94);
+  border-color: var(--ui-border-strong);
+}
+
+/* Cohesive Modal Surface & Header Close Chrome */
+.card {
+  background: var(--ui-bg-card);
+  border: 1px solid var(--ui-border-med);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.84),
+    inset 0 1px 0 rgba(255, 234, 178, 0.14);
+  color: var(--ui-text);
+}
+.cardHead {
+  border-bottom-color: var(--ui-border-subtle);
+}
+.cardFoot {
+  border-top-color: var(--ui-border-subtle);
+}
+.cardHead.hasCloseBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+}
+.cardHeadMain {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cardHeadMain h2,
+.cardHead.hasCloseBtn > h2 {
+  margin: 0;
+}
+
+.modalCloseX {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 9px;
+  border: 1px solid var(--ui-border-med);
+  background: rgba(38, 30, 22, 0.88);
+  color: var(--ui-text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+.modalCloseX:hover {
+  background: rgba(74, 52, 28, 0.95);
+  border-color: var(--ui-border-strong);
+  color: #fff6dc;
+}
+.modalCloseX:active {
+  transform: scale(0.95);
+}
+
+/* Single-Elevation Surfaces & Buttons */
+
+.card .btn {
+  background: linear-gradient(180deg, #c68d2e 0%, #9b6719 100%);
+  border: 1px solid #f0c668;
+  color: #fffaf0;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.25);
+  transition: filter 0.14s ease, transform 0.1s ease, background 0.14s ease;
+}
+.card .btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #d49a38 0%, #aa7320 100%);
+}
+.card .btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.card .btn.sec {
+  background: rgba(42, 34, 26, 0.92);
+  border-color: var(--ui-border-med);
+  color: var(--ui-text);
+  box-shadow: none;
+}
+.card .btn.sec:hover:not(:disabled) {
+  background: rgba(60, 48, 36, 0.96);
+  border-color: var(--ui-border-strong);
+}
+.tabs button {
+  background: rgba(26, 21, 16, 0.85);
+  border-color: var(--ui-border-subtle);
+  color: var(--ui-text-muted);
+}
+.tabs button.on {
+  background: linear-gradient(180deg, rgba(146, 102, 34, 0.92), rgba(102, 68, 20, 0.94));
+  border-color: var(--ui-border-strong);
+  color: #fff9ea;
+}
+
+/* 5-Column Combat Status HUD */
+#combatHud {
+  background: var(--ui-bg-glass);
+  border-color: var(--ui-border-med);
+}
+.combatHudTable thead th {
+  background: rgba(20, 16, 12, 0.96);
+  color: #dcc89f;
+}
+.chNameWrap {
+  background: rgba(14, 11, 8, 0.72);
+  border-color: rgba(218, 178, 98, 0.14);
+}
+
+/* Unified Bigger & Rock-Steady Modal Sizing (No Window Jumps) */
+.card.cardSteady {
+  width: min(740px, 95vw);
+  height: min(520px, 92dvh);
+}
+
+@media (max-width: 720px) {
+  .card.cardSteady {
+    width: min(640px, 96vw);
+    height: min(520px, 93dvh);
+  }
+
+}
+
+/* Roster & Skin Gallery Header Stability */
+
+/* Vertical Hero-on-Top + Info-Below-Image Stage (Bigger Hero, Zero Movement) */
+
+/* Single-Row Bottom Gallery Header & Contained Cards */
+
+@media (max-width: 680px) {
+
+  .modalCloseX {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+
+}
+
+/* Redesigned Disciple Roster Showcase (1-Row Equal Top Header + Weapon/Character/Armor Stage + Stats & Skills Popups + Scrollable 4-Col Cards) */
+
+/* 2-Row Equal-Height Header Info Strip */
+
+/* Weapon (Left) | Centered Unframed Character | Armor Set 2x2 (Right) */
+
+.rosterHeroCenter {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.heroGenderBtn {
+  position: absolute;
+  bottom: 4px;
+  z-index: 3;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(218, 178, 98, 0.38);
+  background: rgba(24, 16, 8, 0.84);
+  color: #f4e4c2;
+  font: inherit;
+  font-size: 10.4px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.heroGenderBtn {
+  left: 4px;
+}
+
+.heroGenderBtn:hover {
+  border-color: rgba(246, 206, 116, 0.78);
+  background: rgba(48, 32, 14, 0.94);
+}
+
+/* Action Buttons Below Stage (Stats & Skills Popups) */
+
+/* Sub-Popups (Gear Detail, Stats, Individual Skills) */
+
+/* Gear Detail Popup Content */
+
+/* Stats Popup Content */
+
+/* Skills Popup Content */
+
+/* Bottom Scrollable 4-Column Standing Full-Body Character Cards */
+
+/* Paired Follow + Close Footer */
+
+@media (max-width: 680px) {
+
+  .heroGenderBtn {
+    bottom: 2px;
+    height: 21px;
+    padding: 0 6px;
+    font-size: 9.2px;
+  }
+  .heroGenderBtn {
+    left: 2px;
+  }
+
+}
+
+/* Classic Card-Grouped Warehouse Layout */
+
+@media (max-height: 540px) {
+  .card.cardSteady .cardBody {
+    overflow-y: auto;
+  }
+
+}
