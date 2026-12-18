@@ -17,6 +17,7 @@ import type {
 } from './components/SectLevelModal';
 import { CP, RECRUIT_COIN_COST } from './game/constants';
 import { SkySectEngine, type HudSnapshot } from './game/engine';
+import { hasLineage } from './game/lineages';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type { EnhanceTarget } from './types/game';
 import {
@@ -1082,7 +1083,7 @@ export default function App() {
                 <div className="quickHudIconRow">
                   {(() => {
                     const isRaiding = Boolean(engine?.sect.st.raid && !engine?.sect.st.rest);
-                    const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && v.sx.ln >= 0));
+                    const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && hasLineage(v.sx.ln)));
                     const raidLabel = isRaiding
                       ? hasBattleReady
                         ? 'ออกรบอยู่ (แตะเพื่อเรียกกลับพักฟื้นในสำนัก)'

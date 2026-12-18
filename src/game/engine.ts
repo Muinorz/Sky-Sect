@@ -16,7 +16,6 @@ import {
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
   getWorkerTraitIndexByName,
-  LN,
   NBIC,
   RECRUIT_COIN_COST,
   RECRUIT_ESS_COST,
@@ -26,6 +25,13 @@ import {
   WORKER_SPECIALTIES,
   zoneUnlockLv,
 } from './constants';
+import {
+  getLineageColorCss,
+  getLineageColorHex,
+  getLineageSpec,
+  hasLineage,
+  isStewardLineage,
+} from './lineages';
 import {
   disposeNonSharedSubtree,
   restoreMaterialsAfterContextLoss,
@@ -1265,7 +1271,7 @@ export class SkySectEngine {
         this.panZT = lz;
         this.clampPan();
         const vHero = this.world.vs[vsIdx];
-        const col = vHero?.sx && vHero.sx.ln >= 0 ? LN[vHero.sx.ln].c : 0xc084fc;
+        const col = vHero?.sx ? getLineageColorHex(vHero.sx.ln, 0xc084fc) : 0xc084fc;
         this.fx.dimensionalRift(lx, ABYSS_ISLE_SURFACE_Y + 0.65, lz, 0, col, 1.0, 0.72, 0.08);
         this.playSpatialSfx('warp', lx, lz, { vol: 0.65 });
         this.pop(lx, lz, '🌑 เกาะสุริยคราส');
@@ -1329,7 +1335,7 @@ export class SkySectEngine {
 
     this.quests = [
       ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 8, 15],
-      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 10, 25],
+      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && hasLineage(v.sx.ln)), 10, 25],
       ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 12, 40],
       ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 16, 60],
       ['เปิดเกาะวายุคลั่ง', () => this.sect.st.un >= 2, 20, 95],
@@ -2875,7 +2881,9 @@ export class SkySectEngine {
     )?.sx;
     const ownerName = owner?.name || b.ownerName || 'ศิษย์สำนัก';
     const ln = owner ? owner.ln : (b.houseLn ?? -1);
-    const lnInfo = ln >= 0 && LN[ln] ? `${LN[ln].i} ${LN[ln].n}` : '🥋 ศิษย์ฝึกหัด';
+    const lnInfo = hasLineage(ln)
+      ? `${getLineageSpec(ln).i} ${getLineageSpec(ln).n}`
+      : '🥋 ศิษย์ฝึกหัด';
     const houseLv = Math.max(1, Math.min(5, b.l || owner?.house?.lv || 1));
     const upNote = owner?.houseUp ? ` · 🔨 กำลังอัป Lv.${owner.houseUp.targetLv}` : '';
     return {
@@ -4055,7 +4063,7 @@ export class SkySectEngine {
       return;
     }
     if (this.sect.isDiscipleRitualLocked(v)) return;
-    if (d.ln < 0) {
+    if (!hasLineage(d.ln)) {
       this.toast('✨ ศิษย์คนนี้ยังไม่ปลุกสายพลัง');
       return;
     }
@@ -7865,7 +7873,7 @@ export class SkySectEngine {
             const skScaling = getLineageSkillScaling(d.ln);
             const skPower = this.sect.getSkillPowerStat(d);
             const skills: FollowedSkillCd[] = activeSkills.map((sk, sIdx) => {
-              const unlocked = d.ln >= 0 && d.lv >= sk.unlockLv;
+              const unlocked = hasLineage(d.ln) && d.lv >= sk.unlockLv;
               const cdRem = v.skCds ? Math.max(0, v.skCds[sIdx] || 0) : 0;
               const cdMax = Math.max(sk.cd * atkSpd.skillCdScale, cdRem);
               return {
@@ -7878,13 +7886,13 @@ export class SkySectEngine {
                 baseCd: sk.cd,
                 unlocked,
                 unlockLv: sk.unlockLv,
-                needsAwaken: d.ln < 0,
+                needsAwaken: !hasLineage(d.ln),
                 cdMax,
                 cdRem,
                 scalingBadge: skScaling.badge,
                 scalingFormula: skScaling.formulaText,
                 estDmg:
-                  unlocked && d.ln >= 0 && sk.mul > 0
+                  unlocked && hasLineage(d.ln) && sk.mul > 0
                     ? Math.max(1, Math.round(skPower * sk.mul))
                     : undefined,
                 hits: sk.hits,
@@ -7966,7 +7974,11 @@ export class SkySectEngine {
               name: meta.name,
               icon: meta.icon,
               sub: `Lv.${d.lv} · ${
-                d.ln === 5 ? 'สายช่าง' : d.ln < 0 ? 'ฝึกหัด' : LN[d.ln]?.n.replace('สาย', '') || ''
+                !hasLineage(d.ln)
+                  ? 'ฝึกหัด'
+                  : isStewardLineage(d.ln)
+                  ? getLineageSpec(d.ln).n
+                  : getLineageSpec(d.ln).n.replace('สาย', '')
               }`,
               activity: meta.activity,
               color: meta.color,
@@ -8089,8 +8101,9 @@ export class SkySectEngine {
         const d = v.sx;
         const maxHp = Math.max(1, this.sect.maxHpOf(d));
         const hpPct = Math.max(0, Math.min(100, Math.round((d.hp / maxHp) * 100)));
-        const icon = d.ln >= 0 && LN[d.ln] ? LN[d.ln].i : '🥋';
-        const color = d.ln >= 0 && LN[d.ln] ? '#' + LN[d.ln].c.toString(16).padStart(6, '0') : '#f4e8d0';
+        const lnSpec = hasLineage(d.ln) ? getLineageSpec(d.ln) : null;
+        const icon = lnSpec ? lnSpec.i : '🥋';
+        const color = getLineageColorCss(d.ln, '#f4e8d0');
         const name = d.name || `ศิษย์ #${this.sect.eid(v)}`;
         const isKo = !!d.ko;
         const healRemSec = d.st === 'heal' && !isKo ? this.sect.getHealRemainingSec(v) : null;
@@ -8154,7 +8167,7 @@ export class SkySectEngine {
         const ultReady =
           !isKo &&
           (d.st === 'raid' || d.st === 'tower' || d.st === 'abyss') &&
-          d.ln >= 0 &&
+          hasLineage(d.ln) &&
           d.lv >= SKILL_UNLOCK_LVS.ult &&
           Math.max(0, v.skCds?.[2] || 0) <= 0.1;
         const isFollowed =

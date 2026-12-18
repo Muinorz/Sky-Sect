@@ -6,6 +6,7 @@ import {
   gearScore,
   sanitizeLegacyGearElement,
 } from './gear';
+import { hasLineage } from './lineages';
 import type {
   DiscipleData,
   EquipAwakenResult,
@@ -70,7 +71,7 @@ export function migrateGearVaultHelper(ctx: GearVaultContext): void {
     if (it.sealed && it.slot === 'weapon') {
       const matchD =
         ctx.disciples.find((v) => v.sx && (it.ln == null || v.sx.ln === it.ln))?.sx ??
-        ({ ln: it.ln != null && it.ln >= 0 ? it.ln : 0 } as DiscipleData);
+        ({ ln: hasLineage(it.ln) ? it.ln : 0 } as DiscipleData);
       awakenSealedWeapon(it, matchD, ctx.sectPower);
     }
     if (!it.personal) {
@@ -104,7 +105,7 @@ export function autoLootAndEquipGearHelper(
     const matchD =
       (preferredV?.sx && (item.ln == null || preferredV.sx.ln === item.ln) ? preferredV.sx : undefined) ??
       ctx.disciples.find((v) => v.sx && (item.ln == null || v.sx.ln === item.ln))?.sx ??
-      ({ ln: item.ln != null && item.ln >= 0 ? item.ln : 0 } as DiscipleData);
+      ({ ln: hasLineage(item.ln) ? item.ln : 0 } as DiscipleData);
     awakenSealedWeapon(item, matchD, ctx.sectPower);
   }
 
@@ -346,7 +347,7 @@ export function autoAwakenAndEquipAllFromVaultHelper(
       const matchD =
         (targetV?.sx && (it.ln == null || targetV.sx.ln === it.ln) ? targetV.sx : undefined) ??
         ctx.disciples.find((v) => v.sx && (it.ln == null || v.sx.ln === it.ln))?.sx ??
-        ({ ln: it.ln != null && it.ln >= 0 ? it.ln : 0 } as DiscipleData);
+        ({ ln: hasLineage(it.ln) ? it.ln : 0 } as DiscipleData);
       awakenSealedWeapon(it, matchD, ctx.sectPower);
       awakened++;
     }

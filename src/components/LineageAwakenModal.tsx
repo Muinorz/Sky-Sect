@@ -1,5 +1,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { LN } from '../game/constants';
+import {
+  getLineageColorCss,
+  getLineageSpec,
+  hasLineage,
+  LINEAGE_SPECS,
+} from '../game/lineages';
 import type { LineageCeremonySnapshot } from '../types/game';
 import { CharacterPortrait } from './SectArtwork';
 
@@ -49,19 +54,23 @@ export function LineageAwakenModal({
   // Non-blocking live 1-minute ceremony tracker at the front of the sect
   const c = activeCeremony;
   const isSwitch = c.mode === 'switch';
-  const oldInfo = c.oldLn >= 0 ? LN[c.oldLn] : null;
-  const targetInfo = LN[c.targetLn] ?? LN[0];
+  const oldInfo = hasLineage(c.oldLn) ? getLineageSpec(c.oldLn) : null;
+  const targetInfo = getLineageSpec(hasLineage(c.targetLn) ? c.targetLn : 0);
   const isSuspense = c.phase === 'ritual' && c.remSec <= 8;
   const isFinalLock = c.phase === 'ritual' && c.remSec <= 1.2;
   const reelStep = isSuspense
     ? Math.floor(Math.pow(Math.max(0, 8 - c.remSec), 0.68) * 3.8)
     : 0;
-  const reelIdx = isFinalLock ? c.targetLn : reelStep % LN.length;
-  const reelInfo = LN[reelIdx] ?? targetInfo;
+  const reelIdx = isFinalLock
+    ? hasLineage(c.targetLn)
+      ? c.targetLn
+      : 0
+    : reelStep % LINEAGE_SPECS.length;
+  const reelInfo = LINEAGE_SPECS[reelIdx] ?? targetInfo;
   const lnColor = isSwitch
-    ? `#${(targetInfo.c >>> 0).toString(16).padStart(6, '0')}`
+    ? getLineageColorCss(targetInfo.id)
     : isSuspense
-    ? `#${((isFinalLock ? targetInfo.c : reelInfo.c) >>> 0).toString(16).padStart(6, '0')}`
+    ? getLineageColorCss((isFinalLock ? targetInfo : reelInfo).id)
     : '#ffd23a';
   const pct =
     c.phase === 'walk'
@@ -174,7 +183,7 @@ export function LineageAwakenModal({
                 ? (
                     <>
                       {`อาจารย์กำลังทำพิธี: ${oldInfo.i} → ${targetInfo.i} ${targetInfo.n}`}
-                      {c.targetLn === 12 && (
+                      {Boolean(targetInfo.isNew) && (
                         <>
                           {' '}
                           <span className="smNewBadge isInline">สายอาชีพใหม่</span>
@@ -186,7 +195,7 @@ export function LineageAwakenModal({
                 ? (
                     <>
                       {`ผนึกชะตาคลี่คลาย! ${targetInfo.i} ${targetInfo.n}`}
-                      {c.targetLn === 12 && (
+                      {Boolean(targetInfo.isNew) && (
                         <>
                           {' '}
                           <span className="smNewBadge isInline">สายอาชีพใหม่</span>
@@ -203,9 +212,9 @@ export function LineageAwakenModal({
 
         {isSuspense && !isSwitch && (
           <div className="lineageSuspenseReel" aria-hidden="true">
-            {LN.map((ln, idx) => {
+            {LINEAGE_SPECS.map((ln, idx) => {
               const active = idx === reelIdx;
-              const col = `#${(ln.c >>> 0).toString(16).padStart(6, '0')}`;
+              const col = getLineageColorCss(ln.id);
               return (
                 <span
                   key={ln.n}

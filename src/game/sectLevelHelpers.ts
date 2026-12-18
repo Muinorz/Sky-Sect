@@ -6,6 +6,7 @@ import {
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
 } from './constants';
+import { hasLineage } from './lineages';
 import {
   SECT_MAX_LEVEL,
   SECT_MILESTONE_CHAINS,
@@ -88,7 +89,7 @@ export function computeSectMilestones(params: {
 }) {
   const { sl, disciples, bl, towerBest } = params;
   const elites = disciples.length;
-  const awakened = disciples.filter((v) => v.sx && v.sx.ln >= 0).length;
+  const awakened = disciples.filter((v) => v.sx && hasLineage(v.sx.ln)).length;
   const buildSum = bl.reduce((s, b) => s + (!b.dead && FN(b.t) ? b.l || 0 : 0), 0);
   const gatheredTotal = (sl.counters.gathered || 0) + (sl.counters.farmed || 0);
 
