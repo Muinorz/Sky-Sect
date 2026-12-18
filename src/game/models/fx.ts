@@ -4315,6 +4315,10 @@ export class FxSystem {
     if (this.fx.length >= this.maxFx + 15) return;
     const pw = Math.max(0.75, Math.min(1.65, scale * (isBoss ? 1.32 : isElite ? 1.14 : 1.0)));
 
+    const hexGeo = this.getSharedRingGeo(0.85, 6);
+    const bladeGeo = this.getCultSharedGeo('emfx_blade_unit', () => this.buildSharpBladeGeo(1.0, 1.0));
+    const pillarGeo = this.getCultSharedGeo('emfx_spawn_pillar_unit', () => new THREE.CylinderGeometry(0.015, 0.048, 1.0, 4));
+
     const root = new THREE.Group();
     root.position.set(x, y, z);
     this.scene.add(root);
@@ -4323,7 +4327,6 @@ export class FxSystem {
     const sigilGrp = new THREE.Group();
     sigilGrp.position.y = 0.04;
     root.add(sigilGrp);
-    const hexGeo = new THREE.RingGeometry(0.46 * pw, 0.54 * pw, 6);
     const hexMat = new THREE.MeshBasicMaterial({
       color: c,
       transparent: true,
@@ -4335,23 +4338,34 @@ export class FxSystem {
     hexMat.userData.baseOp = 0.84;
     const hexMesh = new THREE.Mesh(hexGeo, hexMat);
     hexMesh.rotation.x = -Math.PI / 2;
+    hexMesh.scale.setScalar(0.54 * pw);
     hexMesh.renderOrder = 5;
     sigilGrp.add(hexMesh);
+
+    const bladeMatA = new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    bladeMatA.userData.baseOp = 0.8;
+    const bladeMatB = new THREE.MeshBasicMaterial({
+      color: 0xffd89e,
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    bladeMatB.userData.baseOp = 0.8;
 
     const arms = isBoss ? 6 : 4;
     for (let i = 0; i < arms; i++) {
       const ang = (i / arms) * Math.PI * 2;
-      const bGeo = this.buildSharpBladeGeo(0.56 * pw, 0.1 * pw);
-      const bMat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? c : 0xffd89e,
-        transparent: true,
-        opacity: 0.8,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      bMat.userData.baseOp = 0.8;
-      const bm = new THREE.Mesh(bGeo, bMat);
+      const bm = new THREE.Mesh(bladeGeo, i % 2 === 0 ? bladeMatA : bladeMatB);
+      bm.scale.set(0.1 * pw, 1, 0.56 * pw);
       bm.rotation.y = ang;
       bm.renderOrder = 5;
       sigilGrp.add(bm);
@@ -4360,20 +4374,29 @@ export class FxSystem {
     // 2. Converging summon rune pillars (tighten inward as beast materializes)
     const pillarsGrp = new THREE.Group();
     root.add(pillarsGrp);
+    const pilMatA = new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    pilMatA.userData.baseOp = 0.68;
+    const pilMatB = new THREE.MeshBasicMaterial({
+      color: 0xffe4b5,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    pilMatB.userData.baseOp = 0.68;
+
     const pillarCount = isBoss ? 6 : 4;
     for (let i = 0; i < pillarCount; i++) {
       const ang = (i / pillarCount) * Math.PI * 2 + Math.PI / pillarCount;
       const rad = 0.44 * pw;
-      const pGeo = new THREE.CylinderGeometry(0.014 * pw, 0.045 * pw, 0.96 * pw, 4);
-      const pMat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? c : 0xffe4b5,
-        transparent: true,
-        opacity: 0.68,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      pMat.userData.baseOp = 0.68;
-      const pm = new THREE.Mesh(pGeo, pMat);
+      const pm = new THREE.Mesh(pillarGeo, i % 2 === 0 ? pilMatA : pilMatB);
+      pm.scale.set(pw, 0.96 * pw, pw);
       pm.position.set(Math.sin(ang) * rad, 0.48 * pw, Math.cos(ang) * rad);
       pm.rotation.y = ang + Math.PI / 4;
       pm.renderOrder = 6;
@@ -4425,13 +4448,16 @@ export class FxSystem {
   }
 
   /**
-   * Eternal Island monster VANISH FX (ตอนหายไป):
+   * Monster VANISH FX (ตอนหายไป):
    * Calm silver-violet mist rings rising & contracting softly — non-lethal banishment
-   * after the KO dimensional portal closes or when a duelist withdraws.
+   * after the KO dimensional portal closes or when monsters phase out.
    */
   public eternalMonsterVanishFx(x: number, y: number, z: number, c: number, scale = 1): void {
     if (this.fx.length >= this.maxFx + 15) return;
     const pw = Math.max(0.75, Math.min(1.5, scale));
+
+    const ringGeo = this.getSharedRingGeo(0.78, 8);
+    const diamondGeo = this.getCultSharedGeo('emfx_diamond_unit', () => this.buildDiamondPlateGeo(1.0, 1.0));
 
     const root = new THREE.Group();
     root.position.set(x, y, z);
@@ -4443,7 +4469,6 @@ export class FxSystem {
 
     const mistColors = [0xc4b5fd, 0x93c5fd, c];
     for (let i = 0; i < 2; i++) {
-      const rGeo = new THREE.RingGeometry((0.32 - i * 0.07) * pw, (0.4 - i * 0.06) * pw, 8);
       const rMat = new THREE.MeshBasicMaterial({
         color: mistColors[i],
         transparent: true,
@@ -4452,8 +4477,9 @@ export class FxSystem {
         depthWrite: false,
       });
       rMat.userData.baseOp = 0.62 - i * 0.12;
-      const rm = new THREE.Mesh(rGeo, rMat);
+      const rm = new THREE.Mesh(ringGeo, rMat);
       rm.rotation.x = -Math.PI / 2;
+      rm.scale.setScalar((0.4 - i * 0.06) * pw);
       rm.position.y = i * 0.14 * pw;
       rm.renderOrder = 5;
       ringsGrp.add(rm);
@@ -4463,19 +4489,22 @@ export class FxSystem {
     const sigilGrp = new THREE.Group();
     sigilGrp.position.y = 0.34 * pw;
     root.add(sigilGrp);
-    for (let i = 0; i < 4; i++) {
-      const ang = (i / 4) * Math.PI * 2;
-      const rad = 0.3 * pw;
-      const dGeo = this.buildDiamondPlateGeo(0.11 * pw, 0.32 * pw);
-      const dMat = new THREE.MeshBasicMaterial({
-        color: mistColors[i % mistColors.length],
+    const veilMats = mistColors.map((mc) => {
+      const m = new THREE.MeshBasicMaterial({
+        color: mc,
         transparent: true,
         opacity: 0.56,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      dMat.userData.baseOp = 0.56;
-      const dm = new THREE.Mesh(dGeo, dMat);
+      m.userData.baseOp = 0.56;
+      return m;
+    });
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2;
+      const rad = 0.3 * pw;
+      const dm = new THREE.Mesh(diamondGeo, veilMats[i % veilMats.length]);
+      dm.scale.set(0.11 * pw, 0.32 * pw, 1);
       dm.position.set(Math.sin(ang) * rad, 0, Math.cos(ang) * rad);
       dm.rotation.y = ang;
       dm.renderOrder = 5;
@@ -4523,7 +4552,7 @@ export class FxSystem {
   }
 
   /**
-   * Eternal Island monster SLAIN FX (ตอนสังหารมอนสเตอร์):
+   * Monster SLAIN FX (ตอนสังหารมอนสเตอร์):
    * High-energy finisher cross-slash + directional soul shatter + radiant burst,
    * unmistakably distinct from spawn and non-lethal vanish.
    */
@@ -4549,6 +4578,10 @@ export class FxSystem {
     }
 
     if (this.fx.length < this.maxFx + 15) {
+      const bladeGeo = this.getCultSharedGeo('emfx_blade_unit', () => this.buildSharpBladeGeo(1.0, 1.0));
+      const soulPrismGeo = this.getCultSharedGeo('emfx_soul_prism_unit', () => new THREE.CylinderGeometry(0.06, 0.22, 1.0, 4));
+      const diamondGeo = this.getCultSharedGeo('emfx_diamond_unit', () => this.buildDiamondPlateGeo(1.0, 1.0));
+
       const root = new THREE.Group();
       root.position.set(x, y, z);
       root.rotation.y = yaw;
@@ -4558,21 +4591,26 @@ export class FxSystem {
       const sigilGrp = new THREE.Group();
       sigilGrp.position.y = 0.05;
       root.add(sigilGrp);
-      const armCount = isBoss ? 8 : 6;
-      for (let i = 0; i < armCount; i++) {
-        const ang = (i / armCount) * Math.PI * 2;
-        const isMajor = i % 2 === 0;
-        const bGeo = this.buildSharpBladeGeo((isMajor ? 0.96 : 0.68) * pw, (isMajor ? 0.16 : 0.1) * pw);
-        const bMat = new THREE.MeshBasicMaterial({
-          color: isMajor ? killerColor : i % 3 === 1 ? 0xfff8dc : monsterColor,
+      const starColors = [killerColor, 0xfff8dc, monsterColor];
+      const starMats = starColors.map((sc) => {
+        const m = new THREE.MeshBasicMaterial({
+          color: sc,
           transparent: true,
           opacity: 0.92,
           side: THREE.DoubleSide,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
         });
-        bMat.userData.baseOp = 0.92;
-        const bm = new THREE.Mesh(bGeo, bMat);
+        m.userData.baseOp = 0.92;
+        return m;
+      });
+      const armCount = isBoss ? 8 : 6;
+      for (let i = 0; i < armCount; i++) {
+        const ang = (i / armCount) * Math.PI * 2;
+        const isMajor = i % 2 === 0;
+        const matIdx = isMajor ? 0 : i % 3 === 1 ? 1 : 2;
+        const bm = new THREE.Mesh(bladeGeo, starMats[matIdx]);
+        bm.scale.set((isMajor ? 0.16 : 0.1) * pw, 1, (isMajor ? 0.96 : 0.68) * pw);
         bm.rotation.y = ang;
         bm.renderOrder = 6;
         sigilGrp.add(bm);
@@ -4581,7 +4619,6 @@ export class FxSystem {
       // 3. Ascending soul-release diamond prism flash at center
       const pillarsGrp = new THREE.Group();
       root.add(pillarsGrp);
-      const soulGeo = new THREE.CylinderGeometry(0.06 * pw, 0.22 * pw, (isBoss ? 2.1 : 1.55) * pw, 4);
       const soulMat = new THREE.MeshBasicMaterial({
         color: 0xfff6d2,
         transparent: true,
@@ -4590,27 +4627,32 @@ export class FxSystem {
         blending: THREE.AdditiveBlending,
       });
       soulMat.userData.baseOp = 0.82;
-      const soulMesh = new THREE.Mesh(soulGeo, soulMat);
-      soulMesh.position.y = (isBoss ? 1.05 : 0.78) * pw;
+      const soulH = (isBoss ? 2.1 : 1.55) * pw;
+      const soulMesh = new THREE.Mesh(soulPrismGeo, soulMat);
+      soulMesh.scale.set(pw, soulH, pw);
+      soulMesh.position.y = soulH * 0.5;
       soulMesh.renderOrder = 7;
       pillarsGrp.add(soulMesh);
 
       // 4. Outward flying shatter crystal plates
-      const shards: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; speed: number; spin: number }[] = [];
-      const shardCount = isBoss ? 8 : isElite ? 6 : 5;
-      for (let i = 0; i < shardCount; i++) {
-        const ang = (i / shardCount) * Math.PI * 2 + rnd(-0.2, 0.2);
-        const sGeo = this.buildDiamondPlateGeo(0.14 * pw, 0.34 * pw);
-        const sMat = new THREE.MeshBasicMaterial({
-          color: i % 3 === 0 ? 0xfff8dc : i % 3 === 1 ? monsterColor : killerColor,
+      const shardMats = [0xfff8dc, monsterColor, killerColor].map((sc) => {
+        const m = new THREE.MeshBasicMaterial({
+          color: sc,
           transparent: true,
           opacity: 0.94,
           side: THREE.DoubleSide,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
         });
-        sMat.userData.baseOp = 0.94;
-        const sm = new THREE.Mesh(sGeo, sMat);
+        m.userData.baseOp = 0.94;
+        return m;
+      });
+      const shards: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; speed: number; spin: number }[] = [];
+      const shardCount = isBoss ? 8 : isElite ? 6 : 5;
+      for (let i = 0; i < shardCount; i++) {
+        const ang = (i / shardCount) * Math.PI * 2 + rnd(-0.2, 0.2);
+        const sm = new THREE.Mesh(diamondGeo, shardMats[i % 3]);
+        sm.scale.set(0.14 * pw, 0.34 * pw, 1);
         sm.position.set(Math.sin(ang) * 0.14 * pw, 0.42 * pw, Math.cos(ang) * 0.14 * pw);
         sm.rotation.y = ang;
         sm.rotation.x = -0.35;

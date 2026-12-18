@@ -74,6 +74,7 @@ import {
   animateAbyssMonster,
   buildAbyssMonsterMesh,
   createEclipseIsle,
+  setAbyssMonsterVisualFade,
   type AbyssMonsterRig,
   type EclipseIsleHandle,
 } from './models/abyssIsle';
@@ -140,6 +141,10 @@ export interface AbyssEnemyRuntime {
   dotTickAcc?: number;
   scale: number;
   seed: number;
+  accentHex: number;
+  spawnIntroT?: number;
+  spawnIntroDur?: number;
+  fadeDirty?: boolean;
   steerSide?: 1 | -1;
   detourYaw?: number;
   detourT?: number;
@@ -148,6 +153,22 @@ export interface AbyssEnemyRuntime {
   lastCheckZ?: number;
   mesh: THREE.Group;
   rig: AbyssMonsterRig;
+}
+
+interface AbyssDyingEnemy {
+  mode: 'slain' | 'vanish';
+  mesh: THREE.Group;
+  rig: AbyssMonsterRig;
+  x: number;
+  z: number;
+  yaw: number;
+  hitYaw: number;
+  baseScale: number;
+  accentHex: number;
+  killerCol: number;
+  t: number;
+  dur: number;
+  isBoss: boolean;
 }
 
 export interface AbyssSquadMember {
@@ -263,6 +284,7 @@ export class AbyssRuntime {
   private chestSpawnCd = 24;
   private bossCooldown = 0;
   private enemyGroup: THREE.Group;
+  private dyingEnemies: AbyssDyingEnemy[] = [];
   private lastVisible = false;
 
   constructor(host: AbyssHost) {
@@ -301,10 +323,15 @@ export class AbyssRuntime {
     return ABYSS_ISLE_SURFACE_Y;
   }
 
-  private seedInitialEntities(): void {
-    this.clearEnemies();
+  private seedInitialEntities(animateTransition = false): void {
+    if (animateTransition && this.lastVisible) {
+      this.vanishLivingEnemies(!this.host.isFar());
+    } else {
+      this.clearEnemies();
+    }
+    const skipIntro = !this.lastVisible;
     for (let i = 0; i < 6; i++) {
-      this.spawnMob();
+      this.spawnMob(skipIntro);
     }
     this.activeChests.clear();
     this.activeChests.add(Math.floor(Math.random() * 5));
@@ -340,12 +367,53 @@ export class AbyssRuntime {
     this.seedInitialEntities();
   }
 
+  private vanishLivingEnemies(withFx: boolean): void {
+    const dur = 0.44;
+    for (const en of this.enemies) {
+      if (withFx) {
+        this.host.fx.eternalMonsterVanishFx(en.x, this.surfaceY, en.z, en.accentHex, Math.max(0.85, en.scale * 1.15));
+      }
+      if (this.dyingEnemies.length >= 14) {
+        const oldest = this.dyingEnemies.shift();
+        if (oldest) {
+          this.enemyGroup.remove(oldest.mesh);
+          disposeNonSharedSubtree(oldest.mesh);
+        }
+      }
+      en.rig.body.position.y = 0;
+      en.rig.body.rotation.set(0, 0, 0);
+      en.rig.body.scale.set(1, 1, 1);
+      if (en.rig.shieldGroup) en.rig.shieldGroup.visible = false;
+      this.dyingEnemies.push({
+        mode: 'vanish',
+        mesh: en.mesh,
+        rig: en.rig,
+        x: en.x,
+        z: en.z,
+        yaw: en.yaw,
+        hitYaw: en.yaw + Math.PI,
+        baseScale: en.scale,
+        accentHex: en.accentHex,
+        killerCol: 0xc4b5fd,
+        t: dur,
+        dur,
+        isBoss: en.isBoss,
+      });
+    }
+    this.enemies.length = 0;
+  }
+
   private clearEnemies(): void {
     for (const en of this.enemies) {
       this.enemyGroup.remove(en.mesh);
       disposeNonSharedSubtree(en.mesh);
     }
     this.enemies.length = 0;
+    for (const d of this.dyingEnemies) {
+      this.enemyGroup.remove(d.mesh);
+      disposeNonSharedSubtree(d.mesh);
+    }
+    this.dyingEnemies.length = 0;
   }
 
   public restoreSavedSquad(): void {
@@ -970,7 +1038,7 @@ export class AbyssRuntime {
     this.state.depth = clamped;
     this.obeliskLit = [false, false, false];
     this.bossCooldown = 0;
-    this.seedInitialEntities();
+    this.seedInitialEntities(true);
     if (this.host.isViewingAbyss()) {
       this.host.fx.wave(this.cx, this.cz, 0xc084fc, 6.5, this.surfaceY + 0.15);
       this.host.sfx('warp', this.cx, this.cz, { vol: 0.55 });
@@ -1276,7 +1344,7 @@ export class AbyssRuntime {
     this.state.totalShards += n;
   }
 
-  private spawnMob(): void {
+  private spawnMob(skipIntro = false): void {
     const nonBossCount = this.enemies.filter((e) => !e.isBoss).length;
     if (nonBossCount >= ABYSS_MAX_MOBS) return;
     const kind = ABYSS_MOB_POOL[Math.floor(Math.random() * ABYSS_MOB_POOL.length)];
@@ -1292,22 +1360,43 @@ export class AbyssRuntime {
       pos = cand;
       if (!crowded) break;
     }
-    this.spawnEnemy(kind, grade, pos.x, pos.z);
+    this.spawnEnemy(kind, grade, pos.x, pos.z, skipIntro);
   }
 
-  private spawnEnemy(kind: AbyssMonsterKind, grade: AbyssMobGrade, x: number, z: number): AbyssEnemyRuntime {
+  private spawnEnemy(
+    kind: AbyssMonsterKind,
+    grade: AbyssMobGrade,
+    x: number,
+    z: number,
+    skipIntro = false
+  ): AbyssEnemyRuntime {
     const def = ABYSS_MONSTERS[kind];
     const gm = def.isBoss ? ABYSS_GRADES.normal : ABYSS_GRADES[grade];
     const stats = computeAbyssEnemyStats(kind, grade, this.state.depth, this.getPhaseId());
     const isElite = !def.isBoss && gm.isElite;
-    const accent =
+    const accentHex =
       grade === 'brutal' ? 0xf43f5e : grade === 'fierce' ? 0xf59e0b : def.accentHex;
-    const { root, rig } = buildAbyssMonsterMesh(kind, accent, isElite || def.isBoss);
+    const { root, rig } = buildAbyssMonsterMesh(kind, accentHex, isElite || def.isBoss);
     const scale = def.baseScale * gm.scaleMul;
-    root.scale.setScalar(scale);
-    root.position.set(x, this.surfaceY, z);
     const yaw = Math.random() * Math.PI * 2;
-    root.rotation.y = yaw;
+    const introDur = skipIntro ? 0 : def.isBoss ? 0.62 : 0.52;
+    root.scale.setScalar(introDur > 0 ? scale * 0.24 : scale);
+    root.position.set(x, this.surfaceY - (introDur > 0 ? 0.14 : 0), z);
+    root.rotation.set(0, yaw, 0);
+    if (introDur > 0) {
+      setAbyssMonsterVisualFade(rig, 0.16, accentHex, 0.45);
+      if (this.host.isViewingAbyss() && !this.host.isFar()) {
+        this.host.fx.eternalMonsterSpawnFx(
+          x,
+          this.surfaceY + 0.02,
+          z,
+          accentHex,
+          Math.max(0.85, scale * 1.15),
+          def.isBoss,
+          isElite
+        );
+      }
+    }
     this.enemyGroup.add(root);
 
     const en: AbyssEnemyRuntime = {
@@ -1345,6 +1434,10 @@ export class AbyssRuntime {
       hurtT: 0,
       scale,
       seed: Math.random() * 20,
+      accentHex,
+      spawnIntroT: introDur,
+      spawnIntroDur: introDur,
+      fadeDirty: introDur > 0,
       mesh: root,
       rig,
     };
@@ -1507,8 +1600,12 @@ export class AbyssRuntime {
   private onEnemyKilled(en: AbyssEnemyRuntime, killerV: VillagerEntity | null, visible: boolean): void {
     const idx = this.enemies.indexOf(en);
     if (idx >= 0) this.enemies.splice(idx, 1);
-    this.enemyGroup.remove(en.mesh);
-    disposeNonSharedSubtree(en.mesh);
+
+    const vs = this.host.getVillagers();
+    const killerIdx = killerV ? vs.indexOf(killerV) : -1;
+    const killerMem = killerIdx >= 0 ? this.squad.get(killerIdx) : undefined;
+    const hitYaw = killerMem ? Math.atan2(en.x - killerMem.x, en.z - killerMem.z) : en.yaw + Math.PI;
+    const killerCol = killerV?.sx && killerV.sx.ln >= 0 && LN[killerV.sx.ln] ? LN[killerV.sx.ln].c : 0xffe082;
 
     const lootMul = this.getLootMul();
     const expMul = this.getExpMul();
@@ -1523,7 +1620,6 @@ export class AbyssRuntime {
     this.grantShards(shards);
 
     // Share EXP across active squad members
-    const vs = this.host.getVillagers();
     const aliveIds = Array.from(this.squad.values())
       .filter((m) => m.downT <= 0)
       .map((m) => m.vsIdx);
@@ -1536,17 +1632,51 @@ export class AbyssRuntime {
     this.state.bestiary[en.kind] = (this.state.bestiary[en.kind] || 0) + 1;
 
     if (visible) {
-      this.host.fx.burst(
-        en.x,
-        this.surfaceY + (en.isBoss ? 1.8 : 0.8),
-        en.z,
-        ABYSS_MONSTERS[en.kind].accentHex,
-        en.isBoss ? 26 : 10,
-        en.isBoss ? 3.8 : 1.9,
-        en.isBoss ? 0.11 : 0.065
-      );
+      if (!this.host.isFar()) {
+        this.host.fx.eternalMonsterSlainFx(
+          en.x,
+          this.surfaceY,
+          en.z,
+          en.accentHex,
+          killerCol,
+          hitYaw,
+          Math.max(0.85, en.scale * 1.18),
+          en.isBoss,
+          en.isElite
+        );
+      }
+      const slainDur = en.isBoss ? 0.72 : en.isElite ? 0.58 : 0.5;
+      if (this.dyingEnemies.length >= 14) {
+        const oldest = this.dyingEnemies.shift();
+        if (oldest) {
+          this.enemyGroup.remove(oldest.mesh);
+          disposeNonSharedSubtree(oldest.mesh);
+        }
+      }
+      en.rig.body.position.y = 0;
+      en.rig.body.rotation.set(0, 0, 0);
+      en.rig.body.scale.set(1, 1, 1);
+      if (en.rig.shieldGroup) en.rig.shieldGroup.visible = false;
+      this.dyingEnemies.push({
+        mode: 'slain',
+        mesh: en.mesh,
+        rig: en.rig,
+        x: en.x,
+        z: en.z,
+        yaw: en.yaw,
+        hitYaw,
+        baseScale: en.scale,
+        accentHex: en.accentHex,
+        killerCol,
+        t: slainDur,
+        dur: slainDur,
+        isBoss: en.isBoss,
+      });
       this.host.pop(en.x, en.z, `+${shards}💎 +${coins}🪙`);
       this.host.sfx(en.isBoss ? 'lvl' : 'hit', en.x, en.z, { vol: en.isBoss ? 0.65 : 0.32 });
+    } else {
+      this.enemyGroup.remove(en.mesh);
+      disposeNonSharedSubtree(en.mesh);
     }
 
     if (en.isBoss) {
@@ -1667,16 +1797,47 @@ export class AbyssRuntime {
       this.resolveEntitySeparation(mc);
     }
 
-    // 5. Update 3D Visuals when visible (or hide rigs cleanly when hidden)
+    // 5. Update 3D Visuals when visible (or flush dying queues cleanly when hidden)
     if (visible) {
       this.isle.update(safeDt, time, this.getPhaseId(), this.obeliskLit, this.activeChests, bossAlive, perfLow);
       for (const en of this.enemies) {
+        if (!paused && (en.spawnIntroT || 0) > 0) {
+          en.spawnIntroT = Math.max(0, (en.spawnIntroT || 0) - safeDt);
+        }
         en.mesh.visible = true;
-        en.mesh.position.set(en.x, this.surfaceY, en.z);
-        en.mesh.rotation.y = en.yaw;
         const spd = Math.hypot(en.vx, en.vz);
-        animateAbyssMonster(en.rig, time, en.seed, spd, en.swingT, en.hurtT, en.shieldT > 0);
+        animateAbyssMonster(
+          en.rig,
+          time,
+          en.seed,
+          spd,
+          en.swingT,
+          en.hurtT,
+          en.shieldT > 0,
+          en.stunT || 0
+        );
+        if ((en.spawnIntroT || 0) > 0) {
+          const dur = Math.max(0.1, en.spawnIntroDur || 0.52);
+          const p = 1 - (en.spawnIntroT || 0) / dur;
+          const ease = p * p * (3 - 2 * p);
+          en.mesh.position.set(en.x, this.surfaceY - (1 - ease) * 0.14, en.z);
+          en.mesh.scale.setScalar(en.scale * (0.24 + 0.76 * ease));
+          en.mesh.rotation.set(0, en.yaw, 0);
+          setAbyssMonsterVisualFade(en.rig, 0.16 + 0.84 * ease, en.accentHex, (1 - ease) * 0.45);
+          en.fadeDirty = true;
+        } else {
+          en.mesh.position.set(en.x, this.surfaceY, en.z);
+          en.mesh.scale.setScalar(en.scale);
+          en.mesh.rotation.set(0, en.yaw, 0);
+          if (en.fadeDirty) {
+            setAbyssMonsterVisualFade(en.rig, 1, en.accentHex, 0);
+            en.fadeDirty = false;
+          }
+        }
       }
+      this.stepDyingEnemies(paused ? 0 : safeDt, true);
+    } else if (this.dyingEnemies.length > 0) {
+      this.stepDyingEnemies(safeDt, false);
     }
 
     if (visible || visChanged) {
@@ -1705,6 +1866,54 @@ export class AbyssRuntime {
         if (visible && !far) {
           this.animateDiscipleRig(rig, m, time, jumpY, isManual, v, mc, safeDt);
         }
+      }
+    }
+  }
+
+  private stepDyingEnemies(dt: number, visible: boolean): void {
+    for (let i = this.dyingEnemies.length - 1; i >= 0; i--) {
+      const d = this.dyingEnemies[i];
+      if (!visible) {
+        this.enemyGroup.remove(d.mesh);
+        disposeNonSharedSubtree(d.mesh);
+        this.dyingEnemies.splice(i, 1);
+        continue;
+      }
+      d.t = Math.max(0, d.t - dt);
+      if (d.t <= 0) {
+        this.enemyGroup.remove(d.mesh);
+        disposeNonSharedSubtree(d.mesh);
+        this.dyingEnemies.splice(i, 1);
+        continue;
+      }
+      d.mesh.visible = true;
+      const p = 1 - d.t / Math.max(0.1, d.dur);
+      const ease = p * p * (3 - 2 * p);
+      if (d.mode === 'vanish') {
+        d.mesh.position.set(d.x, this.surfaceY + ease * 0.34, d.z);
+        d.mesh.rotation.set(0, d.yaw + ease * 1.65, 0);
+        d.mesh.scale.setScalar(d.baseScale * Math.max(0.18, 1 - ease * 0.82));
+        setAbyssMonsterVisualFade(d.rig, 1 - ease, 0xc4b5fd, (1 - ease) * 0.35);
+      } else {
+        const flashPeak = Math.max(0, 1 - p * 3.8);
+        const popS = p < 0.16 ? 1 + (p / 0.16) * 0.14 : Math.max(0.24, 1.14 - ((p - 0.16) / 0.84) * 0.9);
+        const kb = Math.min(1, p * 2.4) * (d.isBoss ? 0.42 : 0.32);
+        const hopY = p < 0.18 ? Math.sin((p / 0.18) * Math.PI) * 0.18 : -(p - 0.18) * 0.18;
+        d.mesh.position.set(d.x + Math.sin(d.hitYaw) * kb, this.surfaceY + hopY, d.z + Math.cos(d.hitYaw) * kb);
+        const collapse = Math.min(1, p * 1.55);
+        d.mesh.rotation.set(-collapse * 0.68, d.yaw + Math.sin(p * 10) * 0.12 * (1 - p), collapse * 0.34);
+        d.mesh.scale.set(
+          d.baseScale * (1 + ease * 0.16) * popS,
+          d.baseScale * Math.max(0.14, (1 - ease * 0.84) * popS),
+          d.baseScale * (1 + ease * 0.16) * popS
+        );
+        const op = p < 0.12 ? 1 : Math.max(0, 1 - Math.pow((p - 0.12) / 0.88, 1.15));
+        setAbyssMonsterVisualFade(
+          d.rig,
+          op,
+          flashPeak > 0.05 ? 0xfff4d0 : d.accentHex,
+          flashPeak > 0.05 ? 0.72 * flashPeak : (1 - ease) * 0.25
+        );
       }
     }
   }
@@ -3052,6 +3261,33 @@ export class AbyssRuntime {
         if (en.atkCd <= 0) {
           en.atkCd = def.atkCd;
           en.swingT = 1.0;
+          if (visible && !this.host.isFar()) {
+            if (en.kind === 'lantern_wraith') {
+              this.host.fx.bolt(
+                en.x,
+                this.surfaceY + 1.1,
+                en.z,
+                target.x,
+                this.surfaceY + 0.45,
+                target.z,
+                en.accentHex,
+                0.075,
+                16,
+                true,
+                { kind: 'orb' }
+              );
+            } else {
+              this.host.fx.arc(
+                en.x + Math.sin(en.yaw) * 0.65,
+                this.surfaceY + (en.isBoss ? 1.15 : 0.58),
+                en.z + Math.cos(en.yaw) * 0.65,
+                en.yaw,
+                en.accentHex,
+                en.isBoss,
+                Math.min(2.2, def.atkRange * 0.72)
+              );
+            }
+          }
           const isWyvernCrit = en.kind === 'ember_wyvern' && Math.random() < 0.25;
           this.damageDisciple(target, vs[target.vsIdx], en.atk * (isWyvernCrit ? 1.4 : 1.0) * weakenMul, visible, en);
         }

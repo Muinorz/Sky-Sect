@@ -1036,6 +1036,12 @@ export function createEclipseIsle(scene: THREE.Scene): EclipseIsleHandle {
 // 5 UNIQUE COMPOSITE 3D MONSTER BUILDERS (bottom-center pivot y = 0)
 // ============================================================================
 
+export interface AbyssMonsterFadeMat {
+  mat: THREE.Material;
+  isShadow: boolean;
+  isGlow?: boolean;
+}
+
 export interface AbyssMonsterRig {
   kind: AbyssMonsterKind;
   body: THREE.Group;
@@ -1051,6 +1057,7 @@ export interface AbyssMonsterRig {
   groundRing?: THREE.Object3D;
   glowMat: THREE.MeshStandardMaterial;
   baseGlowHex: number;
+  fadeMats: AbyssMonsterFadeMat[];
 }
 
 const monsterSharedGeos: Record<string, THREE.BufferGeometry> = {};
@@ -1106,16 +1113,44 @@ export function buildAbyssMonsterMesh(
     blending: THREE.AdditiveBlending,
   });
 
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x050408,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+
   // Soft contact shadow ring
   const shadow = new THREE.Mesh(
     mg('ab_shad', () => new THREE.CircleGeometry(0.46, 16)),
-    new THREE.MeshBasicMaterial({ color: 0x050408, transparent: true, opacity: 0.45, depthWrite: false })
+    shadowMat
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.015;
   root.add(shadow);
 
-  const rig: AbyssMonsterRig = { kind, body, glowMat, baseGlowHex: accentHex };
+  const registerFadeMat = (mat: THREE.Material, isShadow = false, isGlow = false): AbyssMonsterFadeMat => {
+    mat.userData.baseOp = mat.opacity;
+    mat.userData.baseTr = mat.transparent;
+    mat.userData.baseDw = mat.depthWrite;
+    const std = mat as THREE.MeshStandardMaterial;
+    if (std.emissive) {
+      mat.userData.baseEmHex = std.emissive.getHex();
+      mat.userData.baseEmInt = std.emissiveIntensity ?? 1;
+    }
+    return { mat, isShadow, isGlow };
+  };
+
+  const fadeMats: AbyssMonsterFadeMat[] = [
+    registerFadeMat(darkMat, false, false),
+    registerFadeMat(plateMat, false, false),
+    registerFadeMat(goldMat, false, false),
+    registerFadeMat(glowMat, false, true),
+    registerFadeMat(shieldMat, true, false),
+    registerFadeMat(shadowMat, true, false),
+  ];
+
+  const rig: AbyssMonsterRig = { kind, body, glowMat, baseGlowHex: accentHex, fadeMats };
 
   if (kind === 'eclipse_hound') {
     // Fierce crouched obsidian wolf-stalker with jagged dorsal spines & bladed tail
@@ -1442,16 +1477,18 @@ export function buildAbyssMonsterMesh(
     rig.arms = arms;
 
     // Rotating glowing sovereign rune ring on the ground
+    const gRingMat = new THREE.MeshBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    fadeMats.push(registerFadeMat(gRingMat, true, false));
     const gRing = new THREE.Mesh(
       mg('es_grng', () => new THREE.RingGeometry(0.95, 1.28, 28)),
-      new THREE.MeshBasicMaterial({
-        color: accentHex,
-        transparent: true,
-        opacity: 0.65,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      })
+      gRingMat
     );
     gRing.rotation.x = -Math.PI / 2;
     gRing.position.y = 0.03;
@@ -1470,6 +1507,56 @@ export function buildAbyssMonsterMesh(
   return { root, rig };
 }
 
+const _abyssFadeCol = new THREE.Color();
+
+export function setAbyssMonsterVisualFade(
+  rig: AbyssMonsterRig,
+  opacityMul: number,
+  emissiveHex?: number,
+  emissiveBoost = 0
+): void {
+  const op = Math.max(0, Math.min(1, opacityMul));
+  const emMix = Math.max(0, Math.min(1, emissiveBoost));
+  const hasEm = emissiveHex != null && emMix > 0.005;
+  if (hasEm) _abyssFadeCol.setHex(emissiveHex);
+
+  for (let i = 0; i < rig.fadeMats.length; i++) {
+    const entry = rig.fadeMats[i];
+    const m = entry.mat;
+    const baseOp = typeof m.userData.baseOp === 'number' ? m.userData.baseOp : 1;
+    const baseTr = Boolean(m.userData.baseTr);
+    const baseDw = typeof m.userData.baseDw === 'boolean' ? m.userData.baseDw : !baseTr;
+
+    if (op < 0.995) {
+      m.transparent = true;
+      m.opacity = baseOp * op;
+      if (!entry.isShadow) m.depthWrite = false;
+    } else {
+      m.transparent = baseTr;
+      m.opacity = baseOp;
+      m.depthWrite = baseDw;
+    }
+
+    const std = m as THREE.MeshStandardMaterial;
+    if (!entry.isShadow && std.emissive) {
+      if (hasEm) {
+        if (entry.isGlow) {
+          std.emissive.lerp(_abyssFadeCol, Math.min(1, emMix * 0.65));
+          std.emissiveIntensity = Math.max(std.emissiveIntensity, 1.5 + emMix * 1.45);
+        } else {
+          std.emissive.setHex(emissiveHex!);
+          std.emissiveIntensity = emMix * 1.35;
+        }
+      } else if (!entry.isGlow) {
+        const baseEm = typeof m.userData.baseEmHex === 'number' ? m.userData.baseEmHex : 0x000000;
+        const baseInt = typeof m.userData.baseEmInt === 'number' ? m.userData.baseEmInt : 1;
+        std.emissive.setHex(baseEm);
+        std.emissiveIntensity = baseInt;
+      }
+    }
+  }
+}
+
 export function animateAbyssMonster(
   rig: AbyssMonsterRig,
   time: number,
@@ -1477,15 +1564,20 @@ export function animateAbyssMonster(
   moveSpeed: number,
   atkSwing: number,
   hurtT: number,
-  shieldActive: boolean
+  shieldActive: boolean,
+  stunT = 0
 ): void {
+  const stunned = stunT > 0;
   const t = time + seed;
-  const moving = moveSpeed > 0.15;
-  const swing = atkSwing > 0 ? Math.sin(Math.min(1, atkSwing) * Math.PI) : 0;
+  const moving = !stunned && moveSpeed > 0.15;
+  const swing = !stunned && atkSwing > 0 ? Math.sin(Math.min(1, atkSwing) * Math.PI) : 0;
 
   if (hurtT > 0) {
     rig.glowMat.emissive.setHex(0xffffff);
     rig.glowMat.emissiveIntensity = 2.6;
+  } else if (stunned) {
+    rig.glowMat.emissive.setHex(rig.baseGlowHex);
+    rig.glowMat.emissiveIntensity = 0.72 + 0.35 * Math.sin(time * 9.0 + seed);
   } else {
     rig.glowMat.emissive.setHex(rig.baseGlowHex);
     rig.glowMat.emissiveIntensity = 1.35 + 0.35 * Math.sin(t * 3.0);
@@ -1496,6 +1588,9 @@ export function animateAbyssMonster(
     if (shieldActive) rig.shieldGroup.rotation.y = t * 1.4;
   }
 
+  let baseY = 0;
+  let baseRotX = 0;
+
   if (rig.kind === 'eclipse_hound') {
     const legFreq = Math.max(5.5, Math.min(8.8, moveSpeed * 4.5));
     const stride = moving ? Math.sin(t * legFreq) * 0.58 : Math.sin(t * 2.2) * 0.06;
@@ -1505,11 +1600,11 @@ export function animateAbyssMonster(
       rig.legs[2].rotation.x = -stride;
       rig.legs[3].rotation.x = stride;
     }
-    rig.body.position.y = (moving ? Math.abs(Math.sin(t * legFreq)) * 0.09 : 0) + swing * 0.16;
-    rig.body.rotation.x = swing * 0.28;
+    baseY = (moving ? Math.abs(Math.sin(t * legFreq)) * 0.09 : 0) + swing * 0.16;
+    baseRotX = swing * 0.28;
     if (rig.tail) rig.tail.rotation.y = Math.sin(t * 5.2) * 0.36;
   } else if (rig.kind === 'runic_sentinel') {
-    rig.body.position.y = Math.sin(t * 2.4) * 0.14;
+    baseY = Math.sin(t * 2.4) * 0.14;
     if (rig.core) rig.core.rotation.set(t * 1.2, t * 2.1, 0);
     if (rig.orbitGroup) rig.orbitGroup.rotation.y = t * (shieldActive ? 3.2 : 1.15);
     if (rig.arms) {
@@ -1517,13 +1612,13 @@ export function animateAbyssMonster(
       rig.arms[1].rotation.x = -swing * 1.15 - Math.sin(t * 2) * 0.12;
     }
   } else if (rig.kind === 'lantern_wraith') {
-    rig.body.position.y = Math.sin(t * 2.1) * 0.18;
-    rig.body.rotation.x = moving ? 0.1 : 0;
+    baseY = Math.sin(t * 2.1) * 0.18;
+    baseRotX = moving ? 0.1 : 0;
     if (rig.lantern) rig.lantern.rotation.z = Math.sin(t * 3.1) * 0.22 - swing * 0.55;
     if (rig.orbitGroup) rig.orbitGroup.rotation.y = -t * 1.8;
   } else if (rig.kind === 'ember_wyvern') {
-    rig.body.position.y = Math.sin(t * 3.8) * 0.22;
-    rig.body.rotation.x = swing * 0.35 + (moving ? 0.12 : 0);
+    baseY = Math.sin(t * 3.8) * 0.22;
+    baseRotX = swing * 0.35 + (moving ? 0.12 : 0);
     const flap = Math.sin(t * (moving ? 7.4 : 5.0)) * 0.54;
     if (rig.wings) {
       rig.wings[0].rotation.z = flap;
@@ -1532,7 +1627,7 @@ export function animateAbyssMonster(
     if (rig.tail) rig.tail.rotation.y = Math.sin(t * 4.2) * 0.28;
   } else {
     // Eclipse Sovereign
-    rig.body.position.y = Math.sin(t * 1.7) * 0.22;
+    baseY = Math.sin(t * 1.7) * 0.22;
     if (rig.halo) rig.halo.rotation.z = t * 0.85;
     if (rig.core) rig.core.scale.setScalar(1 + Math.sin(t * 3.8) * 0.12);
     if (rig.groundRing) rig.groundRing.rotation.z = -t * 0.9;
@@ -1541,4 +1636,27 @@ export function animateAbyssMonster(
       rig.arms[1].rotation.x = -swing * 1.05 - Math.sin(t * 1.9) * 0.16;
     }
   }
+
+  // Physical hurt flinch + squash recoil & dazed stun wobble (parity with Raid/Tower)
+  let rotZ = 0;
+  let sx = 1;
+  let sy = 1;
+  let sz = 1;
+  if (stunned) {
+    rotZ = Math.sin(time * 9.5 + seed) * 0.14;
+    baseRotX += 0.12;
+    baseY -= 0.06;
+  }
+  if (hurtT > 0) {
+    const hp = Math.sin(Math.min(1, hurtT / 0.16) * Math.PI);
+    baseRotX -= 0.18 * hp;
+    baseY -= 0.04 * hp;
+    sx += 0.08 * hp;
+    sy -= 0.1 * hp;
+    sz += 0.08 * hp;
+  }
+
+  rig.body.position.y = baseY;
+  rig.body.rotation.set(baseRotX, 0, rotZ);
+  rig.body.scale.set(sx, sy, sz);
 }

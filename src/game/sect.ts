@@ -774,6 +774,8 @@ export class SectSystem {
     slainFxFired?: boolean;
     vanishFxFired?: boolean;
     matsCloned?: boolean;
+    fadeMats?: { mat: THREE.Material; isShadow: boolean }[];
+    fadeDirty?: boolean;
   }[] = [];
 
   public v: 0 | 1 | 2 | 3 = 0; // 0 = Sky Sect, 1 = Monster Island, 2 = Eternal Arena Island, 3 = Grand Eclipse Isle (Abyss)
@@ -5900,6 +5902,7 @@ export class SectSystem {
     this.bossHP.push([{ hp: sv != null ? Math.min(sv, full) : full, rs: sv != null && sv <= 0 ? getBossRespawnSec(i) : 0 }]);
 
     const b = buildBossMesh(i, o.c);
+    const bossFadeMats = this.prepareEternalEnemyMaterials(b);
     b.position.set(o.p[0], o.p[1], o.p[2]);
     const bossInitVis = i < this.st.un && this.bossHP[i][0].hp > 0;
     b.userData = {
@@ -5908,7 +5911,9 @@ export class SectSystem {
       anim: b.userData.anim,
       wasVis: bossInitVis,
       slainT: 0,
+      slainDur: 0.68,
       spawnT: 0,
+      spawnDur: 0.52,
       baseYaw: 0,
       curBodyYaw: 0,
       isUlt: false,
@@ -5917,6 +5922,8 @@ export class SectSystem {
       leapCd: 0,
       px: o.p[0],
       pz: o.p[2],
+      fadeMats: bossFadeMats,
+      fadeDirty: false,
     };
     b.visible = bossInitVis;
     this.scene.add(b);
@@ -5933,12 +5940,13 @@ export class SectSystem {
     for (let k = 0; k < 6; k++) {
       const el = (k & 1) !== 0;
       const m = buildMonsterMesh(i, o.c, el);
+      const mobFadeMats = this.prepareEternalEnemyMaterials(m);
       const a0 = (k / 6) * Math.PI * 2;
       const r = 2.15 + (k & 1) * 0.65;
       const px = o.p[0] + Math.cos(a0) * r;
       const pz = o.p[2] + Math.sin(a0) * r;
       m.position.set(px, o.p[1], pz);
-      m.userData = { i, k, a0, r, px, pz };
+      m.userData = { i, k, a0, r, px, pz, fadeMats: mobFadeMats, fadeDirty: false, spawnDur: 0.52, slainDur: el ? 0.56 : 0.48 };
       m.visible = false;
       this.scene.add(m);
       this.mnm.push(m);
@@ -5952,11 +5960,19 @@ export class SectSystem {
     const em = new THREE.Color(c).multiplyScalar(0.45).getHex();
     for (const m of this.mnm) {
       const b = m.children[0] as THREE.Mesh | undefined;
-      if (b && b.material) (b.material as THREE.MeshStandardMaterial).emissive.setHex(em);
+      if (b && b.material) {
+        const mat = b.material as THREE.MeshStandardMaterial;
+        mat.emissive.setHex(em);
+        if (mat.userData) mat.userData.baseEmHex = em;
+      }
     }
     for (const m of this.bms) {
       const b = m.children[0] as THREE.Mesh | undefined;
-      if (b && b.material) (b.material as THREE.MeshStandardMaterial).emissive.setHex(em);
+      if (b && b.material) {
+        const mat = b.material as THREE.MeshStandardMaterial;
+        mat.emissive.setHex(em);
+        if (mat.userData) mat.userData.baseEmHex = em;
+      }
     }
     if (this.MG.au) {
       this.MG.remove(this.MG.au);
@@ -24209,9 +24225,20 @@ export class SectSystem {
         b.rotation.set(0, u.baseYaw ?? b.rotation.y, 0);
         b.position.set(c[0], c[1], c[2]);
         if (k > 0.3) {
-          u.spawnT = 0.46;
+          u.spawnT = 0.52;
+          u.spawnDur = 0.52;
+          u.fadeDirty = true;
+          this.setEternalEnemyVisualFade(b, 0.16, fxCol, 0.45, u.fadeMats);
           if (showMonster && !this.FAR) {
-            this.world.fx.monsterSpawnFx(c[0], c[1], c[2], fxCol, true, false);
+            this.world.fx.eternalMonsterSpawnFx(
+              c[0],
+              c[1] + 0.02,
+              c[2],
+              fxCol,
+              Math.max(1.0, bossBaseScale * 1.15),
+              true,
+              false
+            );
           }
         }
       } else if (u.wasVis && !vis) {
@@ -24221,8 +24248,10 @@ export class SectSystem {
         }
         u.isUlt = false;
         if (zi < this.st.un && o.hp <= 0 && !pz && k > 0.3) {
-          u.slainT = 0.62;
+          u.slainT = 0.68;
+          u.slainDur = 0.68;
           u.slainHitYaw = (u.baseYaw ?? b.rotation.y) + Math.PI;
+          u.fadeDirty = true;
           if (showMonster && !this.FAR) {
             this.world.fx.eternalMonsterSlainFx(u.px, c[1], u.pz, fxCol, 0xffe082, u.slainHitYaw, bossBaseScale * 1.15, true, false);
           }
@@ -24863,18 +24892,56 @@ export class SectSystem {
       }
 
       if (isDying) {
-        const du = 1 - Math.max(0, u.slainT || 0) / 0.62;
-        const ease = 1 - Math.pow(1 - du, 2.4);
-        const scFade = Math.max(0.05, 1 - ease * 0.9);
+        const dur = Math.max(0.28, u.slainDur || 0.68);
+        const du = 1 - Math.max(0, u.slainT || 0) / dur;
+        const collapseEase = 1 - Math.pow(1 - du, 2.5);
+        const dissolveFrac = du < 0.2 ? 0 : (du - 0.2) / 0.8;
+        const flashPeak = du < 0.18 ? 1 - du / 0.18 : 0;
+        const sxz = bossBaseScale * (du < 0.14 ? 1 + 0.14 * (du / 0.14) : lerp(1.14, 0.35, dissolveFrac));
+        const sy = bossBaseScale * (du < 0.14 ? 1 + 0.08 * (du / 0.14) : lerp(1.08, 0.14, Math.pow(dissolveFrac, 0.8)));
+        const kbEase = 1 - Math.pow(1 - Math.min(1, du / 0.45), 2.2);
         const kbYaw = u.slainHitYaw ?? u.baseYaw + Math.PI;
-        b.rotation.x = lerp(tiltX, -1.05, ease);
-        b.scale.set(bossBaseScale * (1 + ease * 0.14) * scFade, bossBaseScale * Math.max(0.15, 1 - ease * 0.6) * scFade, bossBaseScale * (1 + ease * 0.14) * scFade);
-        b.position.set(u.px + Math.sin(kbYaw) * 0.34 * ease, c[1] + Math.sin(du * Math.PI) * 0.16 * (1 - du), u.pz + Math.cos(kbYaw) * 0.34 * ease);
+        b.rotation.x = lerp(tiltX, -0.68, collapseEase);
+        b.rotation.z = 0.22 * collapseEase;
+        b.scale.set(sxz, sy, sxz);
+        b.position.set(
+          u.px + Math.sin(kbYaw) * 0.34 * kbEase,
+          c[1] + Math.sin(du * Math.PI) * 0.14 * (1 - du),
+          u.pz + Math.cos(kbYaw) * 0.34 * kbEase
+        );
+        u.fadeDirty = true;
+        this.setEternalEnemyVisualFade(
+          b,
+          du < 0.16 ? 1 : Math.pow(Math.max(0, 1 - dissolveFrac), 1.4),
+          flashPeak > 0.05 ? 0xfff4d0 : fxCol,
+          flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - du),
+          u.fadeMats
+        );
       } else {
         u.curBodyYaw = (u.curBodyYaw || 0) + (bodyYaw - (u.curBodyYaw || 0)) * Math.min(1, dt * 14);
         b.rotation.y = (u.baseYaw ?? 0) + u.curBodyYaw;
         b.rotation.x += (tiltX - b.rotation.x) * Math.min(1, dt * 10);
-        const spawnMul = (u.spawnT || 0) > 0 ? 1 - Math.pow((u.spawnT || 0) / 0.46, 2) : 1;
+        b.rotation.z *= Math.exp(-12 * dt);
+        let spawnMul = 1;
+        let spawnLift = 0;
+        if ((u.spawnT || 0) > 0) {
+          const sdur = Math.max(0.1, u.spawnDur || 0.52);
+          const su = 1 - (u.spawnT || 0) / sdur;
+          const sease = su * su * (3 - 2 * su);
+          spawnMul = lerp(0.24, 1.0, sease);
+          spawnLift = -0.14 * (1 - sease);
+          u.fadeDirty = true;
+          this.setEternalEnemyVisualFade(
+            b,
+            lerp(0.16, 1.0, Math.min(1, su * 1.25)),
+            fxCol,
+            0.45 * (1 - sease),
+            u.fadeMats
+          );
+        } else if (u.fadeDirty) {
+          this.setEternalEnemyVisualFade(b, 1, undefined, 0, u.fadeMats);
+          u.fadeDirty = false;
+        }
         const sy = Math.max(0.68, 1 + squashY);
         const sxz = 1 / Math.sqrt(sy);
         b.scale.set(bossBaseScale * sxz * spawnMul, bossBaseScale * sy * spawnMul, bossBaseScale * sxz * spawnMul);
@@ -24882,7 +24949,7 @@ export class SectSystem {
         u.curLunge = curLunge;
         const curSlamY = (u.curSlamY || 0) + (slamY - (u.curSlamY || 0)) * Math.min(1, dt * (slamY > (u.curSlamY || 0) ? 24 : 16));
         u.curSlamY = curSlamY;
-        b.position.set(u.px + Math.sin(u.baseYaw ?? 0) * curLunge, c[1] + curSlamY, u.pz + Math.cos(u.baseYaw ?? 0) * curLunge);
+        b.position.set(u.px + Math.sin(u.baseYaw ?? 0) * curLunge, c[1] + curSlamY + spawnLift, u.pz + Math.cos(u.baseYaw ?? 0) * curLunge);
       }
     });
 
@@ -24930,20 +24997,34 @@ export class SectSystem {
         b.rotation.set(0, u.baseYaw ?? b.rotation.y, 0);
         b.position.set(homeX, c[1], homeZ);
         if (k > 0.3) {
-          u.spawnT = 0.38;
+          u.spawnT = 0.52;
+          u.spawnDur = 0.52;
+          u.fadeDirty = true;
+          this.setEternalEnemyVisualFade(b, 0.16, zCol, 0.45, u.fadeMats);
           if (showMonster && !this.FAR) {
-            this.world.fx.monsterSpawnFx(homeX, c[1], homeZ, zCol, false, (u.k & 1) !== 0);
+            this.world.fx.eternalMonsterSpawnFx(
+              homeX,
+              c[1] + 0.02,
+              homeZ,
+              zCol,
+              Math.max(0.85, baseScale / 0.36),
+              false,
+              (u.k & 1) !== 0
+            );
           }
         }
       } else if (u.wasVis && !vis) {
         u.wasVis = false;
         if (zi < this.st.un && o.hp <= 0 && !pz && k > 0.3) {
-          u.slainT = 0.44;
+          const sd = (u.k & 1) !== 0 ? 0.56 : 0.48;
+          u.slainT = sd;
+          u.slainDur = sd;
           u.slainX = b.position.x;
           u.slainZ = b.position.z;
           u.slainYaw = (u.baseYaw ?? b.rotation.y) + Math.PI;
+          u.fadeDirty = true;
           if (showMonster && !this.FAR) {
-            this.world.fx.eternalMonsterSlainFx(b.position.x, c[1], b.position.z, zCol, 0xffe082, u.slainYaw, 0.72, false, (u.k & 1) !== 0);
+            this.world.fx.eternalMonsterSlainFx(b.position.x, c[1], b.position.z, zCol, 0xffe082, u.slainYaw, Math.max(0.85, baseScale / 0.36), false, (u.k & 1) !== 0);
           }
         }
       }
@@ -25475,17 +25556,30 @@ export class SectSystem {
       b.visible = (vis || isDying) && showMonster;
 
       if (isDying) {
-        const du = 1 - Math.max(0, u.slainT || 0) / 0.44;
-        const ease = 1 - Math.pow(1 - du, 2.4);
-        const scFade = Math.max(0.05, 1 - ease * 0.92);
+        const dur = Math.max(0.28, u.slainDur || 0.5);
+        const du = 1 - Math.max(0, u.slainT || 0) / dur;
+        const collapseEase = 1 - Math.pow(1 - du, 2.5);
+        const dissolveFrac = du < 0.2 ? 0 : (du - 0.2) / 0.8;
+        const flashPeak = du < 0.18 ? 1 - du / 0.18 : 0;
+        const sxz = baseScale * (du < 0.14 ? 1 + 0.14 * (du / 0.14) : lerp(1.14, 0.35, dissolveFrac));
+        const sy = baseScale * (du < 0.14 ? 1 + 0.08 * (du / 0.14) : lerp(1.08, 0.14, Math.pow(dissolveFrac, 0.8)));
+        const kbEase = 1 - Math.pow(1 - Math.min(1, du / 0.45), 2.2);
         const kbYaw = u.slainYaw ?? (u.baseYaw ?? 0) + Math.PI;
-        b.rotation.x = lerp(tiltX, -1.1, ease);
-        b.rotation.z = lerp(tiltZ, ((u.k & 1) === 0 ? 1 : -1) * 0.35, ease);
-        b.scale.set(baseScale * (1 + ease * 0.16) * scFade, baseScale * Math.max(0.16, 1 - ease * 0.65) * scFade, baseScale * (1 + ease * 0.16) * scFade);
+        b.rotation.x = lerp(tiltX, -0.68, collapseEase);
+        b.rotation.z = lerp(tiltZ, ((u.k & 1) === 0 ? 1 : -1) * 0.34, collapseEase);
+        b.scale.set(sxz, sy, sxz);
         b.position.set(
-          (u.slainX ?? u.px) + Math.sin(kbYaw) * 0.24 * ease,
-          c[1] + Math.sin(du * Math.PI) * 0.14 * (1 - du),
-          (u.slainZ ?? u.pz) + Math.cos(kbYaw) * 0.24 * ease
+          (u.slainX ?? u.px) + Math.sin(kbYaw) * 0.24 * kbEase,
+          c[1] + Math.sin(du * Math.PI) * 0.12 * (1 - du),
+          (u.slainZ ?? u.pz) + Math.cos(kbYaw) * 0.24 * kbEase
+        );
+        u.fadeDirty = true;
+        this.setEternalEnemyVisualFade(
+          b,
+          du < 0.16 ? 1 : Math.pow(Math.max(0, 1 - dissolveFrac), 1.4),
+          flashPeak > 0.05 ? 0xfff4d0 : zCol,
+          flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - du),
+          u.fadeMats
         );
       } else {
         u.curBodyYaw = (u.curBodyYaw || 0) + (bodyYaw - (u.curBodyYaw || 0)) * Math.min(1, dt * 15);
@@ -25496,12 +25590,31 @@ export class SectSystem {
         u.curLunge = curLunge;
         u.lungeX = Math.sin(u.baseYaw ?? 0) * curLunge;
         u.lungeZ = Math.cos(u.baseYaw ?? 0) * curLunge;
-        b.position.y = c[1] + u.hop;
+        let spawnMul = 1;
+        let spawnLift = 0;
+        if ((u.spawnT || 0) > 0) {
+          const sdur = Math.max(0.1, u.spawnDur || 0.52);
+          const su = 1 - (u.spawnT || 0) / sdur;
+          const sease = su * su * (3 - 2 * su);
+          spawnMul = lerp(0.24, 1.0, sease);
+          spawnLift = -0.14 * (1 - sease);
+          u.fadeDirty = true;
+          this.setEternalEnemyVisualFade(
+            b,
+            lerp(0.16, 1.0, Math.min(1, su * 1.25)),
+            zCol,
+            0.45 * (1 - sease),
+            u.fadeMats
+          );
+        } else if (u.fadeDirty) {
+          this.setEternalEnemyVisualFade(b, 1, undefined, 0, u.fadeMats);
+          u.fadeDirty = false;
+        }
+        b.position.y = c[1] + u.hop + spawnLift;
         if (mAnim?.blob) {
           mAnim.blob.position.y = 0.015 - u.hop / baseScale;
           mAnim.blob.scale.setScalar(Math.max(0.68, 1 - u.hop * 0.9));
         }
-        const spawnMul = (u.spawnT || 0) > 0 ? 1 - Math.pow((u.spawnT || 0) / 0.38, 2) : 1;
         const sy = Math.max(0.66, 1 + squashY);
         const sxz = 1 / Math.sqrt(sy);
         b.scale.set(baseScale * sxz * spawnMul, baseScale * sy * spawnMul, baseScale * sxz * spawnMul);
@@ -25888,10 +26001,14 @@ export class SectSystem {
     return 'สูสี';
   }
 
-  private prepareEternalEnemyMaterials(root: THREE.Object3D): void {
+  private prepareEternalEnemyMaterials(
+    root: THREE.Object3D
+  ): { mat: THREE.Material; isShadow: boolean }[] {
+    const out: { mat: THREE.Material; isShadow: boolean }[] = [];
     root.traverse((ch) => {
       const mesh = ch as THREE.Mesh;
       if (!mesh.isMesh || !mesh.material) return;
+      const isShadow = Boolean(mesh.userData?.noHit);
       const cloneOne = (mat: THREE.Material): THREE.Material => {
         const cloned = mat.clone();
         cloned.userData = {
@@ -25903,44 +26020,54 @@ export class SectSystem {
           baseEmInt:
             cloned instanceof THREE.MeshStandardMaterial ? cloned.emissiveIntensity : 0,
         };
+        out.push({ mat: cloned, isShadow });
         return cloned;
       };
       mesh.material = Array.isArray(mesh.material)
         ? mesh.material.map(cloneOne)
         : cloneOne(mesh.material);
     });
+    return out;
   }
 
   private setEternalEnemyVisualFade(
     root: THREE.Object3D,
     opacityMul: number,
     emissiveHex?: number,
-    emissiveBoost = 0
+    emissiveBoost = 0,
+    cachedMats?: { mat: THREE.Material; isShadow: boolean }[]
   ): void {
     const op = Math.max(0, Math.min(1, opacityMul));
     const emMix = Math.max(0, Math.min(1, emissiveBoost));
+    const applyMat = (mat: THREE.Material, isShadow: boolean) => {
+      const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 1;
+      const baseTr = Boolean(mat.userData?.baseTr);
+      mat.transparent = op < 0.995 ? true : baseTr;
+      mat.opacity = baseOp * op;
+      if (!isShadow && mat instanceof THREE.MeshStandardMaterial) {
+        const baseHex = typeof mat.userData?.baseEmHex === 'number' ? mat.userData.baseEmHex : 0;
+        const baseInt = typeof mat.userData?.baseEmInt === 'number' ? mat.userData.baseEmInt : 0;
+        if (emissiveHex != null && emMix > 0.005) {
+          mat.emissive.setHex(baseHex).lerp(this._wCol.setHex(emissiveHex), emMix);
+          mat.emissiveIntensity = baseInt + emMix * 1.45;
+        } else {
+          mat.emissive.setHex(baseHex);
+          mat.emissiveIntensity = baseInt;
+        }
+      }
+    };
+    if (cachedMats) {
+      for (let i = 0; i < cachedMats.length; i++) {
+        applyMat(cachedMats[i].mat, cachedMats[i].isShadow);
+      }
+      return;
+    }
     root.traverse((ch) => {
       const mesh = ch as THREE.Mesh;
       if (!mesh.isMesh || !mesh.material) return;
       const isShadow = Boolean(mesh.userData?.noHit);
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const mat of mats) {
-        const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 1;
-        const baseTr = Boolean(mat.userData?.baseTr);
-        mat.transparent = op < 0.995 ? true : baseTr;
-        mat.opacity = baseOp * op;
-        if (!isShadow && mat instanceof THREE.MeshStandardMaterial) {
-          const baseHex = typeof mat.userData?.baseEmHex === 'number' ? mat.userData.baseEmHex : 0;
-          const baseInt = typeof mat.userData?.baseEmInt === 'number' ? mat.userData.baseEmInt : 0;
-          if (emissiveHex != null && emMix > 0.005) {
-            mat.emissive.setHex(baseHex).lerp(this._wCol.setHex(emissiveHex), emMix);
-            mat.emissiveIntensity = baseInt + emMix * 1.45;
-          } else {
-            mat.emissive.setHex(baseHex);
-            mat.emissiveIntensity = baseInt;
-          }
-        }
-      }
+      for (const mat of mats) applyMat(mat, isShadow);
     });
   }
 
@@ -25964,12 +26091,12 @@ export class SectSystem {
     const surfY = this.towerPagoda.getSurfaceY();
     const arenaMaxR = 3.05;
     const mesh = buildMonsterGroupMesh(e.group, e.colorHex, e.isElite, e.isBoss, e.powerTier);
-    this.prepareEternalEnemyMaterials(mesh);
+    const fadeMats = this.prepareEternalEnemyMaterials(mesh);
     const baseScale = (e.isBoss ? 0.54 : e.isElite ? 0.45 : 0.37) * (1 + e.scaleBonus);
     const introDur = spawnAt?.introFadeSec ?? 0.52;
     mesh.scale.setScalar(introDur > 0 ? baseScale * 0.24 : baseScale);
     if (introDur > 0) {
-      this.setEternalEnemyVisualFade(mesh, 0.16, e.colorHex, 0.45);
+      this.setEternalEnemyVisualFade(mesh, 0.16, e.colorHex, 0.45, fadeMats);
     }
 
     let ex: number;
@@ -26063,6 +26190,8 @@ export class SectSystem {
       spawnIntroT: introDur,
       spawnIntroDur: introDur,
       matsCloned: true,
+      fadeMats,
+      fadeDirty: introDur > 0,
     });
   }
 
@@ -27494,7 +27623,8 @@ export class SectSystem {
             ev.curRotX = (ev.curRotX || 0) * Math.exp(-10 * dt);
             ev.mesh.rotation.x = ev.curRotX;
             ev.mesh.rotation.z = 0;
-            this.setEternalEnemyVisualFade(ev.mesh, 1);
+            this.setEternalEnemyVisualFade(ev.mesh, 1, undefined, 0, ev.fadeMats);
+            ev.fadeDirty = false;
 
             const animW = ev.mesh.userData.anim as
               | {
@@ -27563,7 +27693,8 @@ export class SectSystem {
             ev.mesh.position.set(ev.x, surfY + ev.hoverY + ease * 0.28, ev.z);
             ev.mesh.rotation.y += dt * 1.1;
             ev.mesh.rotation.x = (ev.curRotX || 0) * (1 - ease);
-            this.setEternalEnemyVisualFade(ev.mesh, Math.pow(Math.max(0, 1 - u), 1.35), 0xb8a4ff, 0.28 * (1 - u));
+            ev.fadeDirty = true;
+            this.setEternalEnemyVisualFade(ev.mesh, Math.pow(Math.max(0, 1 - u), 1.35), 0xb8a4ff, 0.28 * (1 - u), ev.fadeMats);
             if (u >= 1) {
               this.scene.remove(ev.mesh);
               this.world.fx.disposeObjectTree(ev.mesh);
@@ -27611,11 +27742,13 @@ export class SectSystem {
           );
           ev.mesh.rotation.x = -0.68 * collapseEase;
           ev.mesh.rotation.z = (ev.isBoss ? 0.22 : 0.34) * collapseEase;
+          ev.fadeDirty = true;
           this.setEternalEnemyVisualFade(
             ev.mesh,
             u < 0.16 ? 1 : Math.pow(Math.max(0, 1 - dissolveFrac), 1.4),
             flashPeak > 0.05 ? 0xfff4d0 : ev.slainFxCol ?? ev.colorHex,
-            flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - u)
+            flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - u),
+            ev.fadeMats
           );
           if (u >= 1) {
             this.scene.remove(ev.mesh);
@@ -27635,14 +27768,17 @@ export class SectSystem {
           const ease = u * u * (3 - 2 * u);
           introScale = lerp(0.24, 1.0, ease);
           introLift = -0.14 * (1 - ease);
+          ev.fadeDirty = true;
           this.setEternalEnemyVisualFade(
             ev.mesh,
             lerp(0.16, 1.0, Math.min(1, u * 1.25)),
             ev.colorHex,
-            0.45 * (1 - ease)
+            0.45 * (1 - ease),
+            ev.fadeMats
           );
-        } else if (ev.matsCloned) {
-          this.setEternalEnemyVisualFade(ev.mesh, 1);
+        } else if (ev.fadeDirty) {
+          this.setEternalEnemyVisualFade(ev.mesh, 1, undefined, 0, ev.fadeMats);
+          ev.fadeDirty = false;
         }
         const chargePulse = ev.windupP > 0 ? 1 + Math.sin(ev.windupP * Math.PI) * 0.11 : 1;
         ev.mesh.scale.setScalar(ev.baseScale * introScale * chargePulse);
