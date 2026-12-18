@@ -295,7 +295,11 @@ export function isSpinMove(
     return choreo === 'cyclone';
   }
   if (skillSlot) {
-    return (ln === 0 && skillSlot === 's2') || (ln === 11 && skillSlot === 'ult');
+    return (
+      (ln === 0 && (skillSlot === 's2' || skillSlot === 'ult')) ||
+      (ln === 7 && skillSlot === 'ult') ||
+      (ln === 11 && skillSlot === 'ult')
+    );
   }
   return ln === 0 && moveId === 4;
 }
@@ -1184,7 +1188,7 @@ export function swp(
     weaponStyle === 'bow_runic' ||
     (animGroup === 'bow' && weaponStyle !== 'crossbow_dragon' && weaponStyle !== 'cannon_repeater')
   ) {
-    o.a1 = Math.max(isUltCast ? -2.35 : -1.65, Math.min(isUltCast ? -0.92 : -1.05, o.a1 + 0.14));
+    o.a1 = Math.max(isUltCast ? -2.55 : -1.65, Math.min(isUltCast ? -0.78 : -1.05, o.a1 + 0.14));
     o.wr = -o.a1;
     o.az1 = -0.06;
     o.ay1 = 0;
@@ -1196,12 +1200,12 @@ export function swp(
   }
 
   if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater' || animGroup === 'launcher') {
-    o.a1 = Math.max(isUltCast ? -2.25 : -1.25, Math.min(isUltCast ? -0.62 : -0.68, o.a1 + 0.36));
+    o.a1 = Math.max(isUltCast ? -2.42 : -1.25, Math.min(isUltCast ? -0.52 : -0.68, o.a1 + 0.36));
     o.wr = -o.a1 + 0.02;
     o.az1 = Math.max(-0.56, Math.min(-0.26, (o.az1 || 0) * 0.25 - 0.36));
     o.ay1 = -0.1;
-    o.swy = Math.max(isUltCast ? -0.35 : -0.25, Math.min(isUltCast ? 0.3 : 0.15, (o.swy || 0) * 0.3 - 0.06));
-    o.swz = Math.max(0.08, Math.min(0.36, (o.swz || 0) * 0.25 + 0.22));
+    o.swy = Math.max(isUltCast ? -0.45 : -0.25, Math.min(isUltCast ? 0.42 : 0.15, (o.swy || 0) * 0.3 - 0.06));
+    o.swz = Math.max(0.08, Math.min(0.38, (o.swz || 0) * 0.25 + 0.22));
     const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
     solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
     return;
@@ -1238,21 +1242,21 @@ export function swp(
     o.ay1 = Math.max(-0.24, Math.min(0.1, (o.ay1 || 0) * 0.25 - 0.08));
     if (isGreatsword) {
       o.swy = Math.max(
-        isUltCast ? -0.55 : -0.35,
-        Math.min(isUltCast ? 0.55 : 0.35, (o.swy || 0) * (isUltCast ? 0.45 : 0.3))
+        isUltCast ? -0.68 : -0.35,
+        Math.min(isUltCast ? 0.68 : 0.35, (o.swy || 0) * (isUltCast ? 0.55 : 0.3))
       );
       o.swz = Math.max(
-        isUltCast ? -0.78 : -0.62,
-        Math.min(isUltCast ? -0.05 : -0.18, (o.swz || 0) * (isUltCast ? 0.42 : 0.28) - 0.36)
+        isUltCast ? -0.88 : -0.62,
+        Math.min(isUltCast ? 0.06 : -0.18, (o.swz || 0) * (isUltCast ? 0.5 : 0.28) - 0.36)
       );
     } else {
       o.swy = Math.max(
-        isUltCast ? -0.45 : -0.25,
-        Math.min(isUltCast ? 0.55 : 0.35, (o.swy || 0) * (isUltCast ? 0.45 : 0.3) + 0.04)
+        isUltCast ? -0.58 : -0.25,
+        Math.min(isUltCast ? 0.68 : 0.35, (o.swy || 0) * (isUltCast ? 0.55 : 0.3) + 0.04)
       );
       o.swz = Math.max(
-        isUltCast ? -0.25 : -0.18,
-        Math.min(isUltCast ? 0.42 : 0.32, (o.swz || 0) * (isUltCast ? 0.42 : 0.28) + 0.1)
+        isUltCast ? -0.32 : -0.18,
+        Math.min(isUltCast ? 0.52 : 0.32, (o.swz || 0) * (isUltCast ? 0.5 : 0.28) + 0.1)
       );
     }
     solveDiscipleLeftHandOnWeapon(o, shoulderX, twoHandGrip[0], twoHandGrip[1], twoHandGrip[2]);
@@ -1464,18 +1468,18 @@ export function swpCore(
         o.rx = 0.48 * peak;
         return;
       }
-      const rise = ss(p / 0.4);
-      const cleave = ss((p - 0.46) / 0.2);
-      o.a1 = p < 0.46 ? lerp(-1.04, -3.08, rise) : lerp(lerp(-3.08, -0.34, cleave), -1.04, back);
-      o.a0 = p < 0.46 ? lerp(-0.32, -2.85, rise) : lerp(lerp(-2.85, -0.42, cleave), -0.32, back);
-      o.wr = p < 0.46 ? lerp(1.72, 1.12, rise) : lerp(lerp(1.12, 2.95, cleave), 1.72, back);
-      o.az0 = p < 0.46 ? 0.34 * rise : 0.14;
-      o.az1 = p < 0.46 ? -0.22 * rise : 0.12;
-      o.tw = (p < 0.46 ? -0.38 * rise : lerp(-0.38, 0.32, cleave)) * hold;
-      o.ln = (p < 0.46 ? -0.38 * rise : lerp(-0.38, 0.64, cleave)) * hold;
-      o.y = Math.sin(Math.min(1, p / 0.68) * Math.PI) * 0.78 - (p > 0.56 ? cleave * 0.14 * hold : 0);
-      o.lx = -0.58 * hold;
-      o.rx = 0.52 * hold;
+      const rise = ss(p / 0.46);
+      const cleave = ss((p - 0.48) / 0.22);
+      o.a1 = p < 0.48 ? lerp(-1.04, -3.14, rise) : lerp(lerp(-3.14, -0.2, cleave), -1.04, back);
+      o.a0 = p < 0.48 ? lerp(-0.32, -2.98, rise) : lerp(lerp(-2.98, -0.34, cleave), -0.32, back);
+      o.wr = p < 0.48 ? lerp(1.72, 1.05, rise) : lerp(lerp(1.05, 3.08, cleave), 1.72, back);
+      o.az0 = p < 0.48 ? 0.52 * rise : lerp(0.52, -0.28, cleave) * hold;
+      o.az1 = p < 0.48 ? -0.34 * rise : lerp(-0.34, 0.24, cleave) * hold;
+      o.tw = p < 0.48 ? rise * Math.PI * 2 : Math.PI * 2 + lerp(0, 0.52, cleave) * hold;
+      o.ln = (p < 0.48 ? -0.45 * rise : lerp(-0.45, 0.78, cleave)) * hold;
+      o.y = Math.sin(Math.min(1, p / 0.68) * Math.PI) * 0.92 - (p > 0.58 ? cleave * 0.18 * hold : 0);
+      o.lx = -0.68 * hold;
+      o.rx = 0.62 * hold;
       return;
     }
 
@@ -1518,17 +1522,17 @@ export function swpCore(
       }
       const brace = ss(p / 0.36);
       const roar = ss((p - 0.36) / 0.24);
-      o.a0 = p < 0.36 ? lerp(-0.86, -0.34, brace) : lerp(lerp(-0.34, -2.18, roar), -0.86, back);
-      o.a1 = p < 0.36 ? lerp(-1.24, -0.38, brace) : lerp(lerp(-0.38, -2.18, roar), -1.24, back);
-      o.az0 = p < 0.36 ? 0.34 * brace : lerp(0.34, -1.28, roar) * hold;
-      o.az1 = p < 0.36 ? -0.34 * brace : lerp(-0.34, 1.28, roar) * hold;
-      o.wr = isGn ? 0.06 : isSh ? 1.38 : lerp(1.4, 1.1, roar);
-      o.ay1 = isSh ? 0.22 : 0;
-      o.swy = isSh ? 0.24 : 0;
-      o.ln = (p < 0.36 ? 0.44 * brace : lerp(0.44, -0.38, roar)) * hold;
-      o.y = (p < 0.36 ? -0.18 * brace : lerp(-0.18, 0.24, roar)) * hold;
-      o.lx = -0.54 * hold;
-      o.rx = 0.54 * hold;
+      o.a0 = p < 0.36 ? lerp(-0.86, -0.28, brace) : lerp(lerp(-0.28, -2.42, roar), -0.86, back);
+      o.a1 = p < 0.36 ? lerp(-1.24, -0.32, brace) : lerp(lerp(-0.32, -2.42, roar), -1.24, back);
+      o.az0 = p < 0.36 ? 0.46 * brace : lerp(0.46, -1.48, roar) * hold;
+      o.az1 = p < 0.36 ? -0.46 * brace : lerp(-0.46, 1.48, roar) * hold;
+      o.wr = isGn ? 0.06 : isSh ? 1.42 : lerp(1.4, 1.04, roar);
+      o.ay1 = isSh ? 0.28 : 0;
+      o.swy = isSh ? 0.32 : 0;
+      o.ln = (p < 0.36 ? 0.52 * brace : lerp(0.52, -0.46, roar)) * hold;
+      o.y = (p < 0.36 ? -0.26 * brace : lerp(-0.26, 0.36, roar)) * hold;
+      o.lx = -0.64 * hold;
+      o.rx = 0.64 * hold;
       return;
     }
 
@@ -1563,16 +1567,16 @@ export function swpCore(
       }
       const fold = ss(p / 0.42);
       const burst = ss((p - 0.42) / 0.26);
-      o.y = Math.sin(Math.min(1, p / 0.9) * Math.PI) * 0.58;
-      o.a0 = p < 0.42 ? lerp(-1.18, -1.48, fold) : lerp(lerp(-1.48, -2.42, burst), -1.18, back);
-      o.a1 = p < 0.42 ? lerp(-0.92, -1.48, fold) : lerp(lerp(-1.48, -2.82, burst), -0.92, back);
-      o.az0 = p < 0.42 ? lerp(0.32, 0.54, fold) : lerp(0.54, -1.12, burst) * hold;
-      o.az1 = p < 0.42 ? lerp(0.24, -0.54, fold) : lerp(-0.54, 0.95, burst) * hold;
-      o.wr = p < 0.42 ? 0.52 : lerp(0.52, 1.44, burst) * hold + 0.78 * back;
-      o.tw = Math.sin(p * Math.PI * 1.5) * 0.36 * hold;
-      o.ln = (p < 0.42 ? 0.18 * fold : lerp(0.18, -0.34, burst)) * hold;
-      o.lx = -0.52 * hold;
-      o.rx = -0.52 * hold;
+      o.y = Math.sin(Math.min(1, p / 0.92) * Math.PI) * 0.78;
+      o.a0 = p < 0.42 ? lerp(-1.18, -1.52, fold) : lerp(lerp(-1.52, -2.75, burst), -1.18, back);
+      o.a1 = p < 0.42 ? lerp(-0.92, -1.52, fold) : lerp(lerp(-1.52, -2.96, burst), -0.92, back);
+      o.az0 = p < 0.42 ? lerp(0.32, 0.62, fold) : lerp(0.62, -1.28, burst) * hold;
+      o.az1 = p < 0.42 ? lerp(0.24, -0.62, fold) : lerp(-0.62, 1.28, burst) * hold;
+      o.wr = p < 0.42 ? 0.52 : lerp(0.52, 1.48, burst) * hold + 0.78 * back;
+      o.tw = Math.sin(p * Math.PI * 1.5) * 0.48 * hold;
+      o.ln = (p < 0.42 ? 0.22 * fold : lerp(0.22, -0.42, burst)) * hold;
+      o.lx = -0.58 * hold;
+      o.rx = -0.58 * hold;
       return;
     }
 
@@ -1608,16 +1612,16 @@ export function swpCore(
       }
       const pray = ss(p / 0.38);
       const bloom = ss((p - 0.38) / 0.26);
-      o.a0 = p < 0.38 ? lerp(-0.78, -1.25, pray) : lerp(lerp(-1.25, -2.25, bloom), -0.78, back);
-      o.a1 = p < 0.38 ? lerp(-0.64, -1.25, pray) : lerp(lerp(-1.25, -2.65, bloom), -0.64, back);
-      o.az0 = p < 0.38 ? 0.46 * pray : lerp(0.46, -0.95, bloom) * hold;
-      o.az1 = p < 0.38 ? -0.46 * pray : lerp(-0.46, 0.85, bloom) * hold;
-      o.wr = p < 0.38 ? 0.38 : lerp(0.38, 2.35, bloom) * hold + 0.42 * back;
-      o.tw = Math.sin(p * Math.PI * 1.4) * 0.28 * hold;
-      o.ln = (p < 0.38 ? 0.2 * pray : lerp(0.2, -0.24, bloom)) * hold;
-      o.y = (p < 0.38 ? -0.06 * pray : lerp(-0.06, 0.42, bloom)) * hold;
-      o.lx = -0.38 * hold;
-      o.rx = -0.38 * hold;
+      o.a0 = p < 0.38 ? lerp(-0.78, -1.32, pray) : lerp(lerp(-1.32, -2.62, bloom), -0.78, back);
+      o.a1 = p < 0.38 ? lerp(-0.64, -1.32, pray) : lerp(lerp(-1.32, -2.88, bloom), -0.64, back);
+      o.az0 = p < 0.38 ? 0.54 * pray : lerp(0.54, -1.18, bloom) * hold;
+      o.az1 = p < 0.38 ? -0.54 * pray : lerp(-0.54, 1.15, bloom) * hold;
+      o.wr = p < 0.38 ? 0.38 : lerp(0.38, 2.55, bloom) * hold + 0.42 * back;
+      o.tw = Math.sin(p * Math.PI * 1.4) * 0.38 * hold;
+      o.ln = (p < 0.38 ? 0.24 * pray : lerp(0.24, -0.32, bloom)) * hold;
+      o.y = (p < 0.38 ? -0.1 * pray : lerp(-0.1, 0.62, bloom)) * hold;
+      o.lx = -0.46 * hold;
+      o.rx = -0.46 * hold;
       return;
     }
 
@@ -1658,16 +1662,16 @@ export function swpCore(
       }
       const draw = ss(p / 0.42);
       const kick = p > 0.42 ? Math.sin(Math.min(1, (p - 0.42) / 0.32) * Math.PI) : 0;
-      o.a1 = lerp(-1.5, -2.12, draw) - kick * 0.28;
-      o.wr = isGn ? 0.02 : lerp(1.5, 2.08, draw) + kick * 0.2;
-      o.a0 = isBow ? lerp(-1.38, -2.02, draw) + kick * 0.3 : lerp(-1.16, -1.84, draw) - kick * 0.22;
-      o.az0 = isBow ? 0.56 : 0.22;
-      o.az1 = 0.12;
-      o.tw = lerp(-0.34, -0.74, draw) * hold + kick * 0.38;
-      o.ln = (0.22 * draw - 0.44 * kick) * hold;
-      o.y = (-0.16 * draw + 0.2 * kick) * hold;
-      o.lx = -0.54 * hold;
-      o.rx = 0.54 * hold;
+      o.a1 = lerp(-1.5, -2.32, draw) - kick * 0.26;
+      o.wr = isGn ? 0.02 : lerp(1.5, 2.24, draw) + kick * 0.22;
+      o.a0 = isBow ? lerp(-1.38, -2.18, draw) + kick * 0.38 : lerp(-1.16, -1.96, draw) - kick * 0.24;
+      o.az0 = isBow ? 0.64 : 0.28;
+      o.az1 = 0.14;
+      o.tw = lerp(-0.38, -0.88, draw) * hold + kick * 0.52;
+      o.ln = (0.26 * draw - 0.52 * kick) * hold;
+      o.y = Math.sin(Math.min(1, p / 0.86) * Math.PI) * 0.42 - 0.14 * draw * hold;
+      o.lx = -0.62 * hold;
+      o.rx = 0.62 * hold;
       return;
     }
 
@@ -1722,17 +1726,17 @@ export function swpCore(
       }
       const load = ss(p / 0.44);
       const blast = p > 0.44 ? Math.sin(Math.min(1, (p - 0.44) / 0.36) * Math.PI) : 0;
-      o.a1 = lerp(-1.46, -2.14, load) - blast * 0.34;
-      o.wr = lerp(1.46, 1.98, load) + blast * 0.2;
-      o.a0 = lerp(-1.26, -1.9, load) + blast * 0.28;
-      o.az0 = 0.42 * hold;
-      o.az1 = 0.08;
-      o.ay0 = -0.34 * hold;
-      o.tw = lerp(-0.28, -0.52, load) * hold + blast * 0.32;
-      o.ln = (0.32 * load - 0.46 * blast) * hold;
-      o.y = (-0.18 * load + 0.22 * blast) * hold;
-      o.lx = -0.58 * hold;
-      o.rx = 0.54 * hold;
+      o.a1 = lerp(-1.46, -2.28, load) - blast * 0.38;
+      o.wr = lerp(1.46, 2.12, load) + blast * 0.24;
+      o.a0 = lerp(-1.26, -2.04, load) + blast * 0.34;
+      o.az0 = 0.46 * hold;
+      o.az1 = 0.1;
+      o.ay0 = -0.36 * hold;
+      o.tw = lerp(-0.32, -0.64, load) * hold + blast * 0.42;
+      o.ln = (0.38 * load - 0.56 * blast) * hold;
+      o.y = (-0.24 * load + 0.32 * blast) * hold;
+      o.lx = -0.64 * hold;
+      o.rx = 0.6 * hold;
       return;
     }
 
@@ -1766,18 +1770,18 @@ export function swpCore(
         o.rx = 0.5 * peak;
         return;
       }
-      const hoist = ss(p / 0.44);
-      const smash = ss((p - 0.44) / 0.22);
-      o.a1 = p < 0.44 ? lerp(-1.04, -2.98, hoist) : lerp(lerp(-2.98, -0.32, smash), -1.04, back);
-      o.a0 = p < 0.44 ? lerp(-0.95, -2.75, hoist) : lerp(lerp(-2.75, -0.38, smash), -0.95, back);
-      o.wr = p < 0.44 ? lerp(1.54, 1.12, hoist) : lerp(lerp(1.12, 2.88, smash), 1.54, back);
-      o.swy = (p < 0.44 ? -0.38 * hoist : lerp(-0.38, 0.34, smash)) * hold;
-      o.swz = (p < 0.44 ? -0.58 * hoist : lerp(-0.58, -0.18, smash)) * hold;
-      o.tw = (p < 0.44 ? -0.56 * hoist : lerp(-0.56, 0.42, smash)) * hold;
-      o.ln = (p < 0.44 ? -0.38 * hoist : lerp(-0.38, 0.68, smash)) * hold;
-      o.y = Math.sin(Math.min(1, p / 0.58) * Math.PI) * 0.56 - (p >= 0.46 ? smash * 0.16 * hold : 0);
-      o.lx = -0.58 * hold;
-      o.rx = 0.56 * hold;
+      const hoist = ss(p / 0.46);
+      const smash = ss((p - 0.46) / 0.2);
+      o.a1 = p < 0.46 ? lerp(-1.04, -3.14, hoist) : lerp(lerp(-3.14, -0.18, smash), -1.04, back);
+      o.a0 = p < 0.46 ? lerp(-0.95, -2.95, hoist) : lerp(lerp(-2.95, -0.26, smash), -0.95, back);
+      o.wr = p < 0.46 ? lerp(1.54, 1.04, hoist) : lerp(lerp(1.04, 3.04, smash), 1.54, back);
+      o.swy = (p < 0.46 ? -0.52 * hoist : lerp(-0.52, 0.46, smash)) * hold;
+      o.swz = (p < 0.46 ? -0.72 * hoist : lerp(-0.72, -0.1, smash)) * hold;
+      o.tw = (p < 0.46 ? -0.72 * hoist : lerp(-0.72, 0.54, smash)) * hold;
+      o.ln = (p < 0.46 ? -0.46 * hoist : lerp(-0.46, 0.82, smash)) * hold;
+      o.y = Math.sin(Math.min(1, p / 0.62) * Math.PI) * 0.72 - (p >= 0.48 ? smash * 0.22 * hold : 0);
+      o.lx = -0.66 * hold;
+      o.rx = 0.64 * hold;
       return;
     }
 
@@ -1810,16 +1814,16 @@ export function swpCore(
         o.rx = 0.48 * peak;
         return;
       }
-      const coil = ss(p / 0.38);
-      const pierce = ss((p - 0.38) / 0.22);
-      o.a1 = p < 0.38 ? lerp(-1.04, -0.86, coil) : lerp(lerp(-0.86, -1.62, pierce), -1.04, back);
-      o.wr = p < 0.38 ? lerp(1.56, 1.08, coil) : lerp(lerp(1.08, 3.05, pierce), 1.56, back);
-      o.a0 = p < 0.38 ? lerp(-0.85, -0.68, coil) : lerp(lerp(-0.68, -1.48, pierce), -0.85, back);
-      o.tw = (p < 0.38 ? -0.82 * coil : lerp(-0.82, 0.62, pierce)) * hold;
-      o.ln = (p < 0.38 ? -0.26 * coil : lerp(-0.26, 0.66, pierce)) * hold;
-      o.y = (p < 0.38 ? -0.12 * coil : Math.sin(Math.min(1, (p - 0.34) / 0.46) * Math.PI) * 0.48) * hold;
-      o.lx = (p < 0.38 ? -0.42 * coil : -0.82) * hold;
-      o.rx = (p < 0.38 ? 0.36 * coil : 0.64) * hold;
+      const coil = ss(p / 0.42);
+      const pierce = ss((p - 0.42) / 0.2);
+      o.a1 = p < 0.42 ? lerp(-1.04, -0.78, coil) : lerp(lerp(-0.78, -1.68, pierce), -1.04, back);
+      o.wr = p < 0.42 ? lerp(1.56, 1.02, coil) : lerp(lerp(1.02, 3.14, pierce), 1.56, back);
+      o.a0 = p < 0.42 ? lerp(-0.85, -0.62, coil) : lerp(lerp(-0.62, -1.56, pierce), -0.85, back);
+      o.tw = p < 0.42 ? coil * Math.PI * 2 : Math.PI * 2 + lerp(0, 0.72, pierce) * hold;
+      o.ln = (p < 0.42 ? -0.32 * coil : lerp(-0.32, 0.85, pierce)) * hold;
+      o.y = (p < 0.42 ? Math.sin((p / 0.42) * Math.PI) * 0.34 : Math.sin(Math.min(1, (p - 0.38) / 0.48) * Math.PI) * 0.58) * hold;
+      o.lx = (p < 0.42 ? -0.48 * coil : -0.92) * hold;
+      o.rx = (p < 0.42 ? 0.42 * coil : 0.76) * hold;
       return;
     }
 
@@ -1856,20 +1860,20 @@ export function swpCore(
         o.rx = 0.48 * env;
         return;
       }
-      const brace = ss(p / 0.3);
-      const sweep = Math.sin(Math.max(0, p - 0.24) * Math.PI * 2.2);
-      const burst = Math.abs(Math.sin(p * Math.PI * 6));
-      const env = Math.sin(Math.min(1, p / 0.92) * Math.PI);
-      o.a1 = lerp(-1.5, -2.02, brace) - burst * 0.22;
-      o.wr = 1.52 + burst * 0.16;
-      o.a0 = lerp(-1.32, -1.78, brace) - burst * 0.16;
-      o.az0 = 0.38;
-      o.ay0 = -0.3;
-      o.tw = (-0.28 * brace + sweep * 0.68) * env;
-      o.ln = (0.24 * brace - burst * 0.24) * env;
-      o.y = -0.18 * env;
-      o.lx = -0.54 * env;
-      o.rx = 0.54 * env;
+      const brace = ss(p / 0.28);
+      const sweep = Math.sin(Math.max(0, p - 0.22) * Math.PI * 2.4);
+      const burst = Math.abs(Math.sin(p * Math.PI * 7.5));
+      const env = Math.sin(Math.min(1, p / 0.94) * Math.PI);
+      o.a1 = lerp(-1.5, -2.14, brace) - burst * 0.28;
+      o.wr = 1.56 + burst * 0.22;
+      o.a0 = lerp(-1.32, -1.92, brace) - burst * 0.2;
+      o.az0 = 0.44;
+      o.ay0 = -0.34;
+      o.tw = (-0.42 * brace + sweep * 0.88) * env;
+      o.ln = (0.3 * brace - burst * 0.34) * env;
+      o.y = Math.sin(Math.min(1, p / 0.9) * Math.PI) * 0.24 - 0.14 * env;
+      o.lx = -0.62 * env;
+      o.rx = 0.62 * env;
       return;
     }
 
@@ -1901,16 +1905,16 @@ export function swpCore(
         return;
       }
       const slam = ss((p - 0.44) / 0.22);
-      o.a0 = p < 0.44 ? lerp(-1.1, -2.68, raise) : lerp(lerp(-2.68, -1.46, slam), -1.1, back);
-      o.a1 = p < 0.44 ? lerp(-0.92, -2.68, raise) : lerp(lerp(-2.68, -1.18, slam), -0.92, back);
-      o.az0 = p < 0.44 ? lerp(0.26, -0.92, raise) : lerp(-0.92, 0.2, slam) * hold;
-      o.az1 = p < 0.44 ? lerp(0.2, 0.92, raise) : lerp(0.92, -0.14, slam) * hold;
-      o.wr = p < 0.44 ? lerp(0.8, 1.32, raise) : lerp(lerp(1.32, 2.38, slam), 0.85, back);
-      o.tw = Math.sin(p * Math.PI * 1.5) * 0.55 * hold;
-      o.ln = (p < 0.44 ? -0.22 * raise : lerp(-0.22, 0.42, slam)) * hold;
-      o.y = env * 0.54;
-      o.lx = -0.46 * hold;
-      o.rx = -0.46 * hold;
+      o.a0 = p < 0.44 ? lerp(-1.1, -2.85, raise) : lerp(lerp(-2.85, -1.35, slam), -1.1, back);
+      o.a1 = p < 0.44 ? lerp(-0.92, -2.85, raise) : lerp(lerp(-2.85, -1.12, slam), -0.92, back);
+      o.az0 = p < 0.44 ? lerp(0.26, -1.12, raise) : lerp(-1.12, 0.24, slam) * hold;
+      o.az1 = p < 0.44 ? lerp(0.2, 1.12, raise) : lerp(1.12, -0.18, slam) * hold;
+      o.wr = p < 0.44 ? lerp(0.8, 1.38, raise) : lerp(lerp(1.38, 2.52, slam), 0.85, back);
+      o.tw = Math.sin(p * Math.PI * 1.5) * 0.68 * hold;
+      o.ln = (p < 0.44 ? -0.28 * raise : lerp(-0.28, 0.52, slam)) * hold;
+      o.y = env * 0.72;
+      o.lx = -0.54 * hold;
+      o.rx = -0.54 * hold;
       return;
     }
 
@@ -1943,17 +1947,17 @@ export function swpCore(
         return;
       }
       const coil = ss(p / 0.36);
-      const pounce = ss((p - 0.36) / 0.26);
-      o.a0 = p < 0.36 ? lerp(-0.9, -0.52, coil) : lerp(lerp(-0.52, -1.92, pounce), -0.9, back);
-      o.a1 = p < 0.36 ? lerp(-0.9, -0.52, coil) : lerp(lerp(-0.52, -2.28, pounce), -0.9, back);
-      o.az0 = p < 0.36 ? 0.32 * coil : lerp(0.32, -0.68, pounce) * hold;
-      o.az1 = p < 0.36 ? -0.32 * coil : lerp(-0.32, 0.68, pounce) * hold;
+      const pounce = ss((p - 0.36) / 0.24);
+      o.a0 = p < 0.36 ? lerp(-0.9, -0.44, coil) : lerp(lerp(-0.44, -2.18, pounce), -0.9, back);
+      o.a1 = p < 0.36 ? lerp(-0.9, -0.44, coil) : lerp(lerp(-0.44, -2.55, pounce), -0.9, back);
+      o.az0 = p < 0.36 ? 0.44 * coil : lerp(0.44, -0.86, pounce) * hold;
+      o.az1 = p < 0.36 ? -0.44 * coil : lerp(-0.44, 0.86, pounce) * hold;
       o.wr = 0.08;
-      o.tw = (p < 0.36 ? -0.52 * coil : lerp(-0.52, 0.68, pounce)) * hold;
-      o.ln = (p < 0.36 ? 0.36 * coil : lerp(0.36, 0.48, pounce)) * hold;
-      o.y = (p < 0.36 ? -0.2 * coil : Math.sin(Math.min(1, (p - 0.3) / 0.54) * Math.PI) * 0.52) * hold;
-      o.lx = (p < 0.36 ? -0.62 * coil : -0.74) * hold;
-      o.rx = (p < 0.36 ? 0.62 * coil : 0.66) * hold;
+      o.tw = (p < 0.36 ? -0.68 * coil : lerp(-0.68, 0.84, pounce)) * hold;
+      o.ln = (p < 0.36 ? 0.45 * coil : lerp(0.45, 0.56, pounce)) * hold;
+      o.y = (p < 0.36 ? -0.26 * coil : Math.sin(Math.min(1, (p - 0.3) / 0.56) * Math.PI) * 0.72) * hold;
+      o.lx = (p < 0.36 ? -0.68 * coil : -0.84) * hold;
+      o.rx = (p < 0.36 ? 0.68 * coil : 0.76) * hold;
       return;
     }
 
@@ -1982,18 +1986,18 @@ export function swpCore(
         o.y = peak * 0.36;
       } else {
         const cross = ss((p - 0.46) / 0.22);
-        o.tw = p < 0.46 ? ss(p / 0.46) * Math.PI * 2.5 : lerp(Math.PI * 2.5, Math.PI * 2.5 + 0.52, cross);
-        o.a1 = p < 0.46 ? lerp(-1.04, -2.18, peak) : lerp(lerp(-2.18, -1.66, cross), -1.04, back);
-        o.a0 = p < 0.46 ? lerp(-0.32, -1.96, peak) : lerp(lerp(-1.96, 0.72, cross), -0.32, back);
-        o.az0 = p < 0.46 ? -0.68 * peak : lerp(-0.68, -0.78, cross) * hold;
-        o.az1 = p < 0.46 ? 0.88 * peak : lerp(0.88, 0.78, cross) * hold;
-        o.wr = p < 0.46 ? lerp(1.72, 2.45, peak) : lerp(lerp(2.45, 2.98, cross), 1.72, back);
-        o.swy = 1.25 * peak;
-        o.ln = (p < 0.46 ? 0.14 * peak : lerp(0.14, 0.58, cross)) * hold;
-        o.y = p < 0.46 ? Math.sin((p / 0.46) * Math.PI * 0.5) * 0.68 : lerp(0.68, -0.1, cross) * hold;
+        o.tw = p < 0.46 ? ss(p / 0.46) * Math.PI * 4 : lerp(Math.PI * 4, Math.PI * 4 + 0.68, cross);
+        o.a1 = p < 0.46 ? lerp(-1.04, -2.35, peak) : lerp(lerp(-2.35, -1.72, cross), -1.04, back);
+        o.a0 = p < 0.46 ? lerp(-0.32, -2.18, peak) : lerp(lerp(-2.18, 0.88, cross), -0.32, back);
+        o.az0 = p < 0.46 ? -0.82 * peak : lerp(-0.82, -0.96, cross) * hold;
+        o.az1 = p < 0.46 ? 1.04 * peak : lerp(1.04, 0.96, cross) * hold;
+        o.wr = p < 0.46 ? lerp(1.72, 2.58, peak) : lerp(lerp(2.58, 3.08, cross), 1.72, back);
+        o.swy = 1.38 * peak;
+        o.ln = (p < 0.46 ? 0.16 * peak : lerp(0.16, 0.68, cross)) * hold;
+        o.y = p < 0.46 ? Math.sin((p / 0.46) * Math.PI * 0.5) * 0.88 : lerp(0.88, -0.14, cross) * hold;
       }
-      o.lx = -0.54 * hold;
-      o.rx = 0.52 * hold;
+      o.lx = -0.62 * hold;
+      o.rx = 0.58 * hold;
       return;
     }
 
@@ -2021,19 +2025,38 @@ export function swpCore(
         o.ln = (p < 0.4 ? -0.28 * jump : 0.64 * land) * hold;
         o.y = p < 0.4 ? Math.sin((p / 0.4) * Math.PI * 0.5) * 0.62 : lerp(0.62, -0.16, land) * hold;
       } else {
-        const flex = ss(p / 0.44);
-        const roar = ss((p - 0.44) / 0.24);
-        o.a0 = p < 0.44 ? lerp(-0.9, -1.65, flex) : lerp(lerp(-1.65, -2.92, roar), -0.95, back);
-        o.a1 = o.a0;
-        o.az0 = p < 0.44 ? 0.48 * flex : lerp(0.48, -0.78, roar) * hold;
-        o.az1 = -o.az0;
-        o.wr = 0.12;
-        o.tw = Math.sin(p * Math.PI * 1.4) * 0.34 * hold;
-        o.ln = (p < 0.44 ? 0.4 * flex : -0.35 * roar) * hold;
-        o.y = (p < 0.44 ? -0.24 * flex : 0.48 * Math.sin(Math.min(1, (p - 0.4) / 0.45) * Math.PI)) * hold;
+        const flex = ss(p / 0.34);
+        const leap = ss((p - 0.34) / 0.18);
+        const slam = ss((p - 0.52) / 0.18);
+        if (p < 0.34) {
+          o.a0 = lerp(-0.9, -1.55, flex);
+          o.a1 = o.a0;
+          o.az0 = 0.56 * flex;
+          o.az1 = -o.az0;
+          o.ln = 0.48 * flex;
+          o.tw = -0.28 * flex;
+          o.y = -0.32 * flex;
+        } else if (p < 0.52) {
+          o.a0 = lerp(-1.55, -3.05, leap);
+          o.a1 = o.a0;
+          o.az0 = lerp(0.56, -0.82, leap);
+          o.az1 = -o.az0;
+          o.ln = lerp(0.48, -0.38, leap);
+          o.tw = lerp(-0.28, 0.16, leap);
+          o.y = lerp(-0.32, 0.78, leap);
+        } else {
+          o.a0 = lerp(lerp(-3.05, -0.22, slam), -0.95, back);
+          o.a1 = o.a0;
+          o.az0 = lerp(-0.82, 0.24, slam) * hold;
+          o.az1 = -o.az0;
+          o.ln = lerp(-0.38, 0.76, slam) * hold;
+          o.tw = lerp(0.16, 0.36, slam) * hold;
+          o.y = lerp(0.78, -0.24, slam) * hold;
+        }
+        o.wr = 0.14;
       }
-      o.lx = -0.6 * hold;
-      o.rx = 0.58 * hold;
+      o.lx = -0.68 * hold;
+      o.rx = 0.66 * hold;
       return;
     }
   }
@@ -3034,8 +3057,11 @@ export function stepCombatAvatarAnimation(inp: CombatAvatarAnimInput): CombatAva
       : (dodgeFx ? dodgeFx.rollZ : 0) + lpBankZ + (manualAirRes?.rz ?? 0);
 
   if (rig.cp) {
+    const isUltActive = swt > 0 && skillSlot === 'ult';
     const chgCp = chargeHold ? 0.24 + 0.22 * Math.min(1, chargeT / Math.max(0.1, chargeDur || 3.4)) : 0;
-    const tgtCp = crossLeap
+    const tgtCp = isUltActive
+      ? 0.72
+      : crossLeap
       ? 0.56
       : manualDashFx
       ? manualDashFx.capeFlare
@@ -3055,7 +3081,9 @@ export function stepCombatAvatarAnimation(inp: CombatAvatarAnimInput): CombatAva
       ? 0.12
       : 0.05;
     rig.cpk = (rig.cpk || 0) + (tgtCp - (rig.cpk || 0)) * Math.min(1, dt * 6);
-    const freq = crossLeap
+    const freq = isUltActive
+      ? 8.5
+      : crossLeap
       ? 6
       : chargeHold
       ? 7.2
@@ -3064,7 +3092,9 @@ export function stepCombatAvatarAnimation(inp: CombatAvatarAnimInput): CombatAva
       : idleMode === 'waiting'
       ? 2.4
       : 1.5;
-    const amp = crossLeap
+    const amp = isUltActive
+      ? 0.11
+      : crossLeap
       ? 0.09
       : chargeHold
       ? 0.055

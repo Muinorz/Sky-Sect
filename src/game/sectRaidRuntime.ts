@@ -854,7 +854,7 @@ export function applyDiscipleStrikeHelper(
           ctx.advanceDiscipleQuest(rv, 'kill', 1, i);
         }
       }
-      const esChance = meta.grade === 'brutal' ? 0.16 : meta.grade === 'fierce' ? 0.08 : 0;
+      const esChance = meta.grade === 'brutal' ? 0.07 : meta.grade === 'fierce' ? 0.025 : 0;
       if (esChance > 0 && i >= 1 && Math.random() < esChance) {
         ctx.st.es += 1;
       }

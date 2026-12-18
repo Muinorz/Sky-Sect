@@ -211,17 +211,27 @@ export function emitLineageSkillFx(
   const clampT = (len: number) =>
     isMeleeCap ? Math.min(len, Math.max(0.45, (meleeRangeLimit - 0.16) / (0.78 * 1.41))) : len;
   const waveR = (r: number) => (isMeleeCap ? Math.min(r, Math.max(0.4, meleeRangeLimit * 0.98)) : r);
+  const ultWaveR = (r: number) => (isMeleeCap ? Math.min(r, Math.max(2.1, meleeRangeLimit * 1.45)) : r);
   const waveX = isMeleeCap ? lerp(px, tx, 0.45) : tx;
   const waveZ = isMeleeCap ? lerp(pz, tz, 0.45) : tz;
   const showMeleeHit = !(isMeleeCap && airSwing);
 
+  let ux = tx;
+  let uy = ty;
+  let uz = tz;
   if (slot === 'ult') {
-    const ux = ln === 3 ? px : ln === 1 ? lerp(px, tx, 0.42) : ln === 8 ? lerp(px, tx, 0.36) : isMeleeCap && airSwing ? px : tx;
-    const uy = ln === 3 || ln === 8 || (isMeleeCap && airSwing) ? py : ty;
-    const uz = ln === 3 ? pz : ln === 1 ? lerp(pz, tz, 0.42) : ln === 8 ? lerp(pz, tz, 0.36) : isMeleeCap && airSwing ? pz : tz;
+    ux = ln === 3 ? px : ln === 1 ? lerp(px, tx, 0.42) : ln === 8 ? lerp(px, tx, 0.36) : isMeleeCap && airSwing ? px : tx;
+    uy = ln === 3 || ln === 8 || (isMeleeCap && airSwing) ? py : ty;
+    uz = ln === 3 ? pz : ln === 1 ? lerp(pz, tz, 0.42) : ln === 8 ? lerp(pz, tz, 0.36) : isMeleeCap && airSwing ? pz : tz;
     const ultCol = col || (ln >= 0 && LN[ln] ? LN[ln].c : 0xffe07a);
-    fx.summonedWeaponUlt(ln, ux, uy, uz, yaw, ultCol, isRaid ? 1.05 : 0.85);
+    fx.summonedWeaponUlt(ln, ux, uy, uz, yaw, ultCol, isRaid ? 1.85 : 1.52);
   }
+  const ultTx = showMeleeHit ? tx : ux;
+  const ultTy = showMeleeHit ? ty : uy;
+  const ultTz = showMeleeHit ? tz : uz;
+  const ultHitY = showMeleeHit ? hitY : uy + 0.55;
+  const ultWaveX = showMeleeHit ? waveX : ux;
+  const ultWaveZ = showMeleeHit ? waveZ : uz;
 
   if (ln === 0) {
     const c = col || 0xff5a4a;
@@ -239,13 +249,13 @@ export function emitLineageSkillFx(
         fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.98 : 0.82, yaw);
       }
     } else {
-      fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffe07a, Math.PI * 0.48, 0.98 * sc, 2.4);
-      fx.cuteStarPop(tx, hitY + 0.12, tz, 0xffe07a, sc * 1.3, 6);
-      if (showMeleeHit) {
-        fx.beam(tx, ty, tz, 0xffe07a, 0.18 * sc, 3.2, 0.22);
-        fx.wave(waveX, waveZ, c, waveR(1.72 * sc), ty + 0.1);
-        fx.hitImpact(tx, hitY + 0.08, tz, 0xff8866, 1.15, yaw);
-      }
+      fx.slash(pts.slash.x, pts.mid.y + 0.16, pts.slash.z, yaw, 0xffe07a, Math.PI * 0.42, 1.56 * sc, 2.75);
+      fx.slash(pts.slash.x, pts.mid.y + 0.1, pts.slash.z, yaw + 0.35, c, -Math.PI * 0.42, 1.44 * sc, 2.75);
+      fx.beam(ultTx, ultTy, ultTz, 0xffe07a, 0.32 * sc, 4.8, 0.34);
+      fx.wave(ultWaveX, ultWaveZ, c, ultWaveR(2.38 * sc), ultTy + 0.12);
+      fx.wave(ultWaveX, ultWaveZ, 0xfff3c4, ultWaveR(1.75 * sc), ultTy + 0.15);
+      fx.cuteStarPop(ultTx, ultHitY + 0.18, ultTz, 0xffe07a, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.1, ultTz, 0xff8866, 1.45, yaw);
     }
     return;
   }
@@ -267,12 +277,13 @@ export function emitLineageSkillFx(
         fx.hitImpact(tx, hitY, tz, 0xffe07d, isRaid ? 0.96 : 0.82, yaw);
       }
     } else {
-      fx.beam(px, py, pz, 0x54e888, 0.18 * sc, 2.8, 0.22);
-      fx.wave(px, pz, 0xffd23a, waveR(1.55 * sc), py + 0.09);
-      fx.cuteStarPop(px, py + 0.7, pz, 0xffd23a, sc * 1.25, 6);
+      fx.beam(px, py, pz, 0x54e888, 0.34 * sc, 4.4, 0.36);
+      fx.wave(px, pz, 0xffd23a, ultWaveR(2.35 * sc), py + 0.1);
+      fx.wave(px, pz, c, ultWaveR(1.85 * sc), py + 0.14);
+      fx.cuteStarPop(px, py + 0.88, pz, 0xffd23a, sc * 1.65, 8);
       if (showMeleeHit) {
-        fx.wave(waveX, waveZ, 0xffd23a, waveR(1.78 * sc), ty + 0.11);
-        fx.hitImpact(tx, hitY + 0.08, tz, 0xffd23a, 1.14, yaw);
+        fx.wave(ultWaveX, ultWaveZ, 0xffd23a, ultWaveR(2.42 * sc), ultTy + 0.12);
+        fx.hitImpact(ultTx, ultHitY + 0.1, ultTz, 0xffd23a, 1.44, yaw);
       }
     }
     return;
@@ -291,11 +302,14 @@ export function emitLineageSkillFx(
       fx.cuteStarPop(tx, hitY, tz, 0x58e8ff, sc * 1.1, 5);
       fx.hitImpact(tx, hitY, tz, 0x58e8ff, isRaid ? 0.96 : 0.82, yaw);
     } else {
-      fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xffcf48, 0.42 * sc, 0.12);
-      fx.beam(tx, ty, tz, 0xff7a28, 0.22 * sc, 3.4, 0.24);
-      fx.wave(tx, tz, 0xffcf48, 1.84 * sc, ty + 0.1);
-      fx.cuteStarPop(tx, hitY + 0.12, tz, 0xffcf48, sc * 1.3, 6);
-      fx.hitImpact(tx, hitY + 0.08, tz, 0xff9a3c, 1.16, yaw);
+      fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xffcf48, 0.65 * sc, 0.18);
+      fx.beam(ultTx, ultTy, ultTz, 0xff6b2e, 0.36 * sc, 4.9, 0.36);
+      fx.beam(ultTx, ultTy, ultTz, 0xfff0a0, 0.18 * sc, 5.2, 0.32);
+      fx.wave(ultTx, ultTz, 0xffcf48, ultWaveR(2.48 * sc), ultTy + 0.11);
+      fx.wave(ultTx, ultTz, 0xff5a2a, ultWaveR(1.88 * sc), ultTy + 0.15);
+      fx.statusProcFx('burn', ultTx, ultHitY + 0.1, ultTz, sc * 1.35);
+      fx.cuteStarPop(ultTx, ultHitY + 0.18, ultTz, 0xffcf48, sc * 1.68, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.1, ultTz, 0xff9a3c, 1.46, yaw);
     }
     return;
   }
@@ -311,11 +325,12 @@ export function emitLineageSkillFx(
       fx.cuteStarPop(tx, hitY, tz, 0x68ffb8, sc * 1.05, 5);
       fx.hitImpact(tx, hitY, tz, 0x68ffb8, isRaid ? 0.84 : 0.7, yaw);
     } else {
-      fx.beam(px, py, pz, 0x7effbe, 0.18 * sc, 3.0, 0.24);
-      fx.wave(px, pz, 0xff94d2, 1.66 * sc, py + 0.09);
-      fx.wave(tx, tz, 0x7effbe, 1.48 * sc, ty + 0.1);
-      fx.cuteStarPop(px, py + 0.75, pz, 0xff94d2, sc * 1.3, 6);
-      fx.hitImpact(tx, hitY + 0.05, tz, 0xffe488, 1.02, yaw);
+      fx.beam(px, py, pz, 0x7effbe, 0.34 * sc, 4.4, 0.36);
+      fx.beam(ultTx, ultTy, ultTz, 0xff94d2, 0.24 * sc, 3.8, 0.32);
+      fx.wave(px, pz, 0xff94d2, ultWaveR(2.35 * sc), py + 0.1);
+      fx.wave(ultTx, ultTz, 0x7effbe, ultWaveR(2.15 * sc), ultTy + 0.12);
+      fx.cuteStarPop(px, py + 0.95, pz, 0xff94d2, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.08, ultTz, 0xffe488, 1.34, yaw);
     }
     return;
   }
@@ -338,12 +353,29 @@ export function emitLineageSkillFx(
       fx.wave(tx, tz, 0xffcf48, 1.38 * sc, ty + 0.09);
       fx.cuteStarPop(tx, hitY, tz, 0x6ceeff, sc * 1.1, 5);
     } else {
-      fx.flash(sx, sy, sz, 0x70f4ff, 0.38 * sc, 0.11);
-      fx.bolt(sx, sy, sz, tx, hitY, tz, 0x70f4ff, 0.095, 22, false, { kind: 'lance', muzzle: false });
-      fx.beam(tx, ty, tz, 0x70f4ff, 0.2 * sc, 3.2, 0.22);
-      fx.wave(tx, tz, 0xffcf48, 1.8 * sc, ty + 0.1);
-      fx.cuteStarPop(tx, hitY + 0.1, tz, 0x70f4ff, sc * 1.3, 6);
-      fx.hitImpact(tx, hitY + 0.06, tz, 0x70f4ff, 1.15, yaw);
+      fx.flash(sx, sy, sz, 0x70f4ff, 0.62 * sc, 0.16);
+      fx.bolt(sx, sy, sz, ultTx, ultHitY, ultTz, 0x70f4ff, 0.13, 24, false, { kind: 'lance', muzzle: false });
+      for (const off of [-0.26, -0.13, 0.13, 0.26]) {
+        const ang = yaw + off;
+        fx.bolt(
+          sx,
+          sy + 0.08,
+          sz,
+          sx + Math.sin(ang) * dDist,
+          ultHitY,
+          sz + Math.cos(ang) * dDist,
+          0xffcf48,
+          0.078,
+          21,
+          false,
+          { kind: 'arrow' }
+        );
+      }
+      fx.beam(ultTx, ultTy, ultTz, 0x70f4ff, 0.34 * sc, 4.8, 0.34);
+      fx.wave(ultTx, ultTz, 0xffcf48, ultWaveR(2.42 * sc), ultTy + 0.11);
+      fx.wave(ultTx, ultTz, 0x70f4ff, ultWaveR(1.78 * sc), ultTy + 0.14);
+      fx.cuteStarPop(ultTx, ultHitY + 0.16, ultTz, 0x70f4ff, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.08, ultTz, 0x70f4ff, 1.45, yaw);
     }
     if (pts.hasTurret && a) {
       fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.04, tz, 0xf0a030, 0.06, 18.5, false, { kind: 'cannon' });
@@ -368,12 +400,14 @@ export function emitLineageSkillFx(
       fx.wave(tx, tz, 0x58e2c4, 1.32 * sc, ty + 0.09);
       fx.cuteStarPop(tx, hitY, tz, 0x58e2c4, sc * 1.1, 5);
     } else {
-      fx.flash(sx, sy, sz, 0xffb444, 0.4 * sc, 0.11);
-      fx.bolt(sx, sy, sz, tx, hitY, tz, 0xff6830, 0.098, 18.5, false, { kind: 'cannon', arcH: 0.22, muzzle: false });
-      fx.beam(tx, ty, tz, 0xff9a38, 0.2 * sc, 3.2, 0.22);
-      fx.wave(tx, tz, 0xff6830, 1.8 * sc, ty + 0.1);
-      fx.cuteStarPop(tx, hitY + 0.1, tz, 0xffb444, sc * 1.3, 6);
-      fx.hitImpact(tx, hitY + 0.06, tz, 0xffb444, 1.15, yaw);
+      fx.flash(sx, sy, sz, 0xffb444, 0.64 * sc, 0.16);
+      fx.bolt(sx, sy, sz, ultTx, ultHitY, ultTz, 0xff6830, 0.14, 19.5, false, { kind: 'cannon', arcH: 0.28, muzzle: false });
+      fx.beam(ultTx, ultTy, ultTz, 0xff9a38, 0.34 * sc, 4.7, 0.34);
+      fx.beam(ultTx, ultTy, ultTz, 0x58e2c4, 0.16 * sc, 4.9, 0.3);
+      fx.wave(ultTx, ultTz, 0xff6830, ultWaveR(2.42 * sc), ultTy + 0.11);
+      fx.wave(ultTx, ultTz, 0x58e2c4, ultWaveR(1.82 * sc), ultTy + 0.15);
+      fx.cuteStarPop(ultTx, ultHitY + 0.16, ultTz, 0xffb444, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.08, ultTz, 0xffb444, 1.45, yaw);
     }
     return;
   }
@@ -389,12 +423,13 @@ export function emitLineageSkillFx(
       fx.cuteStarPop(waveX, hitY, waveZ, 0xffb848, sc * 1.1, 5);
       if (showMeleeHit) fx.wave(waveX, waveZ, 0xffb848, waveR(1.52 * sc), ty + 0.09);
     } else {
-      fx.cuteStarPop(tx, hitY + 0.12, tz, 0xffb848, sc * 1.3, 6);
-      if (showMeleeHit) {
-        fx.beam(tx, ty, tz, 0xff7038, 0.22 * sc, 3.3, 0.24);
-        fx.wave(waveX, waveZ, c, waveR(1.88 * sc), ty + 0.1);
-        fx.hitImpact(tx, hitY + 0.08, tz, 0xffb848, 1.18, yaw);
-      }
+      fx.slash(pts.slash.x, pts.mid.y + 0.24, pts.slash.z, yaw, 0xffb848, -0.25, 1.65 * sc, 2.9);
+      fx.slash(pts.slash.x, pts.mid.y + 0.12, pts.slash.z, yaw, c, 0.08, 1.56 * sc, Math.PI * 1.65);
+      fx.beam(ultTx, ultTy, ultTz, 0xff7038, 0.36 * sc, 4.8, 0.36);
+      fx.wave(ultWaveX, ultWaveZ, c, ultWaveR(2.48 * sc), ultTy + 0.11);
+      fx.wave(ultWaveX, ultWaveZ, 0xffb848, ultWaveR(1.85 * sc), ultTy + 0.15);
+      fx.cuteStarPop(ultTx, ultHitY + 0.18, ultTz, 0xffb848, sc * 1.68, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.1, ultTz, 0xffb848, 1.52, yaw);
       return;
     }
     if (showMeleeHit) fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.96 : 0.82, yaw);
@@ -412,12 +447,15 @@ export function emitLineageSkillFx(
       fx.cuteStarPop(waveX, hitY, waveZ, 0x8ef2ff, sc * 1.1, 5);
       if (showMeleeHit) fx.wave(waveX, waveZ, c, waveR(1.46 * sc), ty + 0.09);
     } else {
-      fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xe8f8ff, clampT(1.45 * sc), 0.092);
-      fx.cuteStarPop(tx, hitY + 0.1, tz, 0x8ef2ff, sc * 1.3, 6);
-      if (showMeleeHit) {
-        fx.beam(tx, ty, tz, c, 0.2 * sc, 3.2, 0.22);
-        fx.wave(waveX, waveZ, 0x8ef2ff, waveR(1.8 * sc), ty + 0.1);
-      }
+      fx.thrust(pts.guard.x, pts.guard.y + 0.06, pts.guard.z, yaw, 0xe8f8ff, clampT(1.88 * sc), 0.13);
+      fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw + 0.12, c, clampT(1.68 * sc), 0.1);
+      fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0x8ef2ff, 0.06, 1.48 * sc, Math.PI * 2);
+      fx.beam(ultTx, ultTy, ultTz, c, 0.34 * sc, 4.6, 0.34);
+      fx.wave(ultWaveX, ultWaveZ, 0x8ef2ff, ultWaveR(2.38 * sc), ultTy + 0.11);
+      fx.wave(ultWaveX, ultWaveZ, 0xffffff, ultWaveR(1.75 * sc), ultTy + 0.15);
+      fx.cuteStarPop(ultTx, ultHitY + 0.16, ultTz, 0x8ef2ff, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.08, ultTz, c, 1.48, yaw);
+      return;
     }
     if (showMeleeHit) fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.98 : 0.84, yaw);
     return;
@@ -442,12 +480,28 @@ export function emitLineageSkillFx(
       fx.wave(tx, tz, c, 1.42 * sc, ty + 0.09);
       fx.cuteStarPop(tx, hitY, tz, 0xffe066, sc * 1.1, 5);
     } else {
-      fx.flash(sx, sy, sz, 0x7cf0ff, 0.4 * sc, 0.11);
-      fx.bolt(sx, sy, sz, tx, hitY, tz, 0x7cf0ff, 0.1, 23, false, { kind: 'lance', muzzle: false });
-      fx.beam(tx, ty, tz, c, 0.2 * sc, 3.3, 0.22);
-      fx.wave(tx, tz, 0xffe066, 1.78 * sc, ty + 0.1);
-      fx.cuteStarPop(tx, hitY + 0.1, tz, 0x7cf0ff, sc * 1.3, 6);
-      fx.hitImpact(tx, hitY + 0.06, tz, 0x7cf0ff, 1.15, yaw);
+      fx.flash(sx, sy, sz, 0x7cf0ff, 0.64 * sc, 0.16);
+      for (const off of [-0.24, -0.12, 0, 0.12, 0.24]) {
+        const ang = yaw + off;
+        fx.bolt(
+          sx,
+          sy,
+          sz,
+          sx + Math.sin(ang) * dDist,
+          ultHitY,
+          sz + Math.cos(ang) * dDist,
+          off === 0 ? 0x7cf0ff : 0xffe066,
+          off === 0 ? 0.13 : 0.082,
+          24,
+          false,
+          { kind: 'lance', muzzle: false }
+        );
+      }
+      fx.beam(ultTx, ultTy, ultTz, c, 0.34 * sc, 4.7, 0.34);
+      fx.wave(ultTx, ultTz, 0xffe066, ultWaveR(2.38 * sc), ultTy + 0.11);
+      fx.wave(ultTx, ultTz, 0x7cf0ff, ultWaveR(1.8 * sc), ultTy + 0.15);
+      fx.cuteStarPop(ultTx, ultHitY + 0.16, ultTz, 0x7cf0ff, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.08, ultTz, 0x7cf0ff, 1.45, yaw);
     }
     return;
   }
@@ -464,12 +518,12 @@ export function emitLineageSkillFx(
       fx.cuteStarPop(px, py + 0.65, pz, 0xffe07d, sc * 1.1, 5);
       fx.hitImpact(tx, hitY, tz, 0xffe07d, isRaid ? 0.92 : 0.78, yaw);
     } else {
-      fx.beam(px, py, pz, 0xffe07d, 0.18 * sc, 3.0, 0.24);
-      fx.beam(tx, ty, tz, c, 0.2 * sc, 3.3, 0.24);
-      fx.wave(px, pz, 0xffe07d, 1.65 * sc, py + 0.09);
-      fx.wave(tx, tz, c, 1.75 * sc, ty + 0.1);
-      fx.cuteStarPop(tx, hitY + 0.1, tz, c, sc * 1.3, 6);
-      fx.hitImpact(tx, hitY + 0.06, tz, 0xffe07d, 1.12, yaw);
+      fx.beam(px, py, pz, 0xffe07d, 0.3 * sc, 4.4, 0.34);
+      fx.beam(ultTx, ultTy, ultTz, c, 0.34 * sc, 4.8, 0.36);
+      fx.wave(px, pz, 0xffe07d, ultWaveR(2.35 * sc), py + 0.1);
+      fx.wave(ultTx, ultTz, c, ultWaveR(2.42 * sc), ultTy + 0.12);
+      fx.cuteStarPop(ultTx, ultHitY + 0.18, ultTz, c, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.08, ultTz, 0xffe07d, 1.44, yaw);
     }
     return;
   }
@@ -486,10 +540,16 @@ export function emitLineageSkillFx(
       fx.wave(px, pz, 0xffe07d, waveR(1.24 * sc), py + 0.08);
       fx.cuteStarPop(waveX, hitY, waveZ, c, sc * 1.1, 5);
       if (showMeleeHit) fx.wave(waveX, waveZ, c, waveR(1.48 * sc), ty + 0.09);
-    } else if (showMeleeHit) {
-      fx.beam(tx, ty, tz, c, 0.2 * sc, 3.2, 0.22);
-      fx.wave(waveX, waveZ, 0xffe07d, waveR(1.82 * sc), ty + 0.1);
-      fx.cuteStarPop(tx, hitY + 0.1, tz, 0xffe07d, sc * 1.3, 6);
+    } else {
+      fx.slash(pts.slash.x, pts.mid.y + 0.16, pts.slash.z, yaw, c, 0.32, 1.48 * sc, 2.6);
+      fx.slash(pts.slash.x, pts.mid.y + 0.12, pts.slash.z, yaw, 0xffe07d, -0.32, 1.42 * sc, 2.6);
+      fx.thrust(pts.cast.x, pts.cast.y, pts.cast.z, yaw, 0xffe07d, clampT(1.65 * sc), 0.12);
+      fx.beam(ultTx, ultTy, ultTz, c, 0.34 * sc, 4.6, 0.34);
+      fx.wave(ultWaveX, ultWaveZ, 0xffe07d, ultWaveR(2.38 * sc), ultTy + 0.11);
+      fx.wave(ultWaveX, ultWaveZ, c, ultWaveR(1.78 * sc), ultTy + 0.15);
+      fx.cuteStarPop(ultTx, ultHitY + 0.16, ultTz, 0xffe07d, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY, ultTz, c, 1.48, yaw);
+      return;
     }
     if (showMeleeHit) fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.98 : 0.84, yaw);
     return;
@@ -509,13 +569,14 @@ export function emitLineageSkillFx(
         fx.hitImpact(tx, hitY, tz, 0xff5ca8, isRaid ? 1.0 : 0.84, yaw);
       }
     } else {
-      fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.1, 1.02 * sc, Math.PI * 2);
-      fx.cuteStarPop(tx, hitY + 0.1, tz, c, sc * 1.3, 6);
-      if (showMeleeHit) {
-        fx.beam(tx, ty, tz, c, 0.18 * sc, 3.2, 0.22);
-        fx.wave(waveX, waveZ, 0xff5ca8, waveR(1.76 * sc), ty + 0.1);
-        fx.hitImpact(tx, hitY + 0.08, tz, c, 1.18, yaw);
-      }
+      fx.slash(pts.slash.x, pts.mid.y + 0.14, pts.slash.z, yaw, c, 0.42, 1.54 * sc, Math.PI * 2);
+      fx.slash(pts.slash.x, pts.mid.y + 0.18, pts.slash.z, yaw + 0.4, 0xff5ca8, -0.42, 1.46 * sc, Math.PI * 2);
+      fx.beam(ultTx, ultTy, ultTz, c, 0.34 * sc, 4.7, 0.34);
+      fx.statusProcFx('detonate', ultTx, ultHitY + 0.12, ultTz, sc * 1.38);
+      fx.wave(ultWaveX, ultWaveZ, 0xff5ca8, ultWaveR(2.42 * sc), ultTy + 0.11);
+      fx.wave(ultWaveX, ultWaveZ, c, ultWaveR(1.8 * sc), ultTy + 0.15);
+      fx.cuteStarPop(ultTx, ultHitY + 0.18, ultTz, c, sc * 1.65, 8);
+      if (showMeleeHit) fx.hitImpact(ultTx, ultHitY + 0.1, ultTz, c, 1.5, yaw);
     }
     return;
   }
@@ -538,13 +599,15 @@ export function emitLineageSkillFx(
         fx.hitImpact(tx, hitY, tz, 0xffdf6a, isRaid ? 1.12 : 0.94, yaw);
       }
     } else {
-      fx.beam(px, py, pz, c, 0.22 * sc, 3.1, 0.26);
-      fx.wave(px, pz, c, waveR(1.82 * sc), py + 0.09);
-      fx.statusProcFx('hulkTransform', px, py + 0.55, pz, sc * 1.15);
-      fx.cuteStarPop(px, py + 0.78, pz, 0x7effaa, sc * 1.45, 7);
+      fx.beam(px, py, pz, c, 0.38 * sc, 4.8, 0.38);
+      fx.beam(ultTx, ultTy, ultTz, 0xffdf6a, 0.24 * sc, 4.0, 0.32);
+      fx.wave(px, pz, c, ultWaveR(2.52 * sc), py + 0.11);
+      fx.wave(px, pz, 0xffdf6a, ultWaveR(1.92 * sc), py + 0.15);
+      fx.statusProcFx('hulkTransform', px, py + 0.72, pz, sc * 1.55);
+      fx.cuteStarPop(px, py + 0.95, pz, 0x7effaa, sc * 1.75, 9);
       if (showMeleeHit) {
-        fx.wave(waveX, waveZ, 0xffdf6a, waveR(2.05 * sc), ty + 0.11);
-        fx.hitImpact(tx, hitY + 0.1, tz, c, 1.24, yaw);
+        fx.wave(ultWaveX, ultWaveZ, 0xffdf6a, ultWaveR(2.58 * sc), ultTy + 0.12);
+        fx.hitImpact(ultTx, ultHitY + 0.12, ultTz, c, 1.58, yaw);
       }
     }
   }
@@ -1133,8 +1196,11 @@ export function emitCombatFx(
   if (sk) {
     const skCol = customCol ?? col;
     const isUlt = sk.slot === 'ult';
-    if (showMeleeHit) {
-      fx.skillBurst(tx, ty, tz, skCol, isUlt ? (isRaid ? 1.2 : 0.96) : isRaid ? 0.92 : 0.74, yaw, isUlt);
+    if (showMeleeHit || isUlt) {
+      const bx = showMeleeHit ? tx : px;
+      const by = showMeleeHit ? ty : py;
+      const bz = showMeleeHit ? tz : pz;
+      fx.skillBurst(bx, by, bz, skCol, isUlt ? (isRaid ? 1.72 : 1.45) : isRaid ? 0.92 : 0.74, yaw, isUlt);
     }
     sfx(getLineageSkillSfx(d.ln), px, pz, {
       vol: isRaid ? 0.96 : 0.56,

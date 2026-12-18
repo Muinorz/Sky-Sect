@@ -8,7 +8,7 @@ import type {
 } from '../types/game';
 
 export const SECT_MAX_LEVEL = 30;
-export const SECT_QUEST_BALANCE_VERSION = 2;
+export const SECT_QUEST_BALANCE_VERSION = 3;
 export const DAILY_QUEST_COUNT = 10;
 export const WEEKLY_QUEST_COUNT = 10;
 export const MONTHLY_QUEST_COUNT = 12;
@@ -167,7 +167,7 @@ export function getSectLevelDef(lv: number): SectLevelDef {
   const matBase =
     safeLv <= 1 ? 0 : Math.round(14 + safeLv * 11 + safeLv * safeLv * 0.6);
   const gems = safeLv <= 1 ? 0 : Math.round((35 + safeLv * 28 + safeLv * safeLv * 4) / 5) * 5;
-  const es = safeLv < 3 ? 0 : Math.round(2 + safeLv * 1.6 + (safeLv >= 10 ? safeLv * 0.9 : 0));
+  const es = safeLv < 3 ? 0 : Math.round(1 + safeLv * 0.5 + (safeLv >= 15 ? (safeLv - 14) * 0.3 : 0));
   const starStones = safeLv <= 1 ? 0 : safeLv >= 30 ? 2 : 1;
 
   return {
@@ -218,11 +218,11 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     tiers: [
       { target: 2, title: 'เปิดรับศิษย์รุ่นแรก', desc: 'มีศิษย์เอกในสำนัก 2 คน', rewardExp: 20, rewardGems: 10, rewardEs: 0 },
       { target: 4, title: 'สี่เสาหลักสำนัก', desc: 'มีศิษย์เอกในสำนัก 4 คน', rewardExp: 65, rewardGems: 22, rewardEs: 1 },
-      { target: 6, title: 'หกผู้กล้าแห่งขุนเขา', desc: 'มีศิษย์เอกในสำนัก 6 คน', rewardExp: 190, rewardGems: 45, rewardEs: 2 },
-      { target: 8, title: 'แปดเซียนรวมใจ', desc: 'มีศิษย์เอกในสำนัก 8 คน', rewardExp: 520, rewardGems: 85, rewardEs: 3 },
-      { target: 10, title: 'สิบยอดยุทธฟ้าดิน', desc: 'มีศิษย์เอกในสำนัก 10 คน', rewardExp: 1450, rewardGems: 150, rewardEs: 5 },
-      { target: 12, title: 'สำนักใหญ่มหานคร', desc: 'มีศิษย์เอกในสำนัก 12 คน', rewardExp: 3600, rewardGems: 260, rewardEs: 9 },
-      { target: 14, title: 'จตุรทศเซียนสวรรค์', desc: 'มีศิษย์เอกในสำนัก 14 คน', rewardExp: 8000, rewardGems: 420, rewardEs: 14 },
+      { target: 6, title: 'หกผู้กล้าแห่งขุนเขา', desc: 'มีศิษย์เอกในสำนัก 6 คน', rewardExp: 190, rewardGems: 45, rewardEs: 1 },
+      { target: 8, title: 'แปดเซียนรวมใจ', desc: 'มีศิษย์เอกในสำนัก 8 คน', rewardExp: 520, rewardGems: 85, rewardEs: 2 },
+      { target: 10, title: 'สิบยอดยุทธฟ้าดิน', desc: 'มีศิษย์เอกในสำนัก 10 คน', rewardExp: 1450, rewardGems: 150, rewardEs: 3 },
+      { target: 12, title: 'สำนักใหญ่มหานคร', desc: 'มีศิษย์เอกในสำนัก 12 คน', rewardExp: 3600, rewardGems: 260, rewardEs: 4 },
+      { target: 14, title: 'จตุรทศเซียนสวรรค์', desc: 'มีศิษย์เอกในสำนัก 14 คน', rewardExp: 8000, rewardGems: 420, rewardEs: 6 },
     ],
   },
   {
@@ -233,10 +233,10 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     tiers: [
       { target: 1, title: 'ศิษย์ปลุกพลังคนแรก', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 1 คน', rewardExp: 25, rewardGems: 12, rewardEs: 0 },
       { target: 3, title: 'ขบวนสายพลังสามประสาน', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 3 คน', rewardExp: 85, rewardGems: 30, rewardEs: 1 },
-      { target: 5, title: 'ห้าธาตุส่องแสง', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 5 คน', rewardExp: 250, rewardGems: 60, rewardEs: 2 },
-      { target: 8, title: 'ทัพเซียนเต็มพิกัด', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 8 คน', rewardExp: 760, rewardGems: 115, rewardEs: 4 },
-      { target: 11, title: 'จตุรทิศสั่นสะเทือน', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 11 คน', rewardExp: 2600, rewardGems: 210, rewardEs: 7 },
-      { target: 14, title: 'มหาทัพเซียนสมบูรณ์', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 14 คน', rewardExp: 7200, rewardGems: 360, rewardEs: 13 },
+      { target: 5, title: 'ห้าธาตุส่องแสง', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 5 คน', rewardExp: 250, rewardGems: 60, rewardEs: 1 },
+      { target: 8, title: 'ทัพเซียนเต็มพิกัด', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 8 คน', rewardExp: 760, rewardGems: 115, rewardEs: 2 },
+      { target: 11, title: 'จตุรทิศสั่นสะเทือน', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 11 คน', rewardExp: 2600, rewardGems: 210, rewardEs: 3 },
+      { target: 14, title: 'มหาทัพเซียนสมบูรณ์', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 14 คน', rewardExp: 7200, rewardGems: 360, rewardEs: 5 },
     ],
   },
   {
@@ -246,14 +246,14 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     metric: 'buildSum',
     tiers: [
       { target: 3, title: 'วางศิลาฤกษ์สำนัก', desc: 'อัปเกรดตึกสำนักรวม 3 ขั้น', rewardExp: 20, rewardGems: 10, rewardEs: 0 },
-      { target: 8, title: 'ตำหนักเริ่มเป็นรูปเป็นร่าง', desc: 'อัปเกรดตึกสำนักรวม 8 ขั้น', rewardExp: 75, rewardGems: 26, rewardEs: 1 },
-      { target: 16, title: 'อาณาจักรเมฆา', desc: 'อัปเกรดตึกสำนักรวม 16 ขั้น', rewardExp: 220, rewardGems: 55, rewardEs: 2 },
-      { target: 28, title: 'มหานครบนฟากฟ้า', desc: 'อัปเกรดตึกสำนักรวม 28 ขั้น', rewardExp: 650, rewardGems: 110, rewardEs: 4 },
-      { target: 45, title: 'สถาปัตย์แห่งเซียน', desc: 'อัปเกรดตึกสำนักรวม 45 ขั้น', rewardExp: 1950, rewardGems: 200, rewardEs: 7 },
-      { target: 70, title: 'สวรรค์ชั้นฟ้า', desc: 'อัปเกรดตึกสำนักรวม 70 ขั้น', rewardExp: 4600, rewardGems: 330, rewardEs: 12 },
-      { target: 105, title: 'ตำหนักนิรันดร์กาล', desc: 'อัปเกรดตึกสำนักรวม 105 ขั้น', rewardExp: 9200, rewardGems: 520, rewardEs: 18 },
-      { target: 150, title: 'มหาวิหารเหนือเมฆ', desc: 'อัปเกรดตึกสำนักรวม 150 ขั้น', rewardExp: 14500, rewardGems: 760, rewardEs: 26 },
-      { target: 210, title: 'แดนสวรรค์อมตะ', desc: 'อัปเกรดตึกสำนักรวม 210 ขั้น', rewardExp: 21000, rewardGems: 1050, rewardEs: 36 },
+      { target: 8, title: 'ตำหนักเริ่มเป็นรูปเป็นร่าง', desc: 'อัปเกรดตึกสำนักรวม 8 ขั้น', rewardExp: 75, rewardGems: 26, rewardEs: 0 },
+      { target: 16, title: 'อาณาจักรเมฆา', desc: 'อัปเกรดตึกสำนักรวม 16 ขั้น', rewardExp: 220, rewardGems: 55, rewardEs: 1 },
+      { target: 28, title: 'มหานครบนฟากฟ้า', desc: 'อัปเกรดตึกสำนักรวม 28 ขั้น', rewardExp: 650, rewardGems: 110, rewardEs: 2 },
+      { target: 45, title: 'สถาปัตย์แห่งเซียน', desc: 'อัปเกรดตึกสำนักรวม 45 ขั้น', rewardExp: 1950, rewardGems: 200, rewardEs: 3 },
+      { target: 70, title: 'สวรรค์ชั้นฟ้า', desc: 'อัปเกรดตึกสำนักรวม 70 ขั้น', rewardExp: 4600, rewardGems: 330, rewardEs: 5 },
+      { target: 105, title: 'ตำหนักนิรันดร์กาล', desc: 'อัปเกรดตึกสำนักรวม 105 ขั้น', rewardExp: 9200, rewardGems: 520, rewardEs: 7 },
+      { target: 150, title: 'มหาวิหารเหนือเมฆ', desc: 'อัปเกรดตึกสำนักรวม 150 ขั้น', rewardExp: 14500, rewardGems: 760, rewardEs: 10 },
+      { target: 210, title: 'แดนสวรรค์อมตะ', desc: 'อัปเกรดตึกสำนักรวม 210 ขั้น', rewardExp: 21000, rewardGems: 1050, rewardEs: 14 },
     ],
   },
   {
@@ -264,12 +264,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     tiers: [
       { target: 25, title: 'แรงงานขยันขันแข็ง', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 25 ครั้ง', rewardExp: 18, rewardGems: 10, rewardEs: 0 },
       { target: 80, title: 'ยุ้งฉางอุดมสมบูรณ์', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 80 ครั้ง', rewardExp: 65, rewardGems: 24, rewardEs: 0 },
-      { target: 200, title: 'คลังหลวงล้นพูน', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 200 ครั้ง', rewardExp: 190, rewardGems: 50, rewardEs: 1 },
-      { target: 450, title: 'รากฐานมั่งคั่ง', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 450 ครั้ง', rewardExp: 580, rewardGems: 100, rewardEs: 3 },
-      { target: 900, title: 'คลังสมบัติเทวะ', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 900 ครั้ง', rewardExp: 1750, rewardGems: 185, rewardEs: 6 },
-      { target: 1800, title: 'อุดมสมบูรณ์ไร้ขีดจำกัด', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 1,800 ครั้ง', rewardExp: 4400, rewardGems: 310, rewardEs: 10 },
-      { target: 3500, title: 'มหาคลังแห่งขุนเขา', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 3,500 ครั้ง', rewardExp: 8800, rewardGems: 490, rewardEs: 16 },
-      { target: 6500, title: 'เสบียงชั่วนิรันดร์', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 6,500 ครั้ง', rewardExp: 14500, rewardGems: 720, rewardEs: 24 },
+      { target: 200, title: 'คลังหลวงล้นพูน', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 200 ครั้ง', rewardExp: 190, rewardGems: 50, rewardEs: 0 },
+      { target: 450, title: 'รากฐานมั่งคั่ง', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 450 ครั้ง', rewardExp: 580, rewardGems: 100, rewardEs: 1 },
+      { target: 900, title: 'คลังสมบัติเทวะ', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 900 ครั้ง', rewardExp: 1750, rewardGems: 185, rewardEs: 2 },
+      { target: 1800, title: 'อุดมสมบูรณ์ไร้ขีดจำกัด', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 1,800 ครั้ง', rewardExp: 4400, rewardGems: 310, rewardEs: 4 },
+      { target: 3500, title: 'มหาคลังแห่งขุนเขา', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 3,500 ครั้ง', rewardExp: 8800, rewardGems: 490, rewardEs: 6 },
+      { target: 6500, title: 'เสบียงชั่วนิรันดร์', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 6,500 ครั้ง', rewardExp: 14500, rewardGems: 720, rewardEs: 9 },
     ],
   },
   {
@@ -279,13 +279,13 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     metric: 'slain',
     tiers: [
       { target: 12, title: 'กวาดล้างแนวหน้า', desc: 'กำจัดสมุนอสูรสะสม 12 ตัว', rewardExp: 25, rewardGems: 12, rewardEs: 0 },
-      { target: 45, title: 'ผู้พิทักษ์น่านฟ้า', desc: 'กำจัดสมุนอสูรสะสม 45 ตัว', rewardExp: 95, rewardGems: 35, rewardEs: 1 },
-      { target: 120, title: 'เพชฌฆาตอสูร', desc: 'กำจัดสมุนอสูรสะสม 120 ตัว', rewardExp: 300, rewardGems: 72, rewardEs: 2 },
-      { target: 300, title: 'สะท้านหมู่เกาะอสูร', desc: 'กำจัดสมุนอสูรสะสม 300 ตัว', rewardExp: 940, rewardGems: 140, rewardEs: 5 },
-      { target: 680, title: 'มหาปราบอสูร', desc: 'กำจัดสมุนอสูรสะสม 680 ตัว', rewardExp: 2800, rewardGems: 250, rewardEs: 9 },
-      { target: 1400, title: 'ไร้เงาอสูร', desc: 'กำจัดสมุนอสูรสะสม 1,400 ตัว', rewardExp: 6900, rewardGems: 440, rewardEs: 15 },
-      { target: 2800, title: 'ภัยพิบัติแห่งเผ่าอสูร', desc: 'กำจัดสมุนอสูรสะสม 2,800 ตัว', rewardExp: 12500, rewardGems: 680, rewardEs: 22 },
-      { target: 5000, title: 'ตำนานผู้สังหารอสูร', desc: 'กำจัดสมุนอสูรสะสม 5,000 ตัว', rewardExp: 19500, rewardGems: 980, rewardEs: 32 },
+      { target: 45, title: 'ผู้พิทักษ์น่านฟ้า', desc: 'กำจัดสมุนอสูรสะสม 45 ตัว', rewardExp: 95, rewardGems: 35, rewardEs: 0 },
+      { target: 120, title: 'เพชฌฆาตอสูร', desc: 'กำจัดสมุนอสูรสะสม 120 ตัว', rewardExp: 300, rewardGems: 72, rewardEs: 1 },
+      { target: 300, title: 'สะท้านหมู่เกาะอสูร', desc: 'กำจัดสมุนอสูรสะสม 300 ตัว', rewardExp: 940, rewardGems: 140, rewardEs: 2 },
+      { target: 680, title: 'มหาปราบอสูร', desc: 'กำจัดสมุนอสูรสะสม 680 ตัว', rewardExp: 2800, rewardGems: 250, rewardEs: 4 },
+      { target: 1400, title: 'ไร้เงาอสูร', desc: 'กำจัดสมุนอสูรสะสม 1,400 ตัว', rewardExp: 6900, rewardGems: 440, rewardEs: 6 },
+      { target: 2800, title: 'ภัยพิบัติแห่งเผ่าอสูร', desc: 'กำจัดสมุนอสูรสะสม 2,800 ตัว', rewardExp: 12500, rewardGems: 680, rewardEs: 9 },
+      { target: 5000, title: 'ตำนานผู้สังหารอสูร', desc: 'กำจัดสมุนอสูรสะสม 5,000 ตัว', rewardExp: 19500, rewardGems: 980, rewardEs: 13 },
     ],
   },
   {
@@ -295,13 +295,13 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     metric: 'bosses',
     tiers: [
       { target: 1, title: 'สยบจ้าวอสูรตนแรก', desc: 'ปราบบอสเกาะอสูรสะสม 1 ครั้ง', rewardExp: 35, rewardGems: 16, rewardEs: 1 },
-      { target: 4, title: 'ผู้ท้าชิงบัลลังก์อสูร', desc: 'ปราบบอสเกาะอสูรสะสม 4 ครั้ง', rewardExp: 120, rewardGems: 42, rewardEs: 2 },
-      { target: 10, title: 'นักล่ามังกร', desc: 'ปราบบอสเกาะอสูรสะสม 10 ครั้ง', rewardExp: 390, rewardGems: 90, rewardEs: 3 },
-      { target: 22, title: 'ผู้พิชิตจตุรเกาะ', desc: 'ปราบบอสเกาะอสูรสะสม 22 ครั้ง', rewardExp: 1220, rewardGems: 175, rewardEs: 6 },
-      { target: 45, title: 'ราชันย์สยบอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 45 ครั้ง', rewardExp: 3450, rewardGems: 320, rewardEs: 11 },
-      { target: 85, title: 'ผู้ทำลายล้างโลกอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 85 ครั้ง', rewardExp: 8000, rewardGems: 540, rewardEs: 19 },
-      { target: 150, title: 'จักรพรรดิผู้ปราบมาร', desc: 'ปราบบอสเกาะอสูรสะสม 150 ครั้ง', rewardExp: 14000, rewardGems: 820, rewardEs: 28 },
-      { target: 260, title: 'เงื้อมมือแห่งสวรรค์', desc: 'ปราบบอสเกาะอสูรสะสม 260 ครั้ง', rewardExp: 22000, rewardGems: 1180, rewardEs: 40 },
+      { target: 4, title: 'ผู้ท้าชิงบัลลังก์อสูร', desc: 'ปราบบอสเกาะอสูรสะสม 4 ครั้ง', rewardExp: 120, rewardGems: 42, rewardEs: 1 },
+      { target: 10, title: 'นักล่ามังกร', desc: 'ปราบบอสเกาะอสูรสะสม 10 ครั้ง', rewardExp: 390, rewardGems: 90, rewardEs: 2 },
+      { target: 22, title: 'ผู้พิชิตจตุรเกาะ', desc: 'ปราบบอสเกาะอสูรสะสม 22 ครั้ง', rewardExp: 1220, rewardGems: 175, rewardEs: 3 },
+      { target: 45, title: 'ราชันย์สยบอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 45 ครั้ง', rewardExp: 3450, rewardGems: 320, rewardEs: 5 },
+      { target: 85, title: 'ผู้ทำลายล้างโลกอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 85 ครั้ง', rewardExp: 8000, rewardGems: 540, rewardEs: 8 },
+      { target: 150, title: 'จักรพรรดิผู้ปราบมาร', desc: 'ปราบบอสเกาะอสูรสะสม 150 ครั้ง', rewardExp: 14000, rewardGems: 820, rewardEs: 12 },
+      { target: 260, title: 'เงื้อมมือแห่งสวรรค์', desc: 'ปราบบอสเกาะอสูรสะสม 260 ครั้ง', rewardExp: 22000, rewardGems: 1180, rewardEs: 16 },
     ],
   },
   {
@@ -311,13 +311,13 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     metric: 'towerBest',
     tiers: [
       { target: 1, title: 'ก้าวแรกสู่นิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 1', rewardExp: 36, rewardGems: 18, rewardEs: 1 },
-      { target: 3, title: 'ฝ่าดงอสูรบรรพกาล', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 3', rewardExp: 130, rewardGems: 46, rewardEs: 2 },
-      { target: 6, title: 'ผู้พิชิตลานศักดิ์สิทธิ์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 6', rewardExp: 440, rewardGems: 105, rewardEs: 4 },
-      { target: 10, title: 'ท้าทายขีดจำกัดเซียน', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 10', rewardExp: 1380, rewardGems: 200, rewardEs: 7 },
-      { target: 15, title: 'ยอดขุนพลนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 15', rewardExp: 3800, rewardGems: 360, rewardEs: 13 },
-      { target: 22, title: 'ไร้พ่ายแห่งเกาะนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 22', rewardExp: 8400, rewardGems: 580, rewardEs: 21 },
-      { target: 32, title: 'เจ้าลานบรรพกาล', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 32', rewardExp: 14500, rewardGems: 860, rewardEs: 30 },
-      { target: 45, title: 'เหนือห้วงกาลนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 45', rewardExp: 22500, rewardGems: 1200, rewardEs: 42 },
+      { target: 3, title: 'ฝ่าดงอสูรบรรพกาล', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 3', rewardExp: 130, rewardGems: 46, rewardEs: 1 },
+      { target: 6, title: 'ผู้พิชิตลานศักดิ์สิทธิ์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 6', rewardExp: 440, rewardGems: 105, rewardEs: 2 },
+      { target: 10, title: 'ท้าทายขีดจำกัดเซียน', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 10', rewardExp: 1380, rewardGems: 200, rewardEs: 3 },
+      { target: 15, title: 'ยอดขุนพลนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 15', rewardExp: 3800, rewardGems: 360, rewardEs: 5 },
+      { target: 22, title: 'ไร้พ่ายแห่งเกาะนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 22', rewardExp: 8400, rewardGems: 580, rewardEs: 8 },
+      { target: 32, title: 'เจ้าลานบรรพกาล', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 32', rewardExp: 14500, rewardGems: 860, rewardEs: 12 },
+      { target: 45, title: 'เหนือห้วงกาลนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 45', rewardExp: 22500, rewardGems: 1200, rewardEs: 16 },
     ],
   },
   {
@@ -328,12 +328,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     tiers: [
       { target: 15, title: 'แปลงนาแรกเริ่ม', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 15 ครั้ง', rewardExp: 16, rewardGems: 8, rewardEs: 0 },
       { target: 50, title: 'ข้าวทิพย์ออกรวง', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 50 ครั้ง', rewardExp: 52, rewardGems: 18, rewardEs: 0 },
-      { target: 120, title: 'สวนโอสถเขียวขจี', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 120 ครั้ง', rewardExp: 150, rewardGems: 40, rewardEs: 1 },
-      { target: 260, title: 'ทุ่งหญ้าวิญญาณ', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 260 ครั้ง', rewardExp: 420, rewardGems: 78, rewardEs: 2 },
-      { target: 520, title: 'พืชผลอุดมทั่วเกาะ', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 520 ครั้ง', rewardExp: 1180, rewardGems: 145, rewardEs: 4 },
-      { target: 950, title: 'ปรมาจารย์เกษตรทิพย์', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 950 ครั้ง', rewardExp: 2900, rewardGems: 245, rewardEs: 8 },
-      { target: 1600, title: 'สวนสวรรค์ไร้ฤดู', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 1,600 ครั้ง', rewardExp: 5800, rewardGems: 390, rewardEs: 13 },
-      { target: 2800, title: 'บ่อเกิดธัญญาหารเซียน', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 2,800 ครั้ง', rewardExp: 10500, rewardGems: 590, rewardEs: 20 },
+      { target: 120, title: 'สวนโอสถเขียวขจี', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 120 ครั้ง', rewardExp: 150, rewardGems: 40, rewardEs: 0 },
+      { target: 260, title: 'ทุ่งหญ้าวิญญาณ', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 260 ครั้ง', rewardExp: 420, rewardGems: 78, rewardEs: 1 },
+      { target: 520, title: 'พืชผลอุดมทั่วเกาะ', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 520 ครั้ง', rewardExp: 1180, rewardGems: 145, rewardEs: 2 },
+      { target: 950, title: 'ปรมาจารย์เกษตรทิพย์', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 950 ครั้ง', rewardExp: 2900, rewardGems: 245, rewardEs: 3 },
+      { target: 1600, title: 'สวนสวรรค์ไร้ฤดู', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 1,600 ครั้ง', rewardExp: 5800, rewardGems: 390, rewardEs: 5 },
+      { target: 2800, title: 'บ่อเกิดธัญญาหารเซียน', desc: 'เก็บเกี่ยวพืชผล/สมุนไพรสะสม 2,800 ครั้ง', rewardExp: 10500, rewardGems: 590, rewardEs: 8 },
     ],
   },
   {
@@ -344,12 +344,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     tiers: [
       { target: 5, title: 'เริ่มรับงานประจำสำนัก', desc: 'ส่งงานสำนักสำเร็จสะสม 5 งาน', rewardExp: 18, rewardGems: 10, rewardEs: 0 },
       { target: 15, title: 'ขยันขันแข็งไม่ขาดตก', desc: 'ส่งงานสำนักสำเร็จสะสม 15 งาน', rewardExp: 58, rewardGems: 22, rewardEs: 0 },
-      { target: 35, title: 'สำนักมีระเบียบวินัย', desc: 'ส่งงานสำนักสำเร็จสะสม 35 งาน', rewardExp: 165, rewardGems: 46, rewardEs: 1 },
-      { target: 70, title: 'มือขวาเจ้าสำนัก', desc: 'ส่งงานสำนักสำเร็จสะสม 70 งาน', rewardExp: 460, rewardGems: 90, rewardEs: 3 },
-      { target: 130, title: 'กิจการรุ่งเรืองไม่หยุด', desc: 'ส่งงานสำนักสำเร็จสะสม 130 งาน', rewardExp: 1280, rewardGems: 165, rewardEs: 5 },
-      { target: 220, title: 'เสาหลักแห่งหอภารกิจ', desc: 'ส่งงานสำนักสำเร็จสะสม 220 งาน', rewardExp: 3100, rewardGems: 270, rewardEs: 9 },
-      { target: 360, title: 'จอมจัดการแดนเมฆา', desc: 'ส่งงานสำนักสำเร็จสะสม 360 งาน', rewardExp: 6400, rewardGems: 420, rewardEs: 14 },
-      { target: 600, title: 'ตำนานหอภารกิจสวรรค์', desc: 'ส่งงานสำนักสำเร็จสะสม 600 งาน', rewardExp: 11800, rewardGems: 640, rewardEs: 22 },
+      { target: 35, title: 'สำนักมีระเบียบวินัย', desc: 'ส่งงานสำนักสำเร็จสะสม 35 งาน', rewardExp: 165, rewardGems: 46, rewardEs: 0 },
+      { target: 70, title: 'มือขวาเจ้าสำนัก', desc: 'ส่งงานสำนักสำเร็จสะสม 70 งาน', rewardExp: 460, rewardGems: 90, rewardEs: 1 },
+      { target: 130, title: 'กิจการรุ่งเรืองไม่หยุด', desc: 'ส่งงานสำนักสำเร็จสะสม 130 งาน', rewardExp: 1280, rewardGems: 165, rewardEs: 2 },
+      { target: 220, title: 'เสาหลักแห่งหอภารกิจ', desc: 'ส่งงานสำนักสำเร็จสะสม 220 งาน', rewardExp: 3100, rewardGems: 270, rewardEs: 4 },
+      { target: 360, title: 'จอมจัดการแดนเมฆา', desc: 'ส่งงานสำนักสำเร็จสะสม 360 งาน', rewardExp: 6400, rewardGems: 420, rewardEs: 6 },
+      { target: 600, title: 'ตำนานหอภารกิจสวรรค์', desc: 'ส่งงานสำนักสำเร็จสะสม 600 งาน', rewardExp: 11800, rewardGems: 640, rewardEs: 9 },
     ],
   },
   {
@@ -359,13 +359,13 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     metric: 'towerClears',
     tiers: [
       { target: 3, title: 'อุ่นเครื่องลานประลอง', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 3 ครั้ง', rewardExp: 24, rewardGems: 12, rewardEs: 0 },
-      { target: 10, title: 'นักสู้ประจำลานนิรันดร์', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 10 ครั้ง', rewardExp: 78, rewardGems: 28, rewardEs: 1 },
-      { target: 25, title: 'ผ่านศึกนับสิบครั้ง', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 25 ครั้ง', rewardExp: 220, rewardGems: 60, rewardEs: 2 },
-      { target: 50, title: 'เจนจัดสมรภูมิบรรพกาล', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 50 ครั้ง', rewardExp: 620, rewardGems: 115, rewardEs: 4 },
-      { target: 90, title: 'ผู้ไม่เคยหวั่นไหว', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 90 ครั้ง', rewardExp: 1680, rewardGems: 205, rewardEs: 7 },
-      { target: 150, title: 'ร้อยศึกไร้พ่าย', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 150 ครั้ง', rewardExp: 4100, rewardGems: 340, rewardEs: 12 },
-      { target: 240, title: 'ราชสีห์แห่งเกาะนิรันดร์', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 240 ครั้ง', rewardExp: 8200, rewardGems: 520, rewardEs: 18 },
-      { target: 400, title: 'อมตะชนลานศักดิ์สิทธิ์', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 400 ครั้ง', rewardExp: 14800, rewardGems: 780, rewardEs: 26 },
+      { target: 10, title: 'นักสู้ประจำลานนิรันดร์', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 10 ครั้ง', rewardExp: 78, rewardGems: 28, rewardEs: 0 },
+      { target: 25, title: 'ผ่านศึกนับสิบครั้ง', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 25 ครั้ง', rewardExp: 220, rewardGems: 60, rewardEs: 1 },
+      { target: 50, title: 'เจนจัดสมรภูมิบรรพกาล', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 50 ครั้ง', rewardExp: 620, rewardGems: 115, rewardEs: 2 },
+      { target: 90, title: 'ผู้ไม่เคยหวั่นไหว', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 90 ครั้ง', rewardExp: 1680, rewardGems: 205, rewardEs: 3 },
+      { target: 150, title: 'ร้อยศึกไร้พ่าย', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 150 ครั้ง', rewardExp: 4100, rewardGems: 340, rewardEs: 5 },
+      { target: 240, title: 'ราชสีห์แห่งเกาะนิรันดร์', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 240 ครั้ง', rewardExp: 8200, rewardGems: 520, rewardEs: 7 },
+      { target: 400, title: 'อมตะชนลานศักดิ์สิทธิ์', desc: 'ชนะศึกบนเกาะนิรันดร์สะสม 400 ครั้ง', rewardExp: 14800, rewardGems: 780, rewardEs: 10 },
     ],
   },
   {
@@ -375,12 +375,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     metric: 'pilled',
     tiers: [
       { target: 1, title: 'ก้าวข้ามขีดจำกัดแรก', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 1 ครั้ง', rewardExp: 28, rewardGems: 14, rewardEs: 0 },
-      { target: 3, title: 'รากฐานปราณมั่นคง', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 3 ครั้ง', rewardExp: 90, rewardGems: 32, rewardEs: 1 },
-      { target: 6, title: 'กลิ่นโอสถหอมฟุ้งสำนัก', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 6 ครั้ง', rewardExp: 260, rewardGems: 68, rewardEs: 2 },
-      { target: 12, title: 'ยอดฝีมือผุดดั่งดอกเห็ด', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 12 ครั้ง', rewardExp: 780, rewardGems: 135, rewardEs: 5 },
-      { target: 20, title: 'หอโอสถเลื่องลือ', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 20 ครั้ง', rewardExp: 2200, rewardGems: 245, rewardEs: 8 },
-      { target: 32, title: 'สำนักแห่งจอมยุทธ', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 32 ครั้ง', rewardExp: 5400, rewardGems: 410, rewardEs: 14 },
-      { target: 48, title: 'มหาเซียนเรียงราย', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 48 ครั้ง', rewardExp: 11200, rewardGems: 660, rewardEs: 22 },
+      { target: 3, title: 'รากฐานปราณมั่นคง', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 3 ครั้ง', rewardExp: 90, rewardGems: 32, rewardEs: 0 },
+      { target: 6, title: 'กลิ่นโอสถหอมฟุ้งสำนัก', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 6 ครั้ง', rewardExp: 260, rewardGems: 68, rewardEs: 1 },
+      { target: 12, title: 'ยอดฝีมือผุดดั่งดอกเห็ด', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 12 ครั้ง', rewardExp: 780, rewardGems: 135, rewardEs: 2 },
+      { target: 20, title: 'หอโอสถเลื่องลือ', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 20 ครั้ง', rewardExp: 2200, rewardGems: 245, rewardEs: 3 },
+      { target: 32, title: 'สำนักแห่งจอมยุทธ', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 32 ครั้ง', rewardExp: 5400, rewardGems: 410, rewardEs: 5 },
+      { target: 48, title: 'มหาเซียนเรียงราย', desc: 'ทะลวงขั้นศิษย์ด้วยโอสถสะสม 48 ครั้ง', rewardExp: 11200, rewardGems: 660, rewardEs: 8 },
     ],
   },
   {
@@ -389,10 +389,10 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'ขยายอาณาเขต',
     metric: 'expanded',
     tiers: [
-      { target: 1, title: 'เปิดผืนฟ้าแรก', desc: 'ขยายเกาะสำนักครบ 1 ครั้ง', rewardExp: 180, rewardGems: 55, rewardEs: 2 },
-      { target: 2, title: 'ดินแดนลอยฟ้ากว้างไกล', desc: 'ขยายเกาะสำนักครบ 2 ครั้ง', rewardExp: 950, rewardGems: 150, rewardEs: 5 },
-      { target: 3, title: 'มหาทวีปกลางเมฆา', desc: 'ขยายเกาะสำนักครบ 3 ครั้ง', rewardExp: 4200, rewardGems: 360, rewardEs: 12 },
-      { target: 4, title: 'อาณาจักรสวรรค์สมบูรณ์', desc: 'ขยายเกาะสำนักครบ 4 ครั้ง', rewardExp: 12500, rewardGems: 720, rewardEs: 24 },
+      { target: 1, title: 'เปิดผืนฟ้าแรก', desc: 'ขยายเกาะสำนักครบ 1 ครั้ง', rewardExp: 180, rewardGems: 55, rewardEs: 1 },
+      { target: 2, title: 'ดินแดนลอยฟ้ากว้างไกล', desc: 'ขยายเกาะสำนักครบ 2 ครั้ง', rewardExp: 950, rewardGems: 150, rewardEs: 2 },
+      { target: 3, title: 'มหาทวีปกลางเมฆา', desc: 'ขยายเกาะสำนักครบ 3 ครั้ง', rewardExp: 4200, rewardGems: 360, rewardEs: 5 },
+      { target: 4, title: 'อาณาจักรสวรรค์สมบูรณ์', desc: 'ขยายเกาะสำนักครบ 4 ครั้ง', rewardExp: 12500, rewardGems: 720, rewardEs: 10 },
     ],
   },
 ];
@@ -489,7 +489,7 @@ export function getDailyAllClearBonus(sectLv: number): {
   return {
     exp: Math.round((50 + lv * 32 + lv * lv * 3.2) / 5) * 5,
     gems: Math.round((20 + lv * 14 + lv * lv * 1.2) / 5) * 5,
-    es: 1 + Math.floor(lv / 6),
+    es: 1 + Math.floor(lv / 10),
     recruits: 0,
     scrolls: 0,
   };
@@ -506,7 +506,7 @@ export function getWeeklyAllClearBonus(sectLv: number): {
   return {
     exp: Math.round((160 + lv * 100 + lv * lv * 9.5) / 10) * 10,
     gems: Math.round((60 + lv * 40 + lv * lv * 3.2) / 10) * 10,
-    es: 2 + Math.floor(lv / 4),
+    es: 2 + Math.floor(lv / 8),
     recruits: 0,
     scrolls: 1,
   };
@@ -523,7 +523,7 @@ export function getMonthlyAllClearBonus(sectLv: number): {
   return {
     exp: Math.round((480 + lv * 280 + lv * lv * 26) / 10) * 10,
     gems: Math.round((180 + lv * 110 + lv * lv * 8.5) / 10) * 10,
-    es: 5 + Math.floor(lv / 2),
+    es: 3 + Math.floor(lv / 5),
     recruits: 0,
     scrolls: 2,
   };
@@ -650,7 +650,7 @@ export function rollDailyQuests(
         targetFn: (l) => Math.min(140, 16 + l * 3 + Math.floor(l * l * 0.04)),
         expMul: 1.15,
         gemMul: 1.1,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     // Slot 7: Boss Hunt
@@ -699,7 +699,7 @@ export function rollDailyQuests(
         targetFn: (l) => Math.min(2, 1 + Math.floor(l / 14)),
         expMul: 1.05,
         gemMul: 1.0,
-        esBase: 1,
+        esBase: 0,
       },
     ],
   ];
@@ -720,7 +720,7 @@ export function rollDailyQuests(
       target,
       rewardExp: Math.max(6, Math.round((baseExp * pick.expMul) / 2) * 2),
       rewardGems: Math.max(3, Math.round((baseGems * pick.gemMul) / 2) * 2),
-      rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 10) : 0,
+      rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 15) : 0,
       claimed: false,
       difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
     };
@@ -761,7 +761,7 @@ export function rollWeeklyQuests(
         targetFn: (l) => Math.min(300, 48 + l * 9),
         expMul: 1.05,
         gemMul: 1.0,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     [
@@ -785,7 +785,7 @@ export function rollWeeklyQuests(
         targetFn: (l) => Math.min(200, 32 + l * 6),
         expMul: 1.05,
         gemMul: 1.0,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     [
@@ -797,7 +797,7 @@ export function rollWeeklyQuests(
         targetFn: (l) => Math.min(10, 2 + Math.floor(l / 4)),
         expMul: 1.0,
         gemMul: 1.0,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     [
@@ -833,7 +833,7 @@ export function rollWeeklyQuests(
         targetFn: (l) => Math.min(10, 3 + Math.floor(l / 5)),
         expMul: 1.25,
         gemMul: 1.2,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -845,7 +845,7 @@ export function rollWeeklyQuests(
         targetFn: (l) => Math.min(10, 3 + Math.floor(l / 6)),
         expMul: 1.2,
         gemMul: 1.15,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -857,7 +857,7 @@ export function rollWeeklyQuests(
         targetFn: (l) => Math.min(35, 6 + Math.floor(l * 1.1)),
         expMul: 1.0,
         gemMul: 0.95,
-        esBase: 1,
+        esBase: 0,
       },
       {
         kind: 'pill',
@@ -867,7 +867,7 @@ export function rollWeeklyQuests(
         targetFn: (l) => Math.min(4, 1 + Math.floor(l / 9)),
         expMul: 1.1,
         gemMul: 1.0,
-        esBase: 1,
+        esBase: 0,
       },
     ],
   ];
@@ -888,7 +888,7 @@ export function rollWeeklyQuests(
       target,
       rewardExp: Math.max(15, Math.round((baseExp * pick.expMul) / 5) * 5),
       rewardGems: Math.max(8, Math.round((baseGems * pick.gemMul) / 2) * 2),
-      rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 8) : 0,
+      rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 12) : 0,
       claimed: false,
       difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
     };
@@ -917,7 +917,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(420, 70 + l * 12),
         expMul: 0.75,
         gemMul: 0.75,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     [
@@ -929,7 +929,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(950, 150 + l * 28),
         expMul: 1.05,
         gemMul: 1.0,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -941,7 +941,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(280, 45 + l * 8),
         expMul: 0.75,
         gemMul: 0.75,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     [
@@ -953,7 +953,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(620, 100 + l * 18),
         expMul: 1.05,
         gemMul: 1.0,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -965,7 +965,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(24, 6 + Math.floor(l * 0.6)),
         expMul: 1.0,
         gemMul: 1.0,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -977,7 +977,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(600, 80 + l * 18),
         expMul: 0.85,
         gemMul: 0.85,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     [
@@ -989,7 +989,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(1500, 190 + l * 45),
         expMul: 1.15,
         gemMul: 1.1,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -1001,7 +1001,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(14, 5 + Math.floor(l * 0.3)),
         expMul: 1.0,
         gemMul: 0.95,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -1013,7 +1013,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(30, 12 + Math.floor(l * 0.65)),
         expMul: 1.3,
         gemMul: 1.2,
-        esBase: 3,
+        esBase: 2,
       },
     ],
     [
@@ -1025,7 +1025,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(26, 8 + Math.floor(l * 0.6)),
         expMul: 1.2,
         gemMul: 1.15,
-        esBase: 3,
+        esBase: 2,
       },
     ],
     [
@@ -1037,7 +1037,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(110, 20 + l * 3),
         expMul: 1.0,
         gemMul: 0.95,
-        esBase: 2,
+        esBase: 1,
       },
     ],
     [
@@ -1049,7 +1049,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(10, 4 + Math.floor(l / 5)),
         expMul: 1.15,
         gemMul: 1.05,
-        esBase: 2,
+        esBase: 1,
       },
       {
         kind: 'exp',
@@ -1059,7 +1059,7 @@ export function rollMonthlyQuests(
         targetFn: (l) => Math.min(150, 32 + l * 4),
         expMul: 1.15,
         gemMul: 1.05,
-        esBase: 2,
+        esBase: 1,
       },
     ],
   ];
@@ -1080,7 +1080,7 @@ export function rollMonthlyQuests(
       target,
       rewardExp: Math.max(35, Math.round((baseExp * pick.expMul) / 5) * 5),
       rewardGems: Math.max(20, Math.round((baseGems * pick.gemMul) / 5) * 5),
-      rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 6) : 0,
+      rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 10) : 0,
       claimed: false,
       difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
     };
@@ -1340,7 +1340,7 @@ export function rollSectCommission(
         targetFn: (l) => (l >= 9 ? 2 : 1),
         expMul: 1.15,
         gemMul: 1.1,
-        esBase: 1,
+        esBase: 0,
       },
       {
         kind: 'gather',
@@ -1373,7 +1373,7 @@ export function rollSectCommission(
         targetFn: (l) => 10 + Math.min(42, Math.floor(l * 1.65)),
         expMul: 1.15,
         gemMul: 1.1,
-        esBase: 1,
+        esBase: 0,
       },
     ],
     // Slot 4: Boss & Eternal Island
@@ -1419,7 +1419,7 @@ export function rollSectCommission(
         targetFn: (l) => (l >= 12 ? 2 : 1),
         expMul: 1.1,
         gemMul: 1.0,
-        esBase: 1,
+        esBase: 0,
       },
     ],
   ];
@@ -1432,7 +1432,7 @@ export function rollSectCommission(
   const target = pick.targetFn(lv);
   const rewardExp = Math.max(5, Math.round((scaleExp * pick.expMul) / 2) * 2);
   const rewardGems = Math.max(3, Math.round((scaleGems * pick.gemMul) / 2) * 2);
-  const rewardEs = pick.esBase > 0 ? pick.esBase + Math.floor(lv / 10) : 0;
+  const rewardEs = pick.esBase > 0 ? pick.esBase + Math.floor(lv / 15) : 0;
 
   return {
     id: `c_${slot}_${seq}`,

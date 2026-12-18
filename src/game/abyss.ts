@@ -205,7 +205,7 @@ export const ABYSS_MONSTERS: Record<AbyssMonsterKind, AbyssMonsterDef> = {
     atkRange: 2.25,
     atkCd: 1.85,
     baseScale: 1.78,
-    shardDrop: [14, 22],
+    shardDrop: [8, 14],
     trait: 'ปลดปล่อยคลื่นคราสวงกว้าง และกางม่านผนึกทุกช่วงเวลา',
     accentHex: 0xfbbf24,
   },
@@ -323,7 +323,7 @@ export const ABYSS_RELICS: readonly AbyssRelicDef[] = [
     perLvPct: 6,
     baseCost: 8,
     costStep: 5,
-    costGrowth: 1.18,
+    costGrowth: 1.12,
     formatBonus: (lv) => `ATK & ปราณ +${lv * 6}%`,
   },
   {
@@ -334,7 +334,7 @@ export const ABYSS_RELICS: readonly AbyssRelicDef[] = [
     perLvPct: 7,
     baseCost: 8,
     costStep: 5,
-    costGrowth: 1.18,
+    costGrowth: 1.12,
     formatBonus: (lv) => `HP & DEF +${lv * 7}%`,
   },
   {
@@ -345,7 +345,7 @@ export const ABYSS_RELICS: readonly AbyssRelicDef[] = [
     perLvPct: 8,
     baseCost: 10,
     costStep: 6,
-    costGrowth: 1.2,
+    costGrowth: 1.13,
     formatBonus: (lv) => `คริ +${Math.min(50, lv * 2.5).toFixed(lv % 2 ? 1 : 0)}% · ดาเมจคริ +${lv * 8}%`,
   },
   {
@@ -356,8 +356,8 @@ export const ABYSS_RELICS: readonly AbyssRelicDef[] = [
     perLvPct: 12,
     baseCost: 9,
     costStep: 5,
-    costGrowth: 1.17,
-    formatBonus: (lv) => `เหรียญ & ปราณ +${lv * 12}%`,
+    costGrowth: 1.11,
+    formatBonus: (lv) => `เหรียญ & แก่นอสูร +${lv * 12}%`,
   },
   {
     id: 'shard_resonance',
@@ -367,7 +367,7 @@ export const ABYSS_RELICS: readonly AbyssRelicDef[] = [
     perLvPct: 14,
     baseCost: 12,
     costStep: 7,
-    costGrowth: 1.22,
+    costGrowth: 1.13,
     formatBonus: (lv) => `ผลึกคราส +${lv * 14}%`,
   },
   {
@@ -378,7 +378,7 @@ export const ABYSS_RELICS: readonly AbyssRelicDef[] = [
     perLvPct: 12,
     baseCost: 9,
     costStep: 5,
-    costGrowth: 1.17,
+    costGrowth: 1.11,
     formatBonus: (lv) => `EXP +${lv * 12}%`,
   },
 ] as const;
@@ -386,7 +386,7 @@ export const ABYSS_RELICS: readonly AbyssRelicDef[] = [
 export function getAbyssRelicCost(id: AbyssRelicId, currentLv: number): number {
   const def = ABYSS_RELICS.find((r) => r.id === id) ?? ABYSS_RELICS[0];
   const lv = Math.max(0, Math.floor(currentLv));
-  return Math.max(1, Math.round((def.baseCost + lv * def.costStep) * Math.pow(def.costGrowth, Math.min(40, lv))));
+  return Math.max(1, Math.round((def.baseCost + lv * def.costStep) * Math.pow(def.costGrowth, Math.min(24, lv))));
 }
 
 export type AbyssExchangeId =
@@ -404,41 +404,46 @@ export interface AbyssExchangeDef {
   desc: (depth: number) => string;
 }
 
+export function getAbyssExchangeEssenceGain(depth: number): number {
+  const d = Math.max(1, Math.floor(depth || 1));
+  return Math.max(2, Math.round(2 + (d - 1) * 0.9));
+}
+
 export const ABYSS_EXCHANGES: readonly AbyssExchangeDef[] = [
   {
     id: 'spirit_essence',
-    name: 'หีบปราณคราส',
+    name: 'หีบแก่นอสูรคราส',
     icon: '🔮',
-    cost: 12,
-    desc: (d) => `รับ +${Math.round(450 * Math.pow(1.22, Math.max(0, d - 1))).toLocaleString('en')} ปราณวิญญาณ`,
+    cost: 16,
+    desc: (d) => `รับ +${getAbyssExchangeEssenceGain(d).toLocaleString('en')} แก่นอสูร`,
   },
   {
     id: 'star_stones',
     name: 'ศิลาดาราตกค้าง',
     icon: '⭐',
-    cost: 18,
-    desc: () => 'รับ +3 ศิลาดารา (ใช้อัปดาวอาวุธ/เกราะ)',
+    cost: 36,
+    desc: () => 'รับ +1 ศิลาดารา (ใช้อัปดาวอาวุธ/เกราะ)',
   },
   {
     id: 'luck_tokens',
     name: 'ยันต์เสริมดวงตีบวก',
     icon: '🧿',
-    cost: 22,
-    desc: () => 'รับ +3 ยันต์เสริมดวง (เพิ่มโอกาสตีบวก)',
+    cost: 26,
+    desc: () => 'รับ +1 ยันต์เสริมดวง (เพิ่มโอกาสตีบวก)',
   },
   {
     id: 'relic_gear',
     name: 'หีบศัสตราลึกลับ',
     icon: '🗡️',
-    cost: 38,
+    cost: 42,
     desc: () => 'สุ่มอาวุธ/เกราะระดับสูง (โอกาสระดับเซียน 26%)',
   },
   {
     id: 'lineage_scroll',
-    name: 'คัมภีร์เปลี่ยนสาย',
+    name: 'ยันต์เปลี่ยนสาย',
     icon: '📜',
     cost: 90,
-    desc: () => 'รับ +1 คัมภีร์เปลี่ยนสายพลัง',
+    desc: () => 'รับ +1 ยันต์เปลี่ยนสายพลัง',
   },
 ] as const;
 
@@ -529,7 +534,7 @@ export function computeAbyssEnemyStats(
   const hpScale = Math.pow(1.42, d - 1);
   const atkScale = Math.pow(1.29, d - 1);
   const defScale = Math.pow(1.25, d - 1);
-  const rewScale = Math.pow(1.26, d - 1);
+  const rewScale = Math.pow(1.2, d - 1);
 
   const lv = Math.max(1, Math.round(8 + (d - 1) * 7 + (def.isBoss ? 6 : gm.isElite ? 3 : 0)));
   const maxHp = Math.max(25, Math.round(145 * def.hpWeight * gm.hpMul * ph.hpMul * hpScale));
@@ -537,11 +542,19 @@ export function computeAbyssEnemyStats(
   const defense = Math.max(2, Math.round(14 * def.defWeight * gm.defMul * defScale));
   const cp = getEternalEnemyCp({ maxHp, atk, def: defense });
 
-  const bossRew = def.isBoss ? 6.5 : 1;
-  const exp = Math.max(12, Math.round(48 * bossRew * gm.rewardMul * ph.expMul * rewScale));
-  const coins = Math.max(4, Math.round(14 * bossRew * gm.rewardMul * ph.lootMul * rewScale));
-  const essence = Math.max(8, Math.round(28 * bossRew * gm.rewardMul * ph.lootMul * rewScale));
-  const shardDepthMul = 1 + (d - 1) * 0.14;
+  const bossRew = def.isBoss ? 6.0 : 1;
+  const exp = Math.max(8, Math.round(24 * bossRew * gm.rewardMul * ph.expMul * rewScale));
+  const coins = Math.max(3, Math.round(9 * bossRew * gm.rewardMul * ph.lootMul * rewScale));
+  const essence = def.isBoss
+    ? Math.max(2, Math.round((2.2 + (d - 1) * 1.1) * ph.lootMul))
+    : gm.grade === 'brutal'
+    ? Math.max(1, Math.round(0.9 * ph.lootMul * (1 + (d - 1) * 0.2)))
+    : gm.grade === 'fierce'
+    ? d >= 3 || ph.id !== 'dim'
+      ? Math.max(1, Math.round(0.45 * ph.lootMul * (1 + (d - 1) * 0.18)))
+      : 0
+    : 0;
+  const shardDepthMul = 1 + (d - 1) * 0.1;
   const shardMin = Math.max(1, Math.round(def.shardDrop[0] * gm.rewardMul * ph.shardMul * shardDepthMul));
   const shardMax = Math.max(shardMin, Math.round(def.shardDrop[1] * gm.rewardMul * ph.shardMul * shardDepthMul));
 

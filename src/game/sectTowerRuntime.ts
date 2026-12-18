@@ -1382,11 +1382,11 @@ export function handleTowerEnemyDefeatedHelper(
   }
 
   if (tgt.isBoss) {
-    if (Math.random() < 0.25) {
+    if (Math.random() < 0.12) {
       ctx.addEnhanceLuckTokens(1);
       ctx.pushTowerLog('🧿 บอสดรอปยันต์เสริมดวง +1 🧿', 'clear');
     }
-    if (Math.random() < 0.08) {
+    if (Math.random() < 0.03) {
       ctx.addLineageScrolls(1);
       ctx.towerRun.loot.scrolls = (ctx.towerRun.loot.scrolls || 0) + 1;
       ctx.pushTowerLog('📜 บอสดรอปยันต์เปลี่ยนสาย +1 📜', 'clear');
@@ -1394,7 +1394,7 @@ export function handleTowerEnemyDefeatedHelper(
     if (ctx.v !== 1 && ctx.cb.isTowerCloseVisible()) {
       ctx.cb.sfx('boss_kill');
     }
-  } else if (tgt.isElite && Math.random() < 0.02) {
+  } else if (tgt.isElite && Math.random() < 0.005) {
     ctx.addLineageScrolls(1);
     ctx.towerRun.loot.scrolls = (ctx.towerRun.loot.scrolls || 0) + 1;
     ctx.pushTowerLog('📜 เอลีทดรอปยันต์เปลี่ยนสาย +1 📜', 'clear');
@@ -3004,7 +3004,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
             else if (isChargeFinisher) ctx.cb.onShake(0.14);
           } else {
             ctx.emitCombatFx(d, rig, pv.x, pv.y, pv.z, fxTxTower, surfY, fxTzTower, strikeYawTower, pv.combo, fxCol, activeSkill, true, isTowerAirSwing);
-            if (activeSkill?.slot === 'ult') ctx.cb.onShake(0.16);
+            if (activeSkill?.slot === 'ult') ctx.cb.onShake(0.24);
             else if (activeSkill?.slot === 's2') ctx.cb.onShake(0.09);
             else if (activeSkill) ctx.cb.onShake(0.055);
             else if ((isManualTower && towerHitInReach) || pv.combo === 2 || pv.combo === 4 || pv.combo === 5) {

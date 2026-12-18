@@ -206,10 +206,10 @@ function randRange(min: number, max: number): number {
 export function getSkillDurationMul(ln: number, sk: LineageSkillDef | null | undefined): number {
   if (!sk) return 1;
   if (sk.slot === 'ult') {
-    if (ln === 4 || ln === 8) return 1.46;
-    if (ln === 1 || ln === 3 || ln === 5 || ln === 7 || ln === 10) return 1.54;
-    if (ln === 12) return 1.62;
-    return 1.64;
+    if (ln === 4 || ln === 8) return 1.62;
+    if (ln === 1 || ln === 3 || ln === 5 || ln === 7 || ln === 10) return 1.7;
+    if (ln === 12) return 1.78;
+    return 1.8;
   }
   if (sk.slot === 's2') return ln === 2 || ln === 3 || ln === 6 || ln === 9 || ln === 12 ? 1.18 : 1.12;
   return 0.98;
@@ -628,13 +628,13 @@ export function stepManualCombatBrain(params: ManualCombatBrainParams): void {
       mc.aimYaw = aimTargetYaw;
       onAimLocked?.(aimTargetYaw);
       if (allowJumpHop && sk.slot === 'ult' && !isAirborne && (actor.jumpT || 0) <= 0.05) {
-        actor.jumpDur = Math.max(0.78, Math.min(1.12, phaseSpec.totalDur * 1.1));
+        actor.jumpDur = Math.max(0.86, Math.min(1.22, phaseSpec.totalDur * 1.12));
         actor.jumpT = actor.jumpDur;
-        actor.jumpH = 0.84;
+        actor.jumpH = 1.04;
         actor.jumpType = 'slam';
         if (env.visible && !env.far) {
-          env.fx.jumpWind(posX, surfaceY + 0.04, posZ, 0xe4f7ff, 0.54, 'takeoff');
-          env.sfx('jump', posX, posZ, { vol: 0.48 });
+          env.fx.jumpWind(posX, surfaceY + 0.04, posZ, 0xe4f7ff, 0.72, 'takeoff');
+          env.sfx('jump', posX, posZ, { vol: 0.56 });
         }
       }
       if (env.visible && !env.far) {
@@ -643,15 +643,15 @@ export function stepManualCombatBrain(params: ManualCombatBrainParams): void {
           getWeaponFxColor(d) ??
           fallbackAuraColor ??
           (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-        env.fx.flash(posX, surfaceY + 0.52, posZ, auraCol, sk.slot === 'ult' ? 0.85 : 0.52, 0.2);
+        env.fx.flash(posX, surfaceY + 0.58, posZ, auraCol, sk.slot === 'ult' ? 1.15 : 0.52, 0.24);
         env.sfx(getLineageSkillSfx(d.ln), posX, posZ, {
-          vol: 0.78,
-          pitch: sk.slot === 'ult' ? 0.92 : 1.08,
+          vol: 0.84,
+          pitch: sk.slot === 'ult' ? 0.88 : 1.08,
         });
         if (sk.slot === 'ult') {
-          const auraDur = Math.max(1.28, actor.swt + 0.55);
+          const auraDur = Math.max(1.48, actor.swt + 0.65);
           env.fx.ultimateAura(posX, surfaceY, posZ, auraCol, 'ult', aimTargetYaw, auraDur, `u:${vsIdx}`);
-          env.sfx('charge_ready', posX, posZ, { vol: 0.74, pitch: 1.08 });
+          env.sfx('charge_ready', posX, posZ, { vol: 0.82, pitch: 1.04 });
         }
       }
       v.atkMove = {
@@ -1080,16 +1080,16 @@ export function stepAiCombatBrain(params: AiCombatBrainParams): void {
     }
 
     if (allowJumpHop && (actor.jumpT || 0) <= 0.06 && activeSkill?.slot === 'ult') {
-      const jDur = Math.max(0.84, Math.min(1.22, actor.swt * 1.15));
+      const jDur = Math.max(0.92, Math.min(1.32, actor.swt * 1.16));
       actor.jumpDur = jDur;
       actor.jumpT = jDur;
-      actor.jumpH = 0.88;
+      actor.jumpH = 1.06;
       actor.jumpType = 'slam';
       onUltJump?.();
       if (env.visible && !env.far) {
         const col = fallbackAuraColor ?? (d.ln >= 0 ? LN[d.ln].c : 0xe4f7ff);
-        env.fx.jumpWind(posX, surfaceY + 0.04, posZ, col, 0.56, 'takeoff');
-        env.sfx('jump', posX, posZ, { vol: 0.62 });
+        env.fx.jumpWind(posX, surfaceY + 0.04, posZ, col, 0.74, 'takeoff');
+        env.sfx('jump', posX, posZ, { vol: 0.66 });
       }
     }
 
@@ -1108,9 +1108,9 @@ export function stepAiCombatBrain(params: AiCombatBrainParams): void {
         getWeaponFxColor(d) ??
         fallbackAuraColor ??
         (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-      const auraDur = Math.max(1.28, actor.swt + 0.55);
+      const auraDur = Math.max(1.48, actor.swt + 0.65);
       env.fx.ultimateAura(posX, surfaceY, posZ, auraCol, 'ult', aimTargetYaw, auraDur, `u:${vsIdx}`);
-      env.sfx('charge_ready', posX, posZ, { vol: 0.74, pitch: 1.08 });
+      env.sfx('charge_ready', posX, posZ, { vol: 0.82, pitch: 1.04 });
     }
 
     v.atkMove = {

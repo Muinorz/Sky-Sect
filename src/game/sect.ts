@@ -24,16 +24,13 @@ import {
   MV,
   NB,
   PROCESSING_RECIPE_MAP,
-  PROCESSING_RECIPES,
   RECRUIT_PITY_IMMORTAL,
   rollDiscipleGrade,
   rollDisciplePersonalQuest,
-  SHOP_CATEGORY_ORDER,
   SKILL_UNLOCK_LVS,
   TC,
   TN,
   TOTAL_LINEAGE_COUNT,
-  TRAVELING_MERCHANTS,
   WORKER_SPECIALTIES,
   ZCOLS,
   zoneLvRange,
@@ -93,12 +90,33 @@ import {
   type GearVaultContext,
 } from './sectGearVault';
 import {
-  buildIndustryOverviewData,
-  buildMerchantVisitPurchase,
   createDefaultIndustryState,
   normalizeIndustryState,
-  pickAutoIndustryRecipe,
 } from './sectIndustry';
+import {
+  ascendSectGearHelper,
+  enhanceSectGearHelper,
+  type SectEnhanceRuntimeContext,
+} from './sectEnhanceRuntime';
+import {
+  cancelProcessingJobHelper,
+  getActiveWarehouseJobsHelper,
+  getAutoProcessReserveHelper,
+  getFarmGrowthBonusHelper,
+  getIndustryOverviewHelper,
+  getMerchantBatchCapHelper,
+  getMerchantVisitIntervalHelper,
+  getProcessingSpeedMultHelper,
+  getRawStock,
+  getShopCategoryCapHelper,
+  getWarehouseSlotsHelper,
+  queueProcessingRecipeHelper,
+  removeManualQueueAtHelper,
+  tickIndustryHelper,
+  toggleIndustryAutoHelper,
+  toggleShopCategoryHelper,
+  type SectIndustryRuntimeContext,
+} from './sectIndustryRuntime';
 import {
   computeProsperityInfo,
   computeSectClaimableCount,
@@ -260,19 +278,10 @@ import {
   normalizeAbyssState,
 } from './abyss';
 import {
-  ENHANCE_MAX_STARS,
-  ENHANCE_STEP_MAX,
-  canAscendEnhanceStar,
-  computeEnhanceSuccessRates,
   ensureSectEnhanceState,
   getArmorEnhanceBonus,
-  getAscendStarCost,
-  getEnhanceCost,
-  getEnhanceLevel,
-  getEnhanceStars,
   getSpentStarStonesForStars,
   getWeaponEnhanceBonus,
-  isEnhanceAtMax,
 } from './enhance';
 import type { SfxKey, SfxOptions } from './audio';
 import { computeTwoHandCarryPose, solveDiscipleLeftHandOnWeapon } from './armPose';
@@ -321,7 +330,6 @@ import type {
   LineageCeremonySnapshot,
   LineageSkillDef,
   PendingRecruitEntry,
-  ProcessingRecipe,
   RawResourceKey,
   RecruitBoardState,
   RecruitCandidate,
@@ -828,9 +836,15 @@ export class SectSystem {
       const spentStones =
         getSpentStarStonesForStars(this.st.enhance.weaponStars) +
         getSpentStarStonesForStars(this.st.enhance.armorStars);
-      this.st.enhance.starStones = Math.max(0, earnedStones - spentStones);
+      const baseLegitStones = Math.max(0, earnedStones - spentStones);
+      const abyssBonusCap = Math.min(10, Math.floor((this.st.abyss?.chestsOpened || 0) * 0.4));
+      this.st.enhance.starStones = Math.max(
+        baseLegitStones,
+        Math.min(this.st.enhance.starStones, baseLegitStones + abyssBonusCap)
+      );
       this.st.enhance.starStonesBalancedV1 = true;
     }
+    this.st.es = Math.max(0, Math.round(this.st.es || 0));
     for (const d of this.st.dis || []) {
       if (!d) continue;
       const mhp = this.maxHpOf(d);
@@ -1146,7 +1160,7 @@ export class SectSystem {
       const x = Math.min(i, 3);
       const n = Math.max(0, i - 3);
       this.IS[i].gv = [3.5, 7, 13, 24][x] * Math.pow(1.5, n);
-      this.IS[i].ess = [2, 5, 12, 30][x] * Math.pow(1.85, n);
+      this.IS[i].ess = Math.round([1, 3, 7, 15][x] * Math.pow(1.55, n));
       this.IS[i].co = [24, 52, 105, 210][x] * Math.pow(1.65, n);
       this.st.m[i] = 1;
       this.st.k[i] = 0;
@@ -4031,270 +4045,33 @@ export class SectSystem {
     return next;
   }
 
+  private getEnhanceRuntimeCtx(): SectEnhanceRuntimeContext {
+    return {
+      enhance: this.getEnhanceState(),
+      villagers: this.world.vs,
+      smithyLv: this.BL(38),
+      getGems: () => this.cb.getGems(),
+      addGems: (delta) => this.cb.addGems(delta),
+      maxHpOf: (d) => this.maxHpOf(d),
+      toast: (msg) => this.cb.toast(msg),
+      sfx: (key) => this.cb.sfx(key),
+      onUiSync: () => this.cb.onUiSync(),
+    };
+  }
+
   public enhanceSectGear(
     target: EnhanceTarget,
     requestedLuckTokens = 0,
     opts?: { silentFeedback?: boolean }
   ): EnhanceAttemptResult {
-    const enh = this.getEnhanceState();
-    const prevLv = getEnhanceLevel(enh, target);
-    const prevStars = getEnhanceStars(enh, target);
-    const label = target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
-
-    if (isEnhanceAtMax(prevLv, prevStars)) {
-      this.cb.toast(`✨ ตีบวก${label}ทั้งสำนักถึงระดับสูงสุด ${ENHANCE_MAX_STARS}★ +${ENHANCE_STEP_MAX} แล้ว`);
-      return {
-        ok: false,
-        reason: 'max',
-        target,
-        success: false,
-        prevLv,
-        newLv: prevLv,
-        prevStars,
-        newStars: prevStars,
-        costCoins: 0,
-        usedTokens: 0,
-        totalRatePct: 0,
-        rolledPct: 0,
-      };
-    }
-
-    if (canAscendEnhanceStar(prevLv, prevStars)) {
-      this.cb.toast(
-        `⭐ ${label}ครบ +${ENHANCE_STEP_MAX} แล้ว! กดอัพเกรดดาวขึ้น ${prevStars + 1}★ เพื่อเริ่มตีบวก +1 ใหม่`
-      );
-      return {
-        ok: false,
-        reason: 'need_ascend',
-        target,
-        success: false,
-        prevLv,
-        newLv: prevLv,
-        prevStars,
-        newStars: prevStars,
-        costCoins: 0,
-        usedTokens: 0,
-        totalRatePct: 0,
-        rolledPct: 0,
-      };
-    }
-
-    const costCoins = getEnhanceCost(target, prevLv, prevStars);
-    if (this.cb.getGems() < costCoins) {
-      this.cb.toast(`🪙 เหรียญสำนักไม่พอ (ต้องใช้ ${costCoins.toLocaleString('en')} 🪙)`);
-      return {
-        ok: false,
-        reason: 'coins',
-        target,
-        success: false,
-        prevLv,
-        newLv: prevLv,
-        prevStars,
-        newStars: prevStars,
-        costCoins,
-        usedTokens: 0,
-        totalRatePct: 0,
-        rolledPct: 0,
-      };
-    }
-
-    const oldMaxHp = new Map<VillagerEntity, number>();
-    if (target === 'armor') {
-      for (const v of this.world.vs) {
-        if (!v.wk && v.sx) {
-          oldMaxHp.set(v, this.maxHpOf(v.sx));
-        }
-      }
-    }
-
-    const rates = computeEnhanceSuccessRates({
-      currentLv: prevLv,
-      currentStars: prevStars,
-      smithyBuildingLv: this.BL(38),
-      requestedTokens: requestedLuckTokens,
-      ownedTokens: enh.luckTokens,
-    });
-
-    this.cb.addGems(-costCoins);
-    enh.luckTokens = Math.max(0, enh.luckTokens - rates.usedTokens);
-    enh.attempts = (enh.attempts || 0) + 1;
-    enh.totalCoinsSpent = (enh.totalCoinsSpent || 0) + costCoins;
-
-    const rolledPct = Math.random() * 100;
-    const success = rolledPct < rates.totalRate;
-    let newLv = prevLv;
-
-    if (success) {
-      newLv = prevLv + 1;
-      if (target === 'weapon') enh.weaponLv = newLv;
-      else enh.armorLv = newLv;
-      enh.successes = (enh.successes || 0) + 1;
-
-      if (target === 'armor') {
-        for (const [v, prevMhp] of oldMaxHp.entries()) {
-          if (!v.sx) continue;
-          const nextMhp = this.maxHpOf(v.sx);
-          if (!v.sx.ko && v.sx.st !== 'heal') {
-            v.sx.hp = Math.min(nextMhp, v.sx.hp + Math.max(0, nextMhp - prevMhp));
-          }
-        }
-      }
-
-      if (!opts?.silentFeedback) {
-        this.cb.sfx(newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
-        const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
-        this.cb.toast(`🔨 ตีบวก${label}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${newLv}`);
-      }
-    } else {
-      if (!opts?.silentFeedback) {
-        this.cb.sfx('guard_break');
-        const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
-        this.cb.toast(`💨 ตีบวก${label}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${prevLv})`);
-      }
-    }
-
-    this.cb.onUiSync();
-    return {
-      ok: true,
-      target,
-      success,
-      prevLv,
-      newLv,
-      prevStars,
-      newStars: prevStars,
-      costCoins,
-      usedTokens: rates.usedTokens,
-      totalRatePct: rates.totalRate,
-      rolledPct,
-    };
+    return enhanceSectGearHelper(this.getEnhanceRuntimeCtx(), target, requestedLuckTokens, opts);
   }
 
   public ascendSectGear(
     target: EnhanceTarget,
     opts?: { silentFeedback?: boolean }
   ): EnhanceAttemptResult {
-    const enh = this.getEnhanceState();
-    const prevLv = getEnhanceLevel(enh, target);
-    const prevStars = getEnhanceStars(enh, target);
-    const label = target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
-
-    if (!canAscendEnhanceStar(prevLv, prevStars)) {
-      const atMax = isEnhanceAtMax(prevLv, prevStars);
-      if (atMax) {
-        this.cb.toast(`✨ ${label}ทั้งสำนักถึงขีดสุด ${ENHANCE_MAX_STARS}★ +${ENHANCE_STEP_MAX} แล้ว`);
-      } else {
-        this.cb.toast(`🔨 ต้องตีบวก${label}ให้ครบ +${ENHANCE_STEP_MAX} ก่อน จึงจะอัพเกรดดาวได้`);
-      }
-      return {
-        ok: false,
-        reason: atMax ? 'max' : 'need_ascend',
-        target,
-        success: false,
-        prevLv,
-        newLv: prevLv,
-        prevStars,
-        newStars: prevStars,
-        costCoins: 0,
-        usedTokens: 0,
-        totalRatePct: 0,
-        rolledPct: 0,
-      };
-    }
-
-    const { stones, coins } = getAscendStarCost(target, prevStars);
-    if ((enh.starStones || 0) < stones) {
-      this.cb.toast(`🌟 ศิลาดาราไม่พอ (ต้องการ ${stones} 🌟 · หาได้จากการเลื่อนเลเวลสำนัก)`);
-      return {
-        ok: false,
-        reason: 'stones',
-        target,
-        success: false,
-        prevLv,
-        newLv: prevLv,
-        prevStars,
-        newStars: prevStars,
-        costCoins: coins,
-        usedStones: 0,
-        usedTokens: 0,
-        totalRatePct: 100,
-        rolledPct: 0,
-      };
-    }
-    if (this.cb.getGems() < coins) {
-      this.cb.toast(`🪙 เหรียญสำนักไม่พอ (ต้องใช้ ${coins.toLocaleString('en')} 🪙)`);
-      return {
-        ok: false,
-        reason: 'coins',
-        target,
-        success: false,
-        prevLv,
-        newLv: prevLv,
-        prevStars,
-        newStars: prevStars,
-        costCoins: coins,
-        usedStones: 0,
-        usedTokens: 0,
-        totalRatePct: 100,
-        rolledPct: 0,
-      };
-    }
-
-    const oldMaxHp = new Map<VillagerEntity, number>();
-    if (target === 'armor') {
-      for (const v of this.world.vs) {
-        if (!v.wk && v.sx) {
-          oldMaxHp.set(v, this.maxHpOf(v.sx));
-        }
-      }
-    }
-
-    this.cb.addGems(-coins);
-    enh.starStones = Math.max(0, (enh.starStones || 0) - stones);
-    enh.attempts = (enh.attempts || 0) + 1;
-    enh.successes = (enh.successes || 0) + 1;
-    enh.totalCoinsSpent = (enh.totalCoinsSpent || 0) + coins;
-
-    const newStars = prevStars + 1;
-    const newLv = 1;
-    if (target === 'weapon') {
-      enh.weaponStars = newStars;
-      enh.weaponLv = newLv;
-    } else {
-      enh.armorStars = newStars;
-      enh.armorLv = newLv;
-    }
-
-    if (target === 'armor') {
-      for (const [v, prevMhp] of oldMaxHp.entries()) {
-        if (!v.sx) continue;
-        const nextMhp = this.maxHpOf(v.sx);
-        if (!v.sx.ko && v.sx.st !== 'heal') {
-          v.sx.hp = Math.min(nextMhp, v.sx.hp + Math.max(0, nextMhp - prevMhp));
-        }
-      }
-    }
-
-    if (!opts?.silentFeedback) {
-      this.cb.sfx('awaken');
-      this.cb.toast(`🌟 อัพเกรด${label}ขึ้นระดับ ${newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
-    }
-    this.cb.onUiSync();
-
-    return {
-      ok: true,
-      target,
-      success: true,
-      isAscend: true,
-      prevLv,
-      newLv,
-      prevStars,
-      newStars,
-      costCoins: coins,
-      usedStones: stones,
-      usedTokens: 0,
-      totalRatePct: 100,
-      rolledPct: 0,
-    };
+    return ascendSectGearHelper(this.getEnhanceRuntimeCtx(), target, opts);
   }
 
   private getGearVaultCtx(): GearVaultContext {
@@ -4455,7 +4232,7 @@ export class SectSystem {
       mhp: 3400 * Math.pow(2.3, i),
       matk: 62 * Math.pow(2.02, i),
       gv: [3.5, 7, 13, 24][x] * Math.pow(1.5, n) * this.WTF(),
-      ess: [2, 5, 12, 30][x] * Math.pow(1.85, n) * this.WTF(),
+      ess: Math.round([1, 3, 7, 15][x] * Math.pow(1.55, n) * this.WTF()),
       co: [24, 52, 105, 210][x] * Math.pow(1.65, n) * this.WTF(),
       u: [0, 5, 20, 60][x] * Math.pow(2, n),
       c: ZCOLS[i % ZCOLS.length],
@@ -4553,7 +4330,7 @@ export class SectSystem {
     for (let i = 0; i < this.IS.length; i++) {
       this.st.m[i] *= 1.85;
       this.IS[i].gv *= 2;
-      this.IS[i].ess *= 2;
+      this.IS[i].ess = Math.round(this.IS[i].ess * 2);
       this.IS[i].co *= 2;
       this.bossHP[i].forEach((b) => {
         b.hp = this.IS[i].hp * this.st.m[i];
@@ -4728,7 +4505,7 @@ export class SectSystem {
           food: 2,
         };
         for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
-          const have = this.getRawStock(rk);
+          const have = getRawStock(this.world, rk);
           if (have < amt) {
             const nt = nodeMap[rk];
             deficits[nt] = (deficits[nt] || 0) + (amt - have);
@@ -10505,7 +10282,8 @@ export class SectSystem {
   }
 
   private handleBossDefeated(i: number): void {
-    this.st.es += this.IS[i].ess;
+    const bossEss = Math.max(1, Math.round(this.IS[i].ess));
+    this.st.es += bossEss;
     this.cb.addGems(this.IS[i].co * this.gmul());
     this.st.m[i] = Math.min(8, this.st.m[i] * 1.04);
     this.st.k[i]++;
@@ -10547,11 +10325,11 @@ export class SectSystem {
     }
     const dropTxt = dropSummaries.join(', ');
 
-    const luckDropChance = Math.min(0.65, 0.28 + i * 0.08 + (this.st.wt || 0) * 0.08);
+    const luckDropChance = Math.min(0.38, 0.14 + i * 0.05 + (this.st.wt || 0) * 0.05);
     const luckDrop = Math.random() < luckDropChance ? 1 : 0;
     if (luckDrop > 0) this.addEnhanceLuckTokens(luckDrop);
 
-    const scrollDropChance = Math.min(0.22, 0.08 + i * 0.02 + (this.st.wt || 0) * 0.02);
+    const scrollDropChance = Math.min(0.12, 0.04 + i * 0.015 + (this.st.wt || 0) * 0.015);
     const scrollDrop = Math.random() < scrollDropChance ? 1 : 0;
     if (scrollDrop > 0) this.addLineageScrolls(scrollDrop);
 
@@ -10575,13 +10353,13 @@ export class SectSystem {
         this.cb.pop(
           this.IS[i].p[0],
           this.IS[i].p[2],
-          bonusParts.length > 0 ? bonusParts.join(' · ') : `🔮 +${this.IS[i].ess} แก่นอสูร`
+          bonusParts.length > 0 ? bonusParts.join(' · ') : `🔮 +${bossEss} แก่นอสูร`
         );
       }
     }
     this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n}${scrollTagSep}${luckTagSep} · 🎁 ${dropTxt}`);
     this.cb.tk(
-      `🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮${scrollTagPop}${luckTagPop} · 🎁 ${dropTxt}`,
+      `🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${bossEss}🔮${scrollTagPop}${luckTagPop} · 🎁 ${dropTxt}`,
       i
     );
     this.bossHP[i].forEach((b) => (b.rs = getBossRespawnSec(i)));
@@ -13915,9 +13693,14 @@ export class SectSystem {
                 };
                 const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
                 if (renderSectRig) {
-                  this.world.fx.flash(pm.x, pm.y + 0.52, pm.z, auraCol, sk.slot === 'ult' ? 0.85 : 0.48, 0.18);
+                  this.world.fx.flash(pm.x, pm.y + 0.52, pm.z, auraCol, sk.slot === 'ult' ? 1.15 : 0.48, 0.22);
                   this.cb.sfx(this.getLineageSkillSfx(d.ln), pm.x, pm.z, { vol: 0.78, pitch: sk.slot === 'ult' ? 0.92 : 1.08 });
                   if (sk.slot === 'ult') {
+                    if (!inAirM && (a.jumpT || 0) <= 0.05) {
+                      a.jumpT = 0.76;
+                      a.jumpDur = 0.76;
+                      a.jumpH = 0.68;
+                    }
                     this.world.fx.ultimateAura(
                       pm.x,
                       pm.y,
@@ -13925,7 +13708,7 @@ export class SectSystem {
                       auraCol,
                       'ult',
                       mcSect.aimYaw,
-                      Math.max(0.9, a.swt + 0.3),
+                      Math.max(1.38, a.swt + 0.55),
                       `u:${homeIdx}`
                     );
                     this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.72, pitch: 1.08 });
@@ -14472,7 +14255,7 @@ export class SectSystem {
                     else if (isChargeFinisherM) this.cb.onShake(0.13);
                   } else {
                     this.emitCombatFx(d, a, pm.x, pm.y, pm.z, txHit, pm.y + 0.08, tzHit, yawHit, a.combo || 0, col, a.pendingSkill, false, isSectAirSwing);
-                    if (a.pendingSkill?.slot === 'ult') this.cb.onShake(0.16);
+                    if (a.pendingSkill?.slot === 'ult') this.cb.onShake(0.24);
                     else if (a.pendingSkill?.slot === 's2') this.cb.onShake(0.09);
                     else if (a.pendingSkill) this.cb.onShake(0.055);
                     else if (hitDummy || a.combo === 2 || a.combo === 4 || a.combo === 5) {
@@ -16246,7 +16029,7 @@ export class SectSystem {
                   this.cb.dmg(p.x, p.y + 1.1, p.z, `⚡ ${v.atkMove.name}`, 'skill');
                 }
                 if (activeSk?.slot === 'ult') {
-                  this.cb.onShake(0.16);
+                  this.cb.onShake(0.24);
                 } else if (activeSk?.slot === 's2') {
                   this.cb.onShake(0.09);
                 } else if (activeSk) {
@@ -17801,414 +17584,82 @@ export class SectSystem {
     return cur;
   }
 
+  private getIndustryRuntimeCtx(): SectIndustryRuntimeContext {
+    return {
+      world: this.world,
+      viewMode: this.v,
+      isFar: Boolean(this.FAR),
+      fz: this.fz,
+      ensureIndustryState: () => this.ensureIndustryState(),
+      getBuildingLv: (t) => this.BL(t),
+      findBuilding: (t) => this.Bf(t),
+      getSectWorkBonus: () => this.getSectLevelBuffs().workBonus,
+      addGems: (delta) => this.cb.addGems(delta),
+      pop: (x, z, msg) => this.cb.pop(x, z, msg),
+      toast: (msg) => this.cb.toast(msg),
+      tk: (msg, zoneIdx) => this.cb.tk(msg, zoneIdx),
+      sfx: (key, x, z, opts) => this.cb.sfx(key, x, z, opts),
+      onUiSync: () => this.cb.onUiSync(),
+    };
+  }
+
   public getFarmGrowthBonus(): number {
-    const farmLv = this.BL(35);
-    return (this.fz > 0 ? 1.85 : 1) * (1 + 0.08 * Math.max(0, farmLv - 1));
+    return getFarmGrowthBonusHelper(this.getIndustryRuntimeCtx());
   }
 
   public getWarehouseSlots(): number {
-    const whLv = this.BL(4);
-    if (whLv <= 0) return 0;
-    return Math.min(4, 2 + Math.floor((whLv - 1) / 2));
+    return getWarehouseSlotsHelper(this.getIndustryRuntimeCtx());
   }
 
   public getShopCategoryCap(): number {
-    const mktLv = Math.max(1, this.BL(36));
-    return 8 + 4 * mktLv;
+    return getShopCategoryCapHelper(this.getIndustryRuntimeCtx());
   }
 
   public getAutoProcessReserve(): number {
-    const capR = Math.max(60, this.world.capR || 90);
-    return Math.max(8, Math.min(28, Math.round(capR * 0.16)));
+    return getAutoProcessReserveHelper(this.getIndustryRuntimeCtx());
   }
 
   public getMerchantVisitInterval(mktLv = this.BL(36)): number {
-    return Math.max(24, 42 - Math.min(18, Math.max(0, mktLv - 1) * 3));
+    return getMerchantVisitIntervalHelper(mktLv);
   }
 
   public getMerchantBatchCap(mktLv = this.BL(36)): number {
-    return 14 + 6 * Math.max(1, mktLv);
-  }
-
-  private getMerchantSellMultiplier(mktLv = this.BL(36)): number {
-    return 1 + 0.10 * Math.max(0, mktLv - 1);
-  }
-
-  private getRawStock(rk: RawResourceKey): number {
-    if (rk === 'wood') return Math.floor(this.world.wood);
-    if (rk === 'stone') return Math.floor(this.world.stone);
-    if (rk === 'dirt') return Math.floor(this.world.dirt);
-    if (rk === 'water') return Math.floor(this.world.water);
-    return Math.floor(this.world.food);
-  }
-
-  private canAffordRecipeInputs(rec: ProcessingRecipe): boolean {
-    for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
-      if (this.getRawStock(rk) < amt) return false;
-    }
-    return true;
-  }
-
-  private canAffordAutoRecipeInputs(rec: ProcessingRecipe): boolean {
-    const reserve = this.getAutoProcessReserve();
-    for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
-      const floor = rk === 'food' ? 0 : reserve;
-      if (this.getRawStock(rk) - amt < floor) return false;
-    }
-    return true;
-  }
-
-  private spendRecipeInputs(rec: ProcessingRecipe): void {
-    for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
-      if (rk === 'wood') this.world.wood = Math.max(0, this.world.wood - amt);
-      else if (rk === 'stone') this.world.stone = Math.max(0, this.world.stone - amt);
-      else if (rk === 'dirt') this.world.dirt = Math.max(0, this.world.dirt - amt);
-      else if (rk === 'water') this.world.water = Math.max(0, this.world.water - amt);
-      else if (rk === 'food') this.world.food = Math.max(0, this.world.food - amt);
-    }
-  }
-
-  private refundRecipeInputs(rec: ProcessingRecipe): void {
-    for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
-      if (rk === 'wood') this.world.wood = Math.min(this.world.capR, this.world.wood + amt);
-      else if (rk === 'stone') this.world.stone = Math.min(this.world.capR, this.world.stone + amt);
-      else if (rk === 'dirt') this.world.dirt = Math.min(this.world.capR, this.world.dirt + amt);
-      else if (rk === 'water') this.world.water = Math.min(this.world.capR, this.world.water + amt);
-      else if (rk === 'food') this.world.food += amt;
-    }
+    return getMerchantBatchCapHelper(mktLv);
   }
 
   public getProcessingSpeedMult(): number {
-    const whLv = Math.max(1, this.BL(4));
-    const arrivedWorkers = this.world.vs.filter((v) => v.proc && !v._mv).length;
-    const anyWorkers = this.world.vs.filter((v) => v.proc).length;
-    const homeStewards = this.world.vs.filter(
-      (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko
-    ).length;
-    const sectWorkBonus = this.getSectLevelBuffs().workBonus;
-    const workerMult =
-      1 +
-      Math.min(1.05, arrivedWorkers * 0.35) +
-      (arrivedWorkers === 0 && anyWorkers > 0 ? 0.1 : 0);
-    return (
-      (1 + 0.14 * Math.max(0, whLv - 1)) *
-      workerMult *
-      (1 + Math.min(0.36, homeStewards * 0.12)) *
-      (1 + sectWorkBonus)
-    );
-  }
-
-  private startJobInFreeSlot(
-    ind: SectIndustryState,
-    maxSlots: number,
-    rec: ProcessingRecipe,
-    autoStarted = false
-  ): boolean {
-    const used = new Set(ind.jobs.map((j) => j.slotIdx));
-    let freeSlot = -1;
-    for (let s = 0; s < maxSlots; s++) {
-      if (!used.has(s)) {
-        freeSlot = s;
-        break;
-      }
-    }
-    if (freeSlot < 0) return false;
-    this.spendRecipeInputs(rec);
-    ind.jobs.push({
-      slotIdx: freeSlot,
-      recipeId: rec.id,
-      elapsedSec: 0,
-      totalSec: rec.durationSec,
-      autoStarted,
-    });
-    return true;
-  }
-
-  private completeMerchantPurchase(): void {
-    const ind = this.ensureIndustryState();
-    const mktB = this.Bf(36) || this.Bf(4);
-    const mktLv = this.BL(36);
-    const sale = buildMerchantVisitPurchase({
-      ind,
-      mktBonus: this.getMerchantSellMultiplier(mktLv),
-      batchCap: this.getMerchantBatchCap(mktLv),
-      worldTime: this.world.time,
-    });
-    if (!sale) {
-      if (mktB && this.v === 0) {
-        this.cb.pop(mktB.x, mktB.z, '😅 สินค้าหมดชั้น!');
-      }
-      return;
-    }
-
-    const { items, totalQty, totalCoins, receipt } = sale;
-    this.cb.addGems(totalCoins);
-    ind.totalSoldItems += totalQty;
-    ind.totalSoldCoins += totalCoins;
-    ind.merchant.boughtThisVisit = true;
-    ind.merchant.lastReceipt = receipt;
-    ind.merchant.history = [receipt, ...ind.merchant.history].slice(0, 8);
-
-    const summaryTxt = items
-      .slice(0, 2)
-      .map((it) => `${it.icon}${it.name}×${it.qty}`)
-      .join(' ');
-    const extraTxt = items.length > 2 ? ` +${items.length - 2} อย่าง` : '';
-    if (mktB && this.v === 0) {
-      this.cb.pop(mktB.x, mktB.z, `🪙+${totalCoins} (ขาย ${totalQty} ชิ้น)`);
-      if (this.world.sectIslandVisible && !this.FAR) {
-        this.world.fx.burst(mktB.x, 0.55, mktB.z, 0xffd23a, 10, 1.4, 0.08);
-      }
-      this.cb.sfx('coin', mktB.x, mktB.z, { vol: 0.72 });
-    }
-    this.cb.toast(`🧳 ${ind.merchant.merchantName} เหมาซื้อ ${summaryTxt}${extraTxt} (+🪙${totalCoins})`);
-    this.cb.tk(`🧳 ${ind.merchant.merchantName} แวะร้านค้าซื้อ ${totalQty} ชิ้น (+🪙${totalCoins})`, -1);
+    return getProcessingSpeedMultHelper(this.getIndustryRuntimeCtx());
   }
 
   private tickIndustry(): void {
-    const ind = this.ensureIndustryState();
-    const maxSlots = this.getWarehouseSlots();
-    const speed = this.getProcessingSpeedMult();
-
-    if (maxSlots > 0 && ind.jobs.length > 0) {
-      for (let i = ind.jobs.length - 1; i >= 0; i--) {
-        const job = ind.jobs[i];
-        job.elapsedSec += speed;
-        if (job.elapsedSec >= job.totalSec) {
-          const rec = PROCESSING_RECIPE_MAP[job.recipeId];
-          ind.jobs.splice(i, 1);
-          if (rec) {
-            ind.stock[rec.id] = (ind.stock[rec.id] || 0) + 1;
-            ind.totalProcessed += 1;
-            const wh = this.Bf(4);
-            if (wh && this.v === 0) {
-              this.cb.pop(wh.x, wh.z, `${rec.icon} ${rec.name} +1`);
-              if (this.world.sectIslandVisible && !this.FAR) {
-                this.world.fx.burst(wh.x, 0.42, wh.z, 0xffe08a, 5, 0.9, 0.06);
-              }
-            }
-          }
-        }
-      }
-    }
-
-    const catCap = this.getShopCategoryCap();
-    if (maxSlots > 0 && ind.jobs.length < maxSlots) {
-      for (let qi = 0; qi < ind.manualQueue.length && ind.jobs.length < maxSlots; ) {
-        const recId = ind.manualQueue[qi];
-        const rec = PROCESSING_RECIPE_MAP[recId];
-        if (!rec) {
-          ind.manualQueue.splice(qi, 1);
-          continue;
-        }
-        if (this.canAffordRecipeInputs(rec) && this.startJobInFreeSlot(ind, maxSlots, rec, false)) {
-          ind.manualQueue.splice(qi, 1);
-        } else {
-          qi++;
-        }
-      }
-
-      if (ind.autoProcess) {
-        const whLv = Math.max(1, this.BL(4));
-        const reserve = this.getAutoProcessReserve();
-        let guard = 0;
-        while (ind.jobs.length < maxSlots && guard < 8) {
-          guard++;
-          const nextRec = pickAutoIndustryRecipe({
-            ind,
-            catCap,
-            whLv,
-            reserve,
-            capR: this.world.capR,
-            getRawStock: (rk) => this.getRawStock(rk),
-            canAffordAuto: (rec) => this.canAffordAutoRecipeInputs(rec),
-          });
-          if (!nextRec) break;
-          if (!this.startJobInFreeSlot(ind, maxSlots, nextRec, true)) break;
-        }
-      }
-    }
-
-    const mktLv = this.BL(36);
-    const visitInterval = this.getMerchantVisitInterval(mktLv);
-    const totalCap = catCap * SHOP_CATEGORY_ORDER.length;
-    const totalStock = PROCESSING_RECIPES.reduce((s, r) => s + Math.max(0, ind.stock[r.id] || 0), 0);
-    const merch = ind.merchant;
-    merch.visitIntervalSec = visitInterval;
-
-    if (!merch.active) {
-      merch.phase = 'idle';
-      if (totalStock >= Math.max(10, Math.floor(totalCap * 0.65)) && merch.nextVisitInSec > 8) {
-        merch.nextVisitInSec = 8;
-      }
-      merch.nextVisitInSec = Math.max(0, merch.nextVisitInSec - 1);
-      if (merch.nextVisitInSec <= 0) {
-        if (totalStock > 0 && !this.world.merchantNpc) {
-          const mIdx = Math.floor(Math.random() * TRAVELING_MERCHANTS.length);
-          const mDef = TRAVELING_MERCHANTS[mIdx];
-          const browseSec = 4;
-          merch.active = true;
-          merch.phase = 'arriving';
-          merch.phaseT = 0;
-          merch.boughtThisVisit = false;
-          merch.merchantName = mDef.name;
-          merch.merchantTitle = mDef.title;
-          this.world.spawnMerchantNpc(
-            mIdx,
-            () => {
-              const cur = this.ensureIndustryState();
-              cur.merchant.phase = 'browsing';
-              cur.merchant.phaseT = browseSec;
-              if (this.world.merchantNpc) {
-                this.world.merchantNpc.browseDur = browseSec;
-                this.world.merchantNpc.browseElapsed = 0;
-              }
-              const b = this.Bf(36) || this.Bf(4);
-              if (b && this.v === 0) {
-                this.cb.pop(b.x, b.z, `🧳 ${mDef.name} มาซื้อสินค้า!`);
-              }
-            },
-            mDef.name,
-            browseSec
-          );
-          this.cb.tk(`🧳 ${mDef.name} (${mDef.title}) เปิดประตูมิติการค้าแวะมาชมสินค้าที่ร้านค้าสำนัก...`, -1);
-        } else {
-          merch.nextVisitInSec = 5;
-        }
-      }
-    } else {
-      if (!this.world.merchantNpc) {
-        merch.active = false;
-        merch.phase = 'idle';
-        merch.phaseT = 0;
-        merch.nextVisitInSec = visitInterval;
-      } else if (merch.phase === 'browsing') {
-        merch.phaseT -= 1;
-        if (merch.phaseT <= 0) {
-          this.completeMerchantPurchase();
-          merch.phase = 'leaving';
-          merch.phaseT = 0;
-          merch.nextVisitInSec = visitInterval;
-          this.world.setMerchantLeaving();
-        }
-      }
-    }
+    tickIndustryHelper(this.getIndustryRuntimeCtx());
   }
 
-  public getActiveWarehouseJobs(): {
-    slotIdx: number;
-    recipeName: string;
-    icon: string;
-    pct: number;
-    remSec: number;
-  }[] {
-    const ind = this.ensureIndustryState();
-    const speed = Math.max(0.1, this.getProcessingSpeedMult());
-    return ind.jobs.map((job) => {
-      const rec = PROCESSING_RECIPE_MAP[job.recipeId];
-      const pct = Math.max(0, Math.min(100, Math.round((job.elapsedSec / Math.max(1, job.totalSec)) * 100)));
-      const remSec = Math.max(0, (job.totalSec - job.elapsedSec) / speed);
-      return {
-        slotIdx: job.slotIdx,
-        recipeName: rec?.name || job.recipeId,
-        icon: rec?.icon || '📦',
-        pct,
-        remSec,
-      };
-    });
+  public getActiveWarehouseJobs() {
+    return getActiveWarehouseJobsHelper(this.getIndustryRuntimeCtx());
   }
 
   public toggleIndustryAuto(): boolean {
-    const ind = this.ensureIndustryState();
-    ind.autoProcess = !ind.autoProcess;
-    this.cb.onUiSync();
-    return ind.autoProcess;
+    return toggleIndustryAutoHelper(this.getIndustryRuntimeCtx());
   }
 
   public toggleShopCategory(cat: ShopCategoryId): boolean {
-    const ind = this.ensureIndustryState();
-    ind.enabledCategories[cat] = !ind.enabledCategories[cat];
-    this.cb.onUiSync();
-    return ind.enabledCategories[cat];
+    return toggleShopCategoryHelper(this.getIndustryRuntimeCtx(), cat);
   }
 
   public queueProcessingRecipe(recipeId: string): boolean {
-    const rec = PROCESSING_RECIPE_MAP[recipeId];
-    if (!rec) return false;
-    const maxSlots = this.getWarehouseSlots();
-    const whLv = this.BL(4);
-    if (maxSlots <= 0) {
-      this.cb.toast('ยังไม่มีหอคลังแปรรูป');
-      return false;
-    }
-    if (rec.minWarehouseLv && whLv < rec.minWarehouseLv) {
-      this.cb.toast(`ต้องอัปเกรดหอคลังเป็น Lv.${rec.minWarehouseLv} ก่อน`);
-      return false;
-    }
-    const ind = this.ensureIndustryState();
-    if (ind.jobs.length < maxSlots && this.canAffordRecipeInputs(rec)) {
-      this.startJobInFreeSlot(ind, maxSlots, rec, false);
-      this.cb.toast(`⚙️ เริ่มแปรรูป ${rec.icon} ${rec.name} แล้ว`);
-      this.cb.onUiSync();
-      return true;
-    }
-    if (ind.manualQueue.length >= 6) {
-      this.cb.toast('คิวแปรรูปเต็มแล้ว (สูงสุด 6 รายการ)');
-      return false;
-    }
-    ind.manualQueue.push(recipeId);
-    this.cb.toast(`📥 เพิ่ม ${rec.icon} ${rec.name} เข้าคิวแปรรูปแล้ว`);
-    this.cb.onUiSync();
-    return true;
+    return queueProcessingRecipeHelper(this.getIndustryRuntimeCtx(), recipeId);
   }
 
   public cancelProcessingJob(slotIdx: number): boolean {
-    const ind = this.ensureIndustryState();
-    const idx = ind.jobs.findIndex((j) => j.slotIdx === slotIdx);
-    if (idx < 0) return false;
-    const [job] = ind.jobs.splice(idx, 1);
-    const rec = PROCESSING_RECIPE_MAP[job.recipeId];
-    if (rec) this.refundRecipeInputs(rec);
-    this.cb.onUiSync();
-    return true;
+    return cancelProcessingJobHelper(this.getIndustryRuntimeCtx(), slotIdx);
   }
 
   public removeManualQueueAt(index: number): void {
-    const ind = this.ensureIndustryState();
-    if (index >= 0 && index < ind.manualQueue.length) {
-      ind.manualQueue.splice(index, 1);
-      this.cb.onUiSync();
-    }
+    removeManualQueueAtHelper(this.getIndustryRuntimeCtx(), index);
   }
 
   public getIndustryOverview() {
-    const ind = this.ensureIndustryState();
-    const mktLv = this.BL(36);
-    const procWorkers = this.world.vs.filter((v) => !!v.proc);
-    return buildIndustryOverviewData({
-      ind,
-      whLv: this.BL(4),
-      farmLv: this.BL(35),
-      mktLv,
-      maxSlots: this.getWarehouseSlots(),
-      speedMult: this.getProcessingSpeedMult(),
-      catCap: this.getShopCategoryCap(),
-      reservePerRes: this.getAutoProcessReserve(),
-      mktBonus: this.getMerchantSellMultiplier(mktLv),
-      merchantBatchCap: this.getMerchantBatchCap(mktLv),
-      procWorkersCount: procWorkers.length,
-      arrivedWorkersCount: procWorkers.filter((v) => !v._mv).length,
-      capR: this.world.capR,
-      stocks: {
-        wood: this.world.wood,
-        stone: this.world.stone,
-        dirt: this.world.dirt,
-        water: this.world.water,
-        food: this.world.food,
-      },
-      nodes: this.world.nodes,
-      fz: this.fz,
-      canAffordAuto: (r) => this.canAffordAutoRecipeInputs(r),
-    });
+    return getIndustryOverviewHelper(this.getIndustryRuntimeCtx());
   }
 }

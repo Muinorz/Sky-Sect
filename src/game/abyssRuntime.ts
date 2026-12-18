@@ -33,6 +33,7 @@ import {
   ABYSS_PLAYABLE_RADIUS,
   ABYSS_RELICS,
   computeAbyssEnemyStats,
+  getAbyssExchangeEssenceGain,
   getAbyssPhaseDef,
   getAbyssRelicCost,
   normalizeAbyssState,
@@ -1340,16 +1341,16 @@ export class AbyssRuntime {
     const isTriumph = slotIdx === 5;
     const tierMult = isTriumph ? 1.85 : 1.0;
 
-    const coins = Math.max(20, Math.round(65 * Math.pow(1.28, d - 1) * lootMul * tierMult));
-    const essence = Math.max(40, Math.round(135 * Math.pow(1.28, d - 1) * lootMul * tierMult));
+    const coins = Math.max(12, Math.round(32 * Math.pow(1.2, d - 1) * lootMul * tierMult));
+    const essence = Math.max(1, Math.round((1.4 + (d - 1) * 0.6) * lootMul * (isTriumph ? 2.2 : 1.0)));
     const shards = Math.max(
-      2,
-      Math.round(randRange(4, 8) * (1 + (d - 1) * 0.16) * ph.shardMul * this.getShardMul() * tierMult)
+      1,
+      Math.round(randRange(2, 5) * (1 + (d - 1) * 0.12) * ph.shardMul * this.getShardMul() * tierMult)
     );
-    const starStones = isTriumph || Math.random() < 0.45 ? (isTriumph ? 2 : 1) : 0;
+    const starStones = isTriumph && Math.random() < 0.35 ? 1 : 0;
 
     this.host.addGems(coins);
-    this.host.st.es += essence;
+    if (essence > 0) this.host.st.es += essence;
     this.grantShards(shards);
     if (starStones > 0) this.host.addStarStones(starStones);
 
@@ -1489,18 +1490,18 @@ export class AbyssRuntime {
     this.state.shards -= def.cost;
     let msg = '';
     if (id === 'spirit_essence') {
-      const gain = Math.round(450 * Math.pow(1.22, Math.max(0, this.state.depth - 1)));
+      const gain = getAbyssExchangeEssenceGain(this.state.depth);
       this.host.st.es += gain;
-      msg = `🔮 ได้รับ +${gain.toLocaleString('en')} ปราณวิญญาณ`;
+      msg = `🔮 ได้รับ +${gain.toLocaleString('en')} แก่นอสูร`;
     } else if (id === 'star_stones') {
-      this.host.addStarStones(3);
-      msg = '⭐ ได้รับ +3 ศิลาดารา';
+      this.host.addStarStones(1);
+      msg = '⭐ ได้รับ +1 ศิลาดารา';
     } else if (id === 'luck_tokens') {
-      this.host.addLuckTokens(3);
-      msg = '🧿 ได้รับ +3 ยันต์เสริมดวง';
+      this.host.addLuckTokens(1);
+      msg = '🧿 ได้รับ +1 ยันต์เสริมดวง';
     } else if (id === 'lineage_scroll') {
       this.host.addLineageScrolls(1);
-      msg = '📜 ได้รับ +1 คัมภีร์เปลี่ยนสาย';
+      msg = '📜 ได้รับ +1 ยันต์เปลี่ยนสาย';
     } else {
       const rRoll = Math.random();
       const forceRarity: 0 | 1 | 2 | 3 = rRoll < 0.26 ? 3 : rRoll < 0.76 ? 2 : 1;
@@ -1847,12 +1848,12 @@ export class AbyssRuntime {
     const expMul = this.getExpMul();
     const shardMul = this.getShardMul();
     const coins = Math.max(1, Math.round(en.coins * lootMul));
-    const essence = Math.max(1, Math.round(en.essence * lootMul));
+    const essence = en.essence > 0 ? Math.max(1, Math.round(en.essence * lootMul)) : 0;
     const shards = Math.max(1, Math.round(randRange(en.shardMin, en.shardMax) * shardMul));
     const totalExp = Math.max(1, Math.round(en.exp * expMul));
 
     this.host.addGems(coins);
-    this.host.st.es += essence;
+    if (essence > 0) this.host.st.es += essence;
     this.grantShards(shards);
 
     // Share EXP across active squad members & grant a calm post-kill beat to engaged disciples
@@ -3564,7 +3565,7 @@ export class AbyssRuntime {
         this.host.sfx('lvl', cx, cz, { vol: slotIdx === 2 ? 0.45 : 0.28, pitch: 1.0 + slotIdx * 0.12 });
       }
       if (slotIdx === 2) {
-        this.host.onShake(0.18);
+        this.host.onShake(0.24);
       }
     }
 

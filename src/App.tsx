@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 
 import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
 import { CombatHudTable, IslandCenterHud } from './components/CombatHudTable';
 import type { RosterCategory, RosterModalTab } from './components/DiscipleModals';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { FollowBar } from './components/FollowBar';
 import { ManualControlHud } from './components/ManualControlHud';
 import {
@@ -1210,7 +1211,8 @@ export default function App() {
       {(homeVisible || Boolean(modal) || engineError || isManualMode) && renderNotifStack(false)}
 
       {/* Lazy-Loaded Modals */}
-      <Suspense fallback={null}>
+      <ErrorBoundary compact onReset={() => setModal(null)}>
+        <Suspense fallback={null}>
         {modal?.type === 'howToPlay' && <HowToPlayModal onClose={() => closeModal(true)} />}
 
         {modal?.type === 'victory' && <VictoryModal onClose={() => closeModal(true)} />}
@@ -1304,6 +1306,7 @@ export default function App() {
           />
         )}
       </Suspense>
+      </ErrorBoundary>
     </main>
   );
 }

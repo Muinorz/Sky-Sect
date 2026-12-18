@@ -117,12 +117,42 @@ export default defineConfig(() => {
       },
     ],
     build: {
-      rollupOptions: {
+      chunkSizeWarningLimit: 850,
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes('node_modules/three')) {
-              return 'three';
-            }
+          codeSplitting: {
+            groups: [
+              {
+                name: 'three',
+                test: /[\\/]node_modules[\\/]three[\\/]/,
+                priority: 40,
+              },
+              {
+                name: 'react-vendor',
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 35,
+              },
+              {
+                name: 'game-models',
+                test: /[\\/]src[\\/]game[\\/]models[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'game-world',
+                test: /[\\/]src[\\/]game[\\/](world|portraitStudio|materials|meshBatch)\.ts/,
+                priority: 25,
+              },
+              {
+                name: 'game-sect',
+                test: /[\\/]src[\\/]game[\\/](sect|sectTowerRuntime|sectRaidRuntime|abyssRuntime|discipleCombatBrain|discipleRigAnimator|manualCombatPhysics|combatFx|ceremonyFx)\.ts/,
+                priority: 20,
+              },
+              {
+                name: 'game-data',
+                test: /[\\/]src[\\/]game[\\/](constants|gear|lineages|skins|appearance|tower|abyss|enhance|sectActorMeta|sectCombatHelpers|sectGearVault|sectIndustry|sectLevel|sectLevelHelpers|sectManualHelpers|sectRecruit)\.ts/,
+                priority: 15,
+              },
+            ],
           },
         },
       },

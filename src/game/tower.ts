@@ -708,14 +708,14 @@ export function getEternalEnemyRewards(e: TowerEnemySpec): {
   if (e.isBoss) {
     return {
       gems: Math.round((18 + lv * 3.4) * tierMul),
-      es: 1 + Math.floor(lv / 12),
+      es: 1 + Math.floor(lv / 24),
       exp: Math.round((22 + lv * 4.5) * tierMul),
     };
   }
   if (e.isElite) {
     return {
       gems: Math.round((9 + lv * 2.0) * tierMul),
-      es: lv % 3 === 0 ? 1 : 0,
+      es: lv % 6 === 0 ? 1 : 0,
       exp: Math.round((12 + lv * 2.7) * tierMul),
     };
   }
