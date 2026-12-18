@@ -458,22 +458,6 @@ function hashDayKey(dayKey: string): number {
   return Math.abs(h);
 }
 
-export const QUEST_TICKET_SUMMARY = {
-  dailyQuests: 3,
-  dailyChest: 2,
-  dailyTotal: 5,
-  weeklyQuests: 10,
-  weeklyChest: 5,
-  weeklyTotal: 15,
-  monthlyQuests: 25,
-  monthlyChest: 10,
-  monthlyTotal: 35,
-} as const;
-
-const DAILY_SLOT_DEFAULT_TICKETS = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0] as const;
-const WEEKLY_SLOT_DEFAULT_TICKETS = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] as const;
-const MONTHLY_SLOT_DEFAULT_TICKETS = [2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2] as const;
-
 type PeriodQuestDef = {
   kind: SectDailyQuestEntry['kind'];
   icon: string;
@@ -483,7 +467,6 @@ type PeriodQuestDef = {
   expMul: number;
   gemMul: number;
   esBase: number;
-  tickets: number;
 };
 
 export function getDailyDifficultyMeta(sectLv: number): { label: string; color: string } {
@@ -500,7 +483,6 @@ export function getDailyAllClearBonus(sectLv: number): {
   gems: number;
   es: number;
   recruits: number;
-  tickets: number;
   scrolls: number;
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
@@ -509,8 +491,7 @@ export function getDailyAllClearBonus(sectLv: number): {
     gems: Math.round((20 + lv * 14 + lv * lv * 1.2) / 5) * 5,
     es: 1 + Math.floor(lv / 6),
     recruits: 0,
-    tickets: QUEST_TICKET_SUMMARY.dailyChest,
-    scrolls: 1,
+    scrolls: 0,
   };
 }
 
@@ -519,7 +500,6 @@ export function getWeeklyAllClearBonus(sectLv: number): {
   gems: number;
   es: number;
   recruits: number;
-  tickets: number;
   scrolls: number;
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
@@ -528,8 +508,7 @@ export function getWeeklyAllClearBonus(sectLv: number): {
     gems: Math.round((60 + lv * 40 + lv * lv * 3.2) / 10) * 10,
     es: 2 + Math.floor(lv / 4),
     recruits: 0,
-    tickets: QUEST_TICKET_SUMMARY.weeklyChest,
-    scrolls: 2,
+    scrolls: 1,
   };
 }
 
@@ -538,7 +517,6 @@ export function getMonthlyAllClearBonus(sectLv: number): {
   gems: number;
   es: number;
   recruits: number;
-  tickets: number;
   scrolls: number;
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
@@ -547,8 +525,7 @@ export function getMonthlyAllClearBonus(sectLv: number): {
     gems: Math.round((180 + lv * 110 + lv * lv * 8.5) / 10) * 10,
     es: 5 + Math.floor(lv / 2),
     recruits: 0,
-    tickets: QUEST_TICKET_SUMMARY.monthlyChest,
-    scrolls: 4,
+    scrolls: 2,
   };
 }
 
@@ -576,7 +553,6 @@ export function rollDailyQuests(
         expMul: 0.72,
         gemMul: 0.75,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[0],
       },
       {
         kind: 'gather',
@@ -587,7 +563,6 @@ export function rollDailyQuests(
         expMul: 0.72,
         gemMul: 0.75,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[0],
       },
     ],
     // Slot 1: Heavy Gathering
@@ -601,7 +576,6 @@ export function rollDailyQuests(
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[1],
       },
     ],
     // Slot 2: Light Farming
@@ -615,7 +589,6 @@ export function rollDailyQuests(
         expMul: 0.75,
         gemMul: 0.75,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[2],
       },
       {
         kind: 'farm',
@@ -626,10 +599,9 @@ export function rollDailyQuests(
         expMul: 0.75,
         gemMul: 0.75,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[2],
       },
     ],
-    // Slot 3: Heavy Farming (+1 ticket)
+    // Slot 3: Heavy Farming
     [
       {
         kind: 'farm',
@@ -640,7 +612,6 @@ export function rollDailyQuests(
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[3],
       },
     ],
     // Slot 4: Construction
@@ -654,7 +625,6 @@ export function rollDailyQuests(
         expMul: 1.0,
         gemMul: 1.0,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[4],
       },
     ],
     // Slot 5: Light Monster Hunting
@@ -668,10 +638,9 @@ export function rollDailyQuests(
         expMul: 0.82,
         gemMul: 0.82,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[5],
       },
     ],
-    // Slot 6: Heavy Monster Hunting (+1 ticket)
+    // Slot 6: Heavy Monster Hunting
     [
       {
         kind: 'slay',
@@ -682,10 +651,9 @@ export function rollDailyQuests(
         expMul: 1.15,
         gemMul: 1.1,
         esBase: 1,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[6],
       },
     ],
-    // Slot 7: Boss Hunt (+1 ticket)
+    // Slot 7: Boss Hunt
     [
       {
         kind: 'boss',
@@ -696,7 +664,6 @@ export function rollDailyQuests(
         expMul: 1.25,
         gemMul: 1.2,
         esBase: 1,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[7],
       },
     ],
     // Slot 8: Eternal Island Challenge
@@ -710,7 +677,6 @@ export function rollDailyQuests(
         expMul: 1.2,
         gemMul: 1.15,
         esBase: 1,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[8],
       },
     ],
     // Slot 9: Disciple Training / Breakthrough
@@ -724,7 +690,6 @@ export function rollDailyQuests(
         expMul: 0.95,
         gemMul: 0.95,
         esBase: 0,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[9],
       },
       {
         kind: 'pill',
@@ -735,7 +700,6 @@ export function rollDailyQuests(
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 1,
-        tickets: DAILY_SLOT_DEFAULT_TICKETS[9],
       },
     ],
   ];
@@ -757,7 +721,6 @@ export function rollDailyQuests(
       rewardExp: Math.max(6, Math.round((baseExp * pick.expMul) / 2) * 2),
       rewardGems: Math.max(3, Math.round((baseGems * pick.gemMul) / 2) * 2),
       rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 10) : 0,
-      rewardTickets: pick.tickets,
       claimed: false,
       difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
     };
@@ -787,7 +750,6 @@ export function rollWeeklyQuests(
         expMul: 0.75,
         gemMul: 0.75,
         esBase: 0,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[0],
       },
     ],
     [
@@ -800,7 +762,6 @@ export function rollWeeklyQuests(
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 1,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[1],
       },
     ],
     [
@@ -813,7 +774,6 @@ export function rollWeeklyQuests(
         expMul: 0.75,
         gemMul: 0.75,
         esBase: 0,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[2],
       },
     ],
     [
@@ -826,7 +786,6 @@ export function rollWeeklyQuests(
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 1,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[3],
       },
     ],
     [
@@ -839,7 +798,6 @@ export function rollWeeklyQuests(
         expMul: 1.0,
         gemMul: 1.0,
         esBase: 1,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[4],
       },
     ],
     [
@@ -852,7 +810,6 @@ export function rollWeeklyQuests(
         expMul: 0.85,
         gemMul: 0.85,
         esBase: 0,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[5],
       },
     ],
     [
@@ -865,7 +822,6 @@ export function rollWeeklyQuests(
         expMul: 1.15,
         gemMul: 1.1,
         esBase: 1,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[6],
       },
     ],
     [
@@ -878,7 +834,6 @@ export function rollWeeklyQuests(
         expMul: 1.25,
         gemMul: 1.2,
         esBase: 2,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[7],
       },
     ],
     [
@@ -891,7 +846,6 @@ export function rollWeeklyQuests(
         expMul: 1.2,
         gemMul: 1.15,
         esBase: 2,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[8],
       },
     ],
     [
@@ -904,7 +858,6 @@ export function rollWeeklyQuests(
         expMul: 1.0,
         gemMul: 0.95,
         esBase: 1,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[9],
       },
       {
         kind: 'pill',
@@ -915,7 +868,6 @@ export function rollWeeklyQuests(
         expMul: 1.1,
         gemMul: 1.0,
         esBase: 1,
-        tickets: WEEKLY_SLOT_DEFAULT_TICKETS[9],
       },
     ],
   ];
@@ -937,7 +889,6 @@ export function rollWeeklyQuests(
       rewardExp: Math.max(15, Math.round((baseExp * pick.expMul) / 5) * 5),
       rewardGems: Math.max(8, Math.round((baseGems * pick.gemMul) / 2) * 2),
       rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 8) : 0,
-      rewardTickets: pick.tickets,
       claimed: false,
       difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
     };
@@ -967,7 +918,6 @@ export function rollMonthlyQuests(
         expMul: 0.75,
         gemMul: 0.75,
         esBase: 1,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[0],
       },
     ],
     [
@@ -980,7 +930,6 @@ export function rollMonthlyQuests(
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[1],
       },
     ],
     [
@@ -993,7 +942,6 @@ export function rollMonthlyQuests(
         expMul: 0.75,
         gemMul: 0.75,
         esBase: 1,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[2],
       },
     ],
     [
@@ -1006,7 +954,6 @@ export function rollMonthlyQuests(
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[3],
       },
     ],
     [
@@ -1019,7 +966,6 @@ export function rollMonthlyQuests(
         expMul: 1.0,
         gemMul: 1.0,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[4],
       },
     ],
     [
@@ -1032,7 +978,6 @@ export function rollMonthlyQuests(
         expMul: 0.85,
         gemMul: 0.85,
         esBase: 1,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[5],
       },
     ],
     [
@@ -1045,7 +990,6 @@ export function rollMonthlyQuests(
         expMul: 1.15,
         gemMul: 1.1,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[6],
       },
     ],
     [
@@ -1058,7 +1002,6 @@ export function rollMonthlyQuests(
         expMul: 1.0,
         gemMul: 0.95,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[7],
       },
     ],
     [
@@ -1071,7 +1014,6 @@ export function rollMonthlyQuests(
         expMul: 1.3,
         gemMul: 1.2,
         esBase: 3,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[8],
       },
     ],
     [
@@ -1084,7 +1026,6 @@ export function rollMonthlyQuests(
         expMul: 1.2,
         gemMul: 1.15,
         esBase: 3,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[9],
       },
     ],
     [
@@ -1097,7 +1038,6 @@ export function rollMonthlyQuests(
         expMul: 1.0,
         gemMul: 0.95,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[10],
       },
     ],
     [
@@ -1110,7 +1050,6 @@ export function rollMonthlyQuests(
         expMul: 1.15,
         gemMul: 1.05,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[11],
       },
       {
         kind: 'exp',
@@ -1121,7 +1060,6 @@ export function rollMonthlyQuests(
         expMul: 1.15,
         gemMul: 1.05,
         esBase: 2,
-        tickets: MONTHLY_SLOT_DEFAULT_TICKETS[11],
       },
     ],
   ];
@@ -1143,7 +1081,6 @@ export function rollMonthlyQuests(
       rewardExp: Math.max(35, Math.round((baseExp * pick.expMul) / 5) * 5),
       rewardGems: Math.max(20, Math.round((baseGems * pick.gemMul) / 5) * 5),
       rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 6) : 0,
-      rewardTickets: pick.tickets,
       claimed: false,
       difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
     };
@@ -1194,13 +1131,9 @@ export function ensureDailyState(
       return {
         dayKey: today,
         dailyLv: savedLv,
-        quests: raw.quests.map((q, idx) => ({
+        quests: raw.quests.map((q) => ({
           ...q,
           cur: Math.max(0, Math.min(q.target || 1, q.cur || 0)),
-          rewardTickets:
-            typeof q.rewardTickets === 'number' && Number.isFinite(q.rewardTickets)
-              ? q.rewardTickets
-              : DAILY_SLOT_DEFAULT_TICKETS[q.slot ?? idx] ?? 0,
           claimed: Boolean(q.claimed),
         })),
         bonusClaimed: Boolean(raw.bonusClaimed),
@@ -1243,7 +1176,6 @@ export function syncPeriodRewardsToLevel(
     q.rewardExp = opts?.force ? ref.rewardExp : Math.max(q.rewardExp || 0, ref.rewardExp);
     q.rewardGems = opts?.force ? ref.rewardGems : Math.max(q.rewardGems || 0, ref.rewardGems);
     q.rewardEs = opts?.force ? ref.rewardEs || 0 : Math.max(q.rewardEs || 0, ref.rewardEs || 0);
-    if (opts?.force) q.rewardTickets = ref.rewardTickets;
     q.difficultyLabel = ref.difficultyLabel;
   }
 }

@@ -13,12 +13,11 @@ import {
   resolveVillagerPortrait,
   type PortraitRenderTask,
 } from '../game/portraitStudio';
-import { getCharSkinDef, getWeaponSkinDef, SKIN_RARITY_COLOR } from '../game/skins';
+import { getCharSkinDef, SKIN_RARITY_COLOR } from '../game/skins';
 import type {
   DiscipleData,
   GearItem,
   GearSlot,
-  SkinKind,
   VillagerEntity,
 } from '../types/game';
 
@@ -150,7 +149,6 @@ interface CharacterPortraitProps {
   ln?: number;
   gender?: number;
   charSkinId?: string;
-  weaponSkinId?: string;
   fullBody?: boolean;
   yawDeg?: number;
   accentColor?: string;
@@ -168,7 +166,6 @@ export function CharacterPortrait({
   ln = -1,
   gender = 0,
   charSkinId,
-  weaponSkinId,
   fullBody = false,
   yawDeg = 18,
   accentColor,
@@ -186,8 +183,8 @@ export function CharacterPortrait({
     const targetDisciple =
       disciple ?? makeSkinSynthDisciple({ ln: ln >= 0 ? ln : 0, gender });
     const skinOverride =
-      charSkinId !== undefined || weaponSkinId !== undefined
-        ? { charSkinId, weaponSkinId, yawDeg }
+      charSkinId !== undefined
+        ? { charSkinId, yawDeg }
         : fullBody
         ? { yawDeg }
         : undefined;
@@ -198,7 +195,7 @@ export function CharacterPortrait({
 
   const resolvedGender = disciple ? resolveDiscipleGender(disciple, vsIdx) : gender ? 1 : 0;
   const holdKey = fullBody
-    ? `cp|${kind}|${vsIdx}|${resolvedGender}|${disciple?.t ?? 0}|${disciple?.name ?? ''}|${disciple?.ln ?? ln}|${charSkinId ?? ''}|${weaponSkinId ?? ''}`
+    ? `cp|${kind}|${vsIdx}|${resolvedGender}|${disciple?.t ?? 0}|${disciple?.name ?? ''}|${disciple?.ln ?? ln}|${charSkinId ?? ''}`
     : null;
   const { url, isUpdating } = usePortraitTask(task, fullBody ? 10 : 2, holdKey);
   const frameStyle = accentColor
@@ -523,72 +520,46 @@ export function GearArtwork({
 }
 
 interface SkinArtworkProps {
-  kind: SkinKind;
+  kind?: 'char';
   skinId: string;
   ln?: number;
   gender?: number;
   fullBody?: boolean;
-  partnerSkinId?: string;
   yawDeg?: number;
   className?: string;
   alt?: string;
 }
 
 export function SkinArtwork({
-  kind,
   skinId,
   ln: lnProp,
   gender = 0,
   fullBody = false,
-  partnerSkinId,
   yawDeg = 24,
   className = '',
   alt,
 }: SkinArtworkProps) {
-  const uid = useId().replace(/:/g, '');
-  const charDef = kind === 'char' ? getCharSkinDef(skinId) : undefined;
-  const wpnDef =
-    kind === 'weapon'
-      ? getWeaponSkinDef(skinId)
-      : partnerSkinId
-      ? getWeaponSkinDef(partnerSkinId)
-      : undefined;
-  const rarity = (kind === 'weapon' ? wpnDef?.rarity : charDef?.rarity ?? wpnDef?.rarity) ?? 0;
+  const charDef = getCharSkinDef(skinId);
+  const rarity = charDef?.rarity ?? 0;
   const rarColor = SKIN_RARITY_COLOR[rarity] ?? '#d8d0bc';
-  const effectiveLn = lnProp ?? wpnDef?.ln ?? charDef?.ln ?? 0;
-  const coreColor =
-    wpnDef?.fxColor != null ? `#${wpnDef.fxColor.toString(16).padStart(6, '0')}` : rarColor;
+  const effectiveLn = lnProp ?? charDef?.ln ?? 0;
 
-  let task: PortraitRenderTask | null = null;
-  if (fullBody) {
-    task = resolveSkinFullBodyPreview({
-      ln: effectiveLn,
-      charSkinId: charDef?.id,
-      weaponSkinId: wpnDef?.id,
-      gender,
-      yawDeg,
-    });
-  } else if (wpnDef) {
-    task = resolveGearRender({
-      slot: 'weapon',
-      style: wpnDef.style,
-      ln: wpnDef.ln,
-      rarity: wpnDef.rarity,
-      fxColor: wpnDef.fxColor,
-    });
-  } else {
-    task = resolveSkinPreviewPortrait({
-      ln: effectiveLn,
-      charSkinId: charDef?.id,
-      gender,
-    });
-  }
+  const task: PortraitRenderTask | null = fullBody
+    ? resolveSkinFullBodyPreview({
+        ln: effectiveLn,
+        charSkinId: charDef?.id,
+        gender,
+        yawDeg,
+      })
+    : resolveSkinPreviewPortrait({
+        ln: effectiveLn,
+        charSkinId: charDef?.id,
+        gender,
+      });
 
-  const holdKey = fullBody
-    ? `sk|${kind}|${skinId}|${partnerSkinId ?? ''}|${effectiveLn}`
-    : null;
+  const holdKey = fullBody ? `sk|char|${skinId}|${effectiveLn}` : null;
   const { url, isUpdating } = usePortraitTask(task, fullBody ? 10 : 5, holdKey);
-  const label = alt ?? wpnDef?.name ?? charDef?.name ?? skinId;
+  const label = alt ?? charDef?.name ?? skinId;
 
   if (fullBody) {
     return (
@@ -614,7 +585,7 @@ export function SkinArtwork({
 
   return (
     <div
-      className={`gearArtFrame rarity-${rarity}${!charDef && !wpnDef ? ' isMuted' : ''} ${className}`.trim()}
+      className={`gearArtFrame rarity-${rarity}${!charDef ? ' isMuted' : ''} ${className}`.trim()}
       style={{ '--rar-color': rarColor } as CSSProperties}
     >
       {url ? (
@@ -623,15 +594,6 @@ export function SkinArtwork({
           alt={label}
           className="gearArtImg"
           draggable={false}
-        />
-      ) : wpnDef ? (
-        <FallbackGearSvg
-          slot="weapon"
-          style={wpnDef.style}
-          ln={wpnDef.ln}
-          rarityColor={rarColor}
-          coreColor={coreColor}
-          uid={uid}
         />
       ) : (
         <span className="sectPortraitPlaceholder" aria-hidden="true">

@@ -21,7 +21,6 @@ import type { EnhanceAttemptResult, EnhanceTarget } from '../types/game';
 export interface BlacksmithWorkspaceProps {
   engine: SkySectEngine;
   initialTarget?: EnhanceTarget;
-  onOpenSkinGacha?: () => void;
   onRefresh: () => void;
 }
 
@@ -441,7 +440,6 @@ const FORGE_SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
 export function BlacksmithWorkspace({
   engine,
   initialTarget = 'weapon',
-  onOpenSkinGacha,
   onRefresh,
 }: BlacksmithWorkspaceProps) {
   const [target, setTarget] = useState<EnhanceTarget>(initialTarget);
@@ -1247,7 +1245,7 @@ export function BlacksmithWorkspace({
 
             <div className="forgeTokenRow">
               <span className="forgeTokenLabel">
-                🧿 ยันต์ (+{ENHANCE_TOKEN_BONUS_PCT}%/ชิ้น) · มี{' '}
+                🧿 ยันต์ (+{ENHANCE_TOKEN_BONUS_PCT}%/ชิ้น · ดรอปจากบอส/อเวจี) · มี{' '}
                 <b>{enh.luckTokens.toLocaleString('en')}</b>
               </span>
               <div className="smBarGroup">
@@ -1293,16 +1291,6 @@ export function BlacksmithWorkspace({
       </div>
 
       <div className="smFoot isGachaFoot">
-        {onOpenSkinGacha && (
-          <button
-            type="button"
-            className="gachaGhostBtn isFooterBtn"
-            disabled={isBusy}
-            onClick={onOpenSkinGacha}
-          >
-            🎲 หา 🧿
-          </button>
-        )}
 
         {isBusy ? (
           <button

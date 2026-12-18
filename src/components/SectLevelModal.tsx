@@ -99,7 +99,6 @@ interface QuestRowProps {
   rewardExp: number;
   rewardGems: number;
   rewardEs?: number;
-  rewardTickets?: number;
   stepText?: string;
   isReady: boolean;
   isDone: boolean;
@@ -117,7 +116,6 @@ function QuestRow({
   rewardExp,
   rewardGems,
   rewardEs = 0,
-  rewardTickets = 0,
   stepText,
   isReady,
   isDone,
@@ -126,7 +124,6 @@ function QuestRow({
   onAction,
 }: QuestRowProps) {
   const pct = Math.max(0, Math.min(100, Math.round((cur / Math.max(1, target)) * 100)));
-  const tk = Math.max(0, Math.floor(rewardTickets));
   return (
     <div className={`smListItem${isDone ? ' isDone' : isReady ? ' isReady' : ''}`}>
       <div className="smListMain">
@@ -145,8 +142,7 @@ function QuestRow({
             <i className={isReady || isDone ? 'isOk' : 'isWarn'} style={{ width: `${pct}%` }} />
           </div>
           <span className="smListSub" style={{ flexShrink: 0 }}>
-            {tk > 0 ? `🎫+${tk} ` : ''}✨+{rewardExp.toLocaleString('en')} 🪙+
-            {rewardGems.toLocaleString('en')}
+            ✨+{rewardExp.toLocaleString('en')} 🪙+{rewardGems.toLocaleString('en')}
             {rewardEs > 0 ? ` 🔮+${rewardEs}` : ''}
           </span>
         </div>
@@ -957,9 +953,12 @@ export function SectLevelModal({
                         <span className="smMuted">⏳ {activePeriod.countdown}</span>
                       </div>
                       <div className="smListSub">
-                        🎫+{activePeriod.allBonus.tickets} · 📜+{activePeriod.allBonus.scrolls} ·
                         🪙+{activePeriod.allBonus.gems.toLocaleString('en')} · ✨+
-                        {activePeriod.allBonus.exp.toLocaleString('en')}
+                        {activePeriod.allBonus.exp.toLocaleString('en')} · 🔮+
+                        {activePeriod.allBonus.es}
+                        {activePeriod.allBonus.scrolls > 0
+                          ? ` · 📜+${activePeriod.allBonus.scrolls}`
+                          : ''}
                       </div>
                     </div>
                     <button
@@ -1001,7 +1000,6 @@ export function SectLevelModal({
                             rewardExp={dq.rewardExp}
                             rewardGems={dq.rewardGems}
                             rewardEs={dq.rewardEs}
-                            rewardTickets={dq.rewardTickets}
                             isReady={isDone && !isClaimed}
                             isDone={isClaimed}
                             actionLabel={isClaimed ? '✓' : isDone ? 'รับ' : `${pct}%`}

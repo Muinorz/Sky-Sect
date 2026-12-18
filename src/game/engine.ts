@@ -53,7 +53,6 @@ import {
 import { FxSystem } from './models/fx';
 import { getRaidMinionTierMeta, SectSystem, type RaidMinionGrade } from './sect';
 import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
-import { getActiveWeaponSkin, SKIN_RARITY_COLOR } from './skins';
 import { getEternalEnemyCp } from './tower';
 import { WorldState } from './world';
 import { AbyssRuntime } from './abyssRuntime';
@@ -89,7 +88,6 @@ import type {
   SectEnhanceState,
   SectSkinState,
   ShopCategoryId,
-  SkinPullResultItem,
   WorkerSaveData,
 } from '../types/game';
 
@@ -103,7 +101,6 @@ export type ResourceAdjustKey =
   | 'water'
   | 'food'
   | 'es'
-  | 'tickets'
   | 'lineageScrolls';
 
 export function computeHpTickBg(hpMax: number, maxSegs = 10): string {
@@ -221,7 +218,6 @@ export interface HudSnapshot {
   towerAutoClimb: boolean;
   towerFighterCount: number;
   towerMonsterCount: number;
-  skinTickets: number;
   lineageScrolls: number;
   enhanceWeaponLv: number;
   enhanceArmorLv: number;
@@ -393,9 +389,6 @@ export interface FollowedActorGear {
   ln: number;
   weaponEnhanceLabel: string;
   armorEnhanceLabel: string;
-  weaponSkinName?: string;
-  weaponSkinRarity?: number;
-  weaponSkinColor?: string;
   slots: FollowedActorGearSlot[];
 }
 
@@ -1297,6 +1290,7 @@ export class SkySectEngine {
       ensureAvatar: (v) => this.sect.ensureAvatar(v),
       detachFromOtherActivity: (vsIdx) => this.sect.detachFromOtherActivity(vsIdx),
       returnToSectHome: (vsIdx) => this.sect.returnDiscipleToSectHome(vsIdx),
+      onDiscipleKoReturnToRest: (vsIdx) => this.sect.returnAbyssDiscipleToHeal(vsIdx),
       isRitualLocked: (v) => this.sect.isDiscipleRitualLocked(v),
       getEffectiveStats: (d) => this.sect.getEffectiveStats(d),
       getCombatAtk: (d, eff) => this.sect.getCombatAtkStat(d, eff),
@@ -1307,8 +1301,8 @@ export class SkySectEngine {
       addGems: (delta) => {
         this.gems += delta;
       },
-      addSkinTickets: (delta) => {
-        this.sect.addSkinTickets(delta);
+      addLuckTokens: (delta) => {
+        this.sect.addEnhanceLuckTokens(delta);
       },
       addLineageScrolls: (delta) => {
         this.sect.addLineageScrolls(delta);
@@ -4494,8 +4488,6 @@ export class SkySectEngine {
       this.world[key] = Math.max(0, Math.round(this.world[key] + d));
     } else if (key === 'es') {
       this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
-    } else if (key === 'tickets') {
-      this.sect.addSkinTickets(d);
     } else if (key === 'lineageScrolls') {
       this.sect.addLineageScrolls(d);
     }
@@ -4514,7 +4506,6 @@ export class SkySectEngine {
     this.world.water = Math.max(0, Math.round(this.world.water + d));
     this.world.food = Math.max(0, Math.round(this.world.food + d));
     this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
-    this.sect.addSkinTickets(d);
     this.sect.addLineageScrolls(d);
     this.audio.sfx('ui');
     this.emitHud();
@@ -4532,55 +4523,6 @@ export class SkySectEngine {
       this.saveGame(false);
     }
     return ok;
-  }
-
-  public setEquippedWeaponSkin(ln: number, skinId: string): boolean {
-    const ok = this.sect.setEquippedWeaponSkin(ln, skinId);
-    if (ok) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return ok;
-  }
-
-  public setSkinBannerOptions(opts: {
-    bannerMode?: import('../types/game').SkinBannerMode;
-    focusLn?: number | null;
-    focusStat?: import('../types/game').SkinStatFocus;
-  }): SectSkinState {
-    const res = this.sect.setSkinBannerOptions(opts);
-    this.emitHud();
-    this.saveGame(false);
-    return res;
-  }
-
-  public upgradeSkinWithShards(
-    kind: 'char' | 'weapon',
-    skinId: string
-  ): { ok: boolean; reason?: string; wasNew?: boolean; cost?: number } {
-    const res = this.sect.upgradeSkinWithShards(kind, skinId);
-    if (res.ok) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return res;
-  }
-
-  public pullSkinGacha(
-    mode: 'ticket1' | 'ticket10',
-    opts?: {
-      silentFeedback?: boolean;
-      bannerMode?: import('../types/game').SkinBannerMode;
-      focusLn?: number | null;
-      focusStat?: import('../types/game').SkinStatFocus;
-    }
-  ): SkinPullResultItem[] | null {
-    const res = this.sect.pullSkinGacha(mode, opts);
-    if (res) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return res;
   }
 
   public getEnhanceState(): SectEnhanceState {
@@ -7987,8 +7929,6 @@ export class SkySectEngine {
                 : enh.armorLv > 0
                 ? `+${enh.armorLv}`
                 : '';
-            const rawWpnSkin = d.ln >= 0 ? getActiveWeaponSkin(this.sect.st.skins, d.ln) : undefined;
-            const activeWpnSkin = rawWpnSkin && rawWpnSkin.rarity > 0 ? rawWpnSkin : undefined;
             const followedVsIdx = this.followedActor.vsIdx;
             const twFollowParty =
               d.st === 'tower'
@@ -8075,9 +8015,6 @@ export class SkySectEngine {
                 ln: d.ln,
                 weaponEnhanceLabel: wpnEnhLbl,
                 armorEnhanceLabel: armEnhLbl,
-                weaponSkinName: activeWpnSkin?.name,
-                weaponSkinRarity: activeWpnSkin?.rarity,
-                weaponSkinColor: activeWpnSkin ? SKIN_RARITY_COLOR[activeWpnSkin.rarity] : undefined,
                 slots: GEAR_SLOTS.map((slot) => ({
                   slot,
                   item: d.eq?.[slot] ?? null,
@@ -8344,7 +8281,6 @@ export class SkySectEngine {
         this.sect.towerRun.party.length +
         this.world.vs.filter((v) => !v.wk && (!!v.towerJumpIn || (v.sx?.st === 'tower' && !!v.towerOnSect))).length,
       towerMonsterCount: this.sect.towerRun.enemies.filter((e) => e.hp > 0).length,
-      skinTickets: this.sect.getSkinTickets(),
       lineageScrolls: this.sect.getLineageScrolls(),
       enhanceWeaponLv: this.sect.getEnhanceState().weaponLv,
       enhanceArmorLv: this.sect.getEnhanceState().armorLv,

@@ -1,18 +1,9 @@
-import {
-  canLineageUseWeaponStyle,
-  getWeaponStyleCategory,
-  TOTAL_LINEAGE_COUNT,
-  WEAPON_CATEGORY_META,
-} from './constants';
+import { TOTAL_LINEAGE_COUNT } from './constants';
 import type {
   SectSkinState,
   SectState,
-  SkinBannerMode,
   SkinKind,
-  SkinPullResultItem,
-  SkinStatFocus,
   SkinStatRole,
-  WeaponCategory,
 } from '../types/game';
 
 export interface CharSkinPaletteOverride {
@@ -27,9 +18,9 @@ export interface CharSkinPaletteOverride {
 
 export interface CharSkinDef {
   id: string;
-  ln: number; // 0..11 default affinity (universal equippable!)
+  ln: number;
   name: string;
-  rarity: 0 | 1 | 2 | 3; // 0: starter, 1: spirit, 2: precious, 3: immortal
+  rarity: 0 | 1 | 2 | 3;
   icon: string;
   desc: string;
   statRole?: SkinStatRole;
@@ -38,145 +29,8 @@ export interface CharSkinDef {
   haloCol?: number;
 }
 
-export interface WeaponSkinDef {
-  id: string;
-  style: string; // matches WEAPON_BUILDERS key
-  ln: number; // 0..11 primary affinity
-  category?: WeaponCategory;
-  name: string;
-  rarity: 0 | 1 | 2 | 3; // 0: starter, 1: spirit, 2: precious, 3: immortal
-  icon: string;
-  desc: string;
-  statRole?: SkinStatRole;
-  fxColor?: number;
-}
-
-export function getWeaponSkinCategory(
-  def: Pick<WeaponSkinDef, 'style' | 'ln' | 'category'>
-): WeaponCategory {
-  if (def.category && WEAPON_CATEGORY_META[def.category]) {
-    return def.category;
-  }
-  return getWeaponStyleCategory(def.style, def.ln);
-}
-
 export const SKIN_RARITY_NAME = ['ดั้งเดิม', 'วิญญาณ', 'ล้ำค่า', 'เซียน'] as const;
 export const SKIN_RARITY_COLOR = ['#d8d0bc', '#5ae07a', '#4ab0ff', '#ffd23a'] as const;
-
-export const SKIN_GACHA_COSTS = {
-  ticket1: 1,
-  ticket10: 10,
-} as const;
-
-export const SKIN_PITY_MAX = 20;
-
-export const SKIN_RARITY_RATES = [0, 0.5, 0.36, 0.14] as const;
-
-export const SKIN_TICKET_BOSS_RATES = {
-  islandBase: 1,
-  islandBonusMaxChance: 0.65,
-  islandBonusPerZone: 0.12,
-  islandBonusPerWorldTier: 0.15,
-  towerBossChance: 0.65,
-  towerGrandBossChance: 1.0,
-} as const;
-
-export const SKIN_SHARD_UNLOCK_COST: Record<1 | 2 | 3, number> = {
-  1: 12,
-  2: 28,
-  3: 60,
-};
-
-export const SKIN_STAT_ROLE_META: Record<
-  SkinStatRole,
-  {
-    id: SkinStatRole;
-    icon: string;
-    label: string;
-    desc: string;
-    color: string;
-  }
-> = {
-  assault: {
-    id: 'assault',
-    icon: '⚔️',
-    label: 'จู่โจม',
-    desc: 'เน้น ⚔️ โจมตี + ⚡ ว่องไว',
-    color: '#ff8a68',
-  },
-  bastion: {
-    id: 'bastion',
-    icon: '🛡️',
-    label: 'แกร่งยืนชน',
-    desc: 'เน้น ❤️ พลังชีวิต + 🛡️ ป้องกัน',
-    color: '#6ee892',
-  },
-  arcane: {
-    id: 'arcane',
-    icon: '💫',
-    label: 'ปราณเวท',
-    desc: 'เน้น 💫 พลังปราณ + ⚔️ โจมตี',
-    color: '#8ac2ff',
-  },
-  swift: {
-    id: 'swift',
-    icon: '⚡',
-    label: 'พริ้วไวคริ',
-    desc: 'เน้น ⚡ ว่องไว + ⚔️ โจมตี',
-    color: '#ffe066',
-  },
-  vital: {
-    id: 'vital',
-    icon: '🪷',
-    label: 'โอสถคุ้มภัย',
-    desc: 'เน้น 💫 พลังปราณ + ❤️ ชีวิต + 🛡️ ป้องกัน',
-    color: '#ff96d4',
-  },
-  balanced: {
-    id: 'balanced',
-    icon: '⚖️',
-    label: 'สมดุล',
-    desc: 'เสริมทั้ง 5 ค่าพลังหลักอย่างสมดุล',
-    color: '#e6c88a',
-  },
-};
-
-export const SKIN_BANNER_META: Record<
-  SkinBannerMode,
-  { id: SkinBannerMode; icon: string; label: string; desc: string }
-> = {
-  all: {
-    id: 'all',
-    icon: '🗡️',
-    label: 'ตู้อาวุธ 3D',
-    desc: 'สุ่มสกินอาวุธพร้อมเอฟเฟกต์สี',
-  },
-  char: {
-    id: 'char',
-    icon: '🗡️',
-    label: 'ตู้อาวุธ 3D',
-    desc: 'สุ่มสกินอาวุธพร้อมเอฟเฟกต์สี',
-  },
-  weapon: {
-    id: 'weapon',
-    icon: '🗡️',
-    label: 'ตู้อาวุธ 3D',
-    desc: 'ออกเฉพาะสกินอาวุธพร้อมเอฟเฟกต์สี',
-  },
-};
-
-export const SKIN_FOCUS_STAT_OPTIONS: {
-  id: SkinStatFocus;
-  icon: string;
-  label: string;
-}[] = [
-  { id: 'any', icon: '✦', label: 'ทุกแนว' },
-  { id: 'atk', icon: '⚔️', label: 'โจมตี' },
-  { id: 'hp', icon: '❤️', label: 'ชีวิต' },
-  { id: 'def', icon: '🛡️', label: 'ป้องกัน' },
-  { id: 'spd', icon: '⚡', label: 'ว่องไว' },
-  { id: 'qi', icon: '💫', label: 'ปราณ' },
-];
 
 export interface SkinBonusRates {
   hpPct: number;
@@ -194,93 +48,6 @@ const ZERO_SKIN_BONUS: SkinBonusRates = {
   qiPct: 0,
 };
 
-// Base integer percent budgets at 0★ (each star +20%, max 5★ = 2.0×)
-const CHAR_ROLE_BASE_PCT: Record<
-  SkinStatRole,
-  Record<1 | 2 | 3, { hp: number; atk: number; def: number; spd: number; qi: number }>
-> = {
-  assault: {
-    1: { hp: 2, atk: 4, def: 1, spd: 2, qi: 0 },
-    2: { hp: 3, atk: 7, def: 2, spd: 4, qi: 1 },
-    3: { hp: 5, atk: 10, def: 3, spd: 6, qi: 2 },
-  },
-  bastion: {
-    1: { hp: 4, atk: 1, def: 3, spd: 0, qi: 1 },
-    2: { hp: 7, atk: 2, def: 6, spd: 0, qi: 2 },
-    3: { hp: 11, atk: 3, def: 9, spd: 1, qi: 2 },
-  },
-  arcane: {
-    1: { hp: 2, atk: 2, def: 1, spd: 0, qi: 4 },
-    2: { hp: 3, atk: 4, def: 2, spd: 1, qi: 7 },
-    3: { hp: 4, atk: 6, def: 3, spd: 3, qi: 10 },
-  },
-  swift: {
-    1: { hp: 1, atk: 3, def: 1, spd: 4, qi: 0 },
-    2: { hp: 2, atk: 5, def: 2, spd: 7, qi: 1 },
-    3: { hp: 3, atk: 8, def: 3, spd: 10, qi: 2 },
-  },
-  vital: {
-    1: { hp: 3, atk: 0, def: 2, spd: 1, qi: 3 },
-    2: { hp: 6, atk: 1, def: 4, spd: 1, qi: 5 },
-    3: { hp: 9, atk: 2, def: 6, spd: 2, qi: 8 },
-  },
-  balanced: {
-    1: { hp: 2, atk: 2, def: 2, spd: 1, qi: 2 },
-    2: { hp: 4, atk: 4, def: 3, spd: 3, qi: 3 },
-    3: { hp: 6, atk: 5, def: 5, spd: 5, qi: 5 },
-  },
-};
-
-const WEAPON_ROLE_BASE_PCT: Record<
-  SkinStatRole,
-  Record<1 | 2 | 3, { hp: number; atk: number; def: number; spd: number; qi: number }>
-> = {
-  assault: {
-    1: { hp: 1, atk: 4, def: 0, spd: 2, qi: 1 },
-    2: { hp: 2, atk: 7, def: 1, spd: 3, qi: 2 },
-    3: { hp: 4, atk: 11, def: 2, spd: 5, qi: 3 },
-  },
-  bastion: {
-    1: { hp: 3, atk: 1, def: 4, spd: 0, qi: 0 },
-    2: { hp: 5, atk: 2, def: 7, spd: 0, qi: 1 },
-    3: { hp: 8, atk: 4, def: 11, spd: 0, qi: 2 },
-  },
-  arcane: {
-    1: { hp: 0, atk: 2, def: 0, spd: 1, qi: 5 },
-    2: { hp: 1, atk: 4, def: 1, spd: 2, qi: 7 },
-    3: { hp: 2, atk: 6, def: 2, spd: 4, qi: 11 },
-  },
-  swift: {
-    1: { hp: 0, atk: 3, def: 0, spd: 4, qi: 1 },
-    2: { hp: 1, atk: 5, def: 0, spd: 7, qi: 2 },
-    3: { hp: 2, atk: 8, def: 1, spd: 11, qi: 3 },
-  },
-  vital: {
-    1: { hp: 3, atk: 0, def: 2, spd: 0, qi: 3 },
-    2: { hp: 5, atk: 0, def: 3, spd: 1, qi: 6 },
-    3: { hp: 7, atk: 1, def: 5, spd: 2, qi: 10 },
-  },
-  balanced: {
-    1: { hp: 2, atk: 2, def: 1, spd: 1, qi: 2 },
-    2: { hp: 3, atk: 3, def: 3, spd: 3, qi: 3 },
-    3: { hp: 5, atk: 5, def: 5, spd: 5, qi: 5 },
-  },
-};
-
-export const CHAR_SKIN_RARITY_BONUS: Record<0 | 1 | 2 | 3, SkinBonusRates> = {
-  0: ZERO_SKIN_BONUS,
-  1: { hpPct: 0.02, atkPct: 0.02, defPct: 0.02, spdPct: 0.01, qiPct: 0.02 },
-  2: { hpPct: 0.04, atkPct: 0.04, defPct: 0.03, spdPct: 0.03, qiPct: 0.03 },
-  3: { hpPct: 0.06, atkPct: 0.05, defPct: 0.05, spdPct: 0.05, qiPct: 0.05 },
-};
-
-export const WEAPON_SKIN_RARITY_BONUS: Record<0 | 1 | 2 | 3, SkinBonusRates> = {
-  0: ZERO_SKIN_BONUS,
-  1: { hpPct: 0.02, atkPct: 0.02, defPct: 0.01, spdPct: 0.01, qiPct: 0.02 },
-  2: { hpPct: 0.03, atkPct: 0.03, defPct: 0.03, spdPct: 0.03, qiPct: 0.03 },
-  3: { hpPct: 0.05, atkPct: 0.05, defPct: 0.05, spdPct: 0.05, qiPct: 0.05 },
-};
-
 let activeSectSkinsRef: SectSkinState | null = null;
 
 export function setActiveSectSkins(skins?: SectSkinState | null): void {
@@ -291,116 +58,23 @@ export function getActiveSectSkins(): SectSkinState | null {
   return activeSectSkinsRef;
 }
 
-export function getSkinStatRole(
-  kind: SkinKind,
-  skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null
-): SkinStatRole {
-  if (!skinOrId) return 'balanced';
-  if (typeof skinOrId === 'string') {
-    if (skinOrId in SKIN_STAT_ROLE_META) return skinOrId as SkinStatRole;
-    const def = kind === 'char' ? getCharSkinDef(skinOrId) : getWeaponSkinDef(skinOrId);
-    return def?.statRole ?? 'balanced';
-  }
-  return skinOrId.statRole ?? 'balanced';
-}
-
 export function getSkinBonusForItem(
-  kind: SkinKind,
-  rarity: 0 | 1 | 2 | 3,
-  skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null
+  _kind: SkinKind,
+  _rarity: 0 | 1 | 2 | 3,
+  _skinOrId?: string | CharSkinDef | SkinStatRole | null
 ): SkinBonusRates {
-  if (rarity === 0) return ZERO_SKIN_BONUS;
-  const role = getSkinStatRole(kind, skinOrId);
-  const table = kind === 'char' ? CHAR_ROLE_BASE_PCT : WEAPON_ROLE_BASE_PCT;
-  const base = table[role]?.[rarity] ?? table.balanced[rarity];
-  if (!base) return ZERO_SKIN_BONUS;
-  return {
-    hpPct: Math.round(base.hp) / 100,
-    atkPct: Math.round(base.atk) / 100,
-    defPct: Math.round(base.def) / 100,
-    spdPct: Math.round(base.spd) / 100,
-    qiPct: Math.round(base.qi) / 100,
-  };
-}
-
-export function skinMatchesStatFocus(
-  kind: SkinKind,
-  rarity: 0 | 1 | 2 | 3,
-  skinOrId: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null | undefined,
-  focusStat: SkinStatFocus
-): boolean {
-  if (focusStat === 'any') return true;
-  if (rarity === 0) return false;
-  const r = getSkinBonusForItem(kind, rarity, skinOrId);
-  const vals = [r.hpPct, r.atkPct, r.defPct, r.spdPct, r.qiPct];
-  const sorted = [...vals].sort((a, b) => b - a);
-  const threshold = Math.max(0.01, sorted[1] ?? sorted[0] ?? 0.01);
-  const key = `${focusStat}Pct` as keyof SkinBonusRates;
-  return r[key] >= threshold;
-}
-
-export function getSkinBonusArray(
-  rates: SkinBonusRates
-): [number, number, number, number, number] {
-  return [rates.hpPct, rates.atkPct, rates.defPct, rates.spdPct, rates.qiPct];
-}
-
-export function formatSkinBonusChips(
-  rates: SkinBonusRates
-): { key: string; icon: string; label: string; pct: number }[] {
-  const defs: { key: keyof SkinBonusRates; icon: string; label: string }[] = [
-    { key: 'atkPct', icon: '⚔️', label: 'โจมตี' },
-    { key: 'hpPct', icon: '❤️', label: 'พลังชีวิต' },
-    { key: 'defPct', icon: '🛡️', label: 'ป้องกัน' },
-    { key: 'spdPct', icon: '⚡', label: 'ว่องไว' },
-    { key: 'qiPct', icon: '💫', label: 'พลังปราณ' },
-  ];
-  return defs
-    .map((d) => ({
-      key: d.key,
-      icon: d.icon,
-      label: d.label,
-      pct: Math.round((rates[d.key] || 0) * 100),
-    }))
-    .filter((x) => x.pct > 0);
-}
-
-export function formatTotalSkinBonusSummary(rates: SkinBonusRates): string {
-  const chips = formatSkinBonusChips(rates);
-  if (!chips.length) return 'พื้นฐาน (ยังไม่เพิ่มโบนัสพลัง)';
-  return chips.map((c) => `${c.icon}+${c.pct}%`).join(' ');
+  return ZERO_SKIN_BONUS;
 }
 
 export function formatSkinBonusSummary(
-  kind: SkinKind,
-  rarity: 0 | 1 | 2 | 3,
-  skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null
+  _kind: SkinKind,
+  _rarity: 0 | 1 | 2 | 3,
+  _skinOrId?: string | CharSkinDef | SkinStatRole | null
 ): string {
-  return formatTotalSkinBonusSummary(getSkinBonusForItem(kind, rarity, skinOrId));
+  return 'พื้นฐาน';
 }
 
-export function getSkinDuplicateRefund(
-  rarity: 0 | 1 | 2 | 3
-): { coins: number; tickets: number; shards: number } {
-  return {
-    coins: [45, 95, 200, 400][rarity] ?? 95,
-    tickets: rarity >= 3 ? 1 : 0,
-    shards: [1, 3, 6, 14][rarity] ?? 3,
-  };
-}
-
-export function rollSkinPullLuckTokens(rarity: 1 | 2 | 3, isDuplicate: boolean): number {
-  if (isDuplicate) {
-    if (rarity === 3) return 2 + (Math.random() < 0.5 ? 1 : 0);
-    if (rarity === 2) return 1 + (Math.random() < 0.35 ? 1 : 0);
-    return Math.random() < 0.9 ? 1 : 0;
-  }
-  if (rarity === 3) return 2;
-  if (rarity === 2) return Math.random() < 0.75 ? 1 : 0;
-  return Math.random() < 0.45 ? 1 : 0;
-}
-
-// 12 Default Character Outfits (1 distinct outfit per profession; gacha outfit skins removed)
+// 13 Default Character Outfits (1 distinct outfit per profession)
 export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
   // 0: สายกระบี่ (Swordmaster)
   {
@@ -642,14 +316,14 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     },
   },
 
-  // 12: สายยักษ์มรกต (Emerald Titan / Hulk-style)
+  // 12: สายยักษ์มรกต (Emerald Titan)
   {
     id: 'char_12_default',
     ln: 12,
     name: 'อาภรณ์ยักษ์มรกต (ดั้งเดิม)',
     rarity: 0,
     icon: '💚',
-    desc: 'ชุดนักรบจอมพลังสีเขียวมรกต-ม่วงเข้มสไตล์ฮัลค์ พร้อมเข็มขัดหยกพลังยักษ์',
+    desc: 'ชุดนักรบจอมพลังสีเขียวมรกต-ม่วงเข้ม พร้อมเข็มขัดหยกพลังยักษ์',
     statRole: 'bastion',
     theme: {
       primary: 0x289a48,
@@ -663,779 +337,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
   },
 ];
 
-// 64 Weapon Skins covering all 13 professions
-export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
-  // 0: สายกระบี่ (6)
-  {
-    id: 'wpn_sword_classic',
-    style: 'sword_classic',
-    ln: 0,
-    name: 'กระบี่เมฆาคล้อย (ดั้งเดิม)',
-    rarity: 0,
-    icon: '⚔️',
-    desc: 'กระบี่วิญญาณมาตรฐานของสายกระบี่',
-    statRole: 'assault',
-  },
-  {
-    id: 'wpn_sword_frost',
-    style: 'sword_frost',
-    ln: 0,
-    name: 'กระบี่เหมันต์เยือกแข็ง',
-    rarity: 1,
-    icon: '❄️',
-    desc: 'ใบกระบี่ผลึกน้ำแข็งโปร่งแสง ปลดปล่อยประกายหิมะ',
-    statRole: 'arcane',
-    fxColor: 0x7ae8ff,
-  },
-  {
-    id: 'wpn_katana_crimson',
-    style: 'katana_crimson',
-    ln: 0,
-    name: 'คาตานะเพลิงโลหิต',
-    rarity: 2,
-    icon: '🗡️',
-    desc: 'ดาบโค้งคมกริบสีแดงชาด สะบั้นคลื่นปราณโลหิต',
-    statRole: 'assault',
-    fxColor: 0xff3b4e,
-  },
-  {
-    id: 'wpn_sword_lotus_twin',
-    style: 'sword_lotus_twin',
-    ln: 0,
-    name: 'กระบี่บัวเงินแสงจันทร์',
-    rarity: 2,
-    icon: '🌙',
-    desc: 'กระบี่เรียวหรูประดับเสี้ยวจันทร์แสงม่วง',
-    statRole: 'swift',
-    fxColor: 0xc588ff,
-  },
-  {
-    id: 'wpn_lightsaber_jade',
-    style: 'lightsaber_jade',
-    ln: 0,
-    name: 'ดาบแสงจักรวาลนิรันดร์',
-    rarity: 3,
-    icon: '⚡',
-    desc: 'ลำแสงปราณบริสุทธิ์สีฟ้าเจิดจ้าดุจดาบแสงเซียน',
-    statRole: 'swift',
-    fxColor: 0x3ee8ff,
-  },
-  {
-    id: 'wpn_greatsword_dragon',
-    style: 'greatsword_dragon',
-    ln: 6,
-    category: 'heavy',
-    name: 'ดาบใหญ่มังกรทอง',
-    rarity: 3,
-    icon: '🐉',
-    desc: 'มหาดาบเกล็ดมังกรทองคำ ปลดปล่อยคลื่นฟันทลายฟ้า',
-    statRole: 'assault',
-    fxColor: 0xffbf3c,
-  },
-
-  // 1: สายกายา (6)
-  {
-    id: 'wpn_shield_xianxia',
-    style: 'shield_xianxia',
-    ln: 1,
-    name: 'โล่พยัคฆ์เสวียนอู่ (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🛡️',
-    desc: 'โล่โบราณสลักลวดลายพยัคฆ์ประจำสายกายา',
-    statRole: 'bastion',
-  },
-  {
-    id: 'wpn_gauntlet_iron',
-    style: 'gauntlet_iron',
-    ln: 1,
-    name: 'ถุงมือเกราะสุริยัน',
-    rarity: 1,
-    icon: '🦾',
-    desc: 'สนับแขนเหล็กกล้าติดตั้งแกนพลังงานสีทองอร่าม',
-    statRole: 'assault',
-    fxColor: 0xffc848,
-  },
-  {
-    id: 'wpn_shield_captain',
-    style: 'shield_captain',
-    ln: 1,
-    name: 'โล่ดาวพิทักษ์ภพ',
-    rarity: 2,
-    icon: '⭐',
-    desc: 'โล่กลมไตรรงค์ดาวเงิน ปาแฉกสะท้อนศัตรู',
-    statRole: 'bastion',
-    fxColor: 0x4aa8ff,
-  },
-  {
-    id: 'wpn_axe_titan',
-    style: 'axe_titan',
-    ln: 1,
-    name: 'ขวานยักษ์ผ่าปฐพี',
-    rarity: 2,
-    icon: '🪓',
-    desc: 'ขวานศึกลาวาเดือดพล่าน ทลายแนวรบศัตรูในพริบตา',
-    statRole: 'assault',
-    fxColor: 0xff622e,
-  },
-  {
-    id: 'wpn_hammer_thor',
-    style: 'hammer_thor',
-    ln: 1,
-    name: 'ค้อนอสนีบาตเทพโยเนียร์',
-    rarity: 3,
-    icon: '🔨',
-    desc: 'ค้อนสายฟ้าศักดิ์สิทธิ์ เรียกอัสนีบาตฟาดลงพื้น',
-    statRole: 'arcane',
-    fxColor: 0x6ce8ff,
-  },
-  {
-    id: 'wpn_halberd_sky',
-    style: 'halberd_sky',
-    ln: 7,
-    category: 'heavy',
-    name: 'ทวนง้าวเทพสงคราม',
-    rarity: 3,
-    icon: '🔱',
-    desc: 'ง้าวจันทร์เสี้ยวแห่งจอมทัพสวรรค์ ยาวสง่างาม',
-    statRole: 'bastion',
-    fxColor: 0xff3b3b,
-  },
-
-  // 2: สายธาตุ (5)
-  {
-    id: 'wpn_staff_lotus',
-    style: 'staff_lotus',
-    ln: 2,
-    name: 'คทาหยกเบญจธาตุ (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🔮',
-    desc: 'คทาแก้วรวมปราณธาตุทั้งห้าประจำสายธาตุ',
-    statRole: 'arcane',
-  },
-  {
-    id: 'wpn_wand_elder',
-    style: 'wand_elder',
-    ln: 2,
-    name: 'ไม้กายสิทธิ์เอลเดอร์',
-    rarity: 1,
-    icon: '🪄',
-    desc: 'ไม้กายสิทธิ์แกะสลักปมโบราณ ร่ายลำแสงเวทเฉียบคม',
-    statRole: 'swift',
-    fxColor: 0xa0f8ff,
-  },
-  {
-    id: 'wpn_fan_phoenix',
-    style: 'fan_phoenix',
-    ln: 2,
-    name: 'พัดขนนกหงส์เพลิง',
-    rarity: 2,
-    icon: '🪭',
-    desc: 'พัดวิเศษขนนกหงส์แดง โบกพัดพายุเพลิงสุริยัน',
-    statRole: 'assault',
-    fxColor: 0xff6b38,
-  },
-  {
-    id: 'wpn_scepter_loki',
-    style: 'scepter_loki',
-    ln: 2,
-    name: 'คทามณีจิตวิญญาณ',
-    rarity: 2,
-    icon: '⚡',
-    desc: 'คทาทองประดับมณีสีฟ้าเรืองแสงแห่งจ้าวเล่ห์มายา',
-    statRole: 'arcane',
-    fxColor: 0x38d8ff,
-  },
-  {
-    id: 'wpn_trident_abyss',
-    style: 'trident_abyss',
-    ln: 2,
-    name: 'สามง่ามจ้าวสมุทรสวรรค์',
-    rarity: 3,
-    icon: '🔱',
-    desc: 'ตรีศูลทองคำแห่งมังกรทะเล ควบคุมคลื่นยักษ์และสายฟ้า',
-    statRole: 'arcane',
-    fxColor: 0x30c8ff,
-  },
-
-  // 3: สายโอสถ (5)
-  {
-    id: 'wpn_gourd_jade',
-    style: 'gourd_jade',
-    ln: 3,
-    name: 'น้ำเต้าหยกปรุงยา (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🏺',
-    desc: 'น้ำเต้าโอสถคู่กายนักปรุงยาประจำสำนัก',
-    statRole: 'vital',
-    fxColor: 0x52ebb0,
-  },
-  {
-    id: 'wpn_wand_life',
-    style: 'wand_life',
-    ln: 3,
-    name: 'กิ่งพฤกษาอมตะนิรันดร์',
-    rarity: 1,
-    icon: '🌿',
-    desc: 'กิ่งหลิวทิพย์ผลิบานดอกบัวชมพู ฟื้นฟูทีมดั่งสายลมฤดูใบไม้ผลิ',
-    statRole: 'vital',
-    fxColor: 0x7affc8,
-  },
-  {
-    id: 'wpn_scroll_alchemy',
-    style: 'scroll_alchemy',
-    ln: 3,
-    name: 'มหาคัมภีร์โอสถมรกต',
-    rarity: 2,
-    icon: '📜',
-    desc: 'ม้วนคัมภีร์หยกโบราณจารึกสูตรยาอมฤต',
-    statRole: 'arcane',
-    fxColor: 0x80ff9f,
-  },
-  {
-    id: 'wpn_censer_lotus',
-    style: 'censer_lotus',
-    ln: 3,
-    name: 'กระถางกำยานดอกบัวหยก',
-    rarity: 2,
-    icon: '🪷',
-    desc: 'เตากำยานลอยตัวพ่นหมอกปราณหอมหวนรักษาบาดแผล',
-    statRole: 'bastion',
-    fxColor: 0xff94cc,
-  },
-  {
-    id: 'wpn_bell_spirit',
-    style: 'bell_spirit',
-    ln: 3,
-    name: 'ระฆังวิญญาณสวรรค์อมตะ',
-    rarity: 3,
-    icon: '🔔',
-    desc: 'กระดิ่งทองศักดิ์สิทธิ์ สั่นพ้องคลื่นปราณคุ้มครองทั้งทัพ',
-    statRole: 'vital',
-    fxColor: 0xffe474,
-  },
-
-  // 4: สายค่ายกล (5)
-  {
-    id: 'wpn_bow_runic',
-    style: 'bow_runic',
-    ln: 4,
-    name: 'คันธนูค่ายกลยันต์ (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🏹',
-    desc: 'ธนูปราณสลักยันต์มาตรฐานของสายค่ายกล',
-    statRole: 'swift',
-  },
-  {
-    id: 'wpn_compass_bagua',
-    style: 'compass_bagua',
-    ln: 4,
-    name: 'จานค่ายกลแปดทิศ',
-    rarity: 1,
-    icon: '🧭',
-    desc: 'เข็มทิศหยกหมุนค่ายกล สั่งศรยันต์โจมตีแม่นยำ',
-    statRole: 'arcane',
-    fxColor: 0xffd24a,
-  },
-  {
-    id: 'wpn_crossbow_dragon',
-    style: 'crossbow_dragon',
-    ln: 4,
-    name: 'หน้าไม้มังกรกลพยัคฆ์',
-    rarity: 2,
-    icon: '🏹',
-    desc: 'หน้าไม้กลไกคู่ความเร็วสูง ยิงศรพลังงานสีครามต่อเนื่อง',
-    statRole: 'swift',
-    fxColor: 0x52e8ff,
-  },
-  {
-    id: 'wpn_gauntlet_nano',
-    style: 'gauntlet_nano',
-    ln: 8,
-    category: 'mech',
-    name: 'ถุงมือนาโนสุริยัน',
-    rarity: 2,
-    icon: '🦾',
-    desc: 'ปลอกแขนเกราะนาโนสีแดง-ทอง ปล่อยลำแสงเลเซอร์แม่นยำ',
-    statRole: 'assault',
-    fxColor: 0xff6a3d,
-  },
-  {
-    id: 'wpn_chakram_star',
-    style: 'chakram_star',
-    ln: 4,
-    name: 'กงจักรดาราจักรนิรันดร์',
-    rarity: 3,
-    icon: '💫',
-    desc: 'วงแหวนดาราสีม่วงทองหมุนวน เฉือนศัตรูเป็นวงกว้าง',
-    statRole: 'arcane',
-    fxColor: 0xb682ff,
-  },
-
-  // 5: สายช่าง (8)
-  {
-    id: 'wpn_launcher_rust',
-    style: 'launcher_rust',
-    ln: 5,
-    name: 'ปืนใหญ่ไอน้ำโบราณ (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🧨',
-    desc: 'เครื่องยิงทองเหลืองเก่าคู่ใจสายช่าง',
-    statRole: 'balanced',
-    fxColor: 0xd88838,
-  },
-  {
-    id: 'wpn_steward_mallet',
-    style: 'steward_mallet',
-    ln: 5,
-    name: 'ค้อนหยกปฐพี',
-    rarity: 1,
-    icon: '⚒️',
-    desc: 'ค้อนช่างโบราณด้ามไม้เนื้อดี ทุบซ่อมแซมและโจมตีมั่นคง',
-    statRole: 'bastion',
-    fxColor: 0xd8a848,
-  },
-  {
-    id: 'wpn_hammer_jade_chisel',
-    style: 'hammer_jade_chisel',
-    ln: 5,
-    name: 'ค้อนเซียนหยกนิรันดร์',
-    rarity: 1,
-    icon: '⚒️',
-    desc: 'ค้อนสลักหยกเรืองแสงเขียว สะท้อนศิลปะช่างเซียน',
-    statRole: 'vital',
-    fxColor: 0x3ce89e,
-  },
-  {
-    id: 'wpn_bot_scrap',
-    style: 'bot_scrap',
-    ln: 5,
-    name: 'หุ่นซ่อมบำรุงปราณเขียว',
-    rarity: 2,
-    icon: '🤖',
-    desc: 'หุ่นจักรกลโบราณช่วยยิงกระสุนปราณสีมรกต',
-    statRole: 'vital',
-    fxColor: 0x68f09c,
-  },
-  {
-    id: 'wpn_launcher_gatling',
-    style: 'launcher_gatling',
-    ln: 5,
-    name: 'ปืนกลสี่ลำกล้องโบราณ',
-    rarity: 2,
-    icon: '⚙️',
-    desc: 'ป้อมปืนกลเฟืองลาน ยิงรัวกระสุนทองเหลืองไม่ยั้ง',
-    statRole: 'swift',
-    fxColor: 0xffb444,
-  },
-  {
-    id: 'wpn_hammer_earth_anvil',
-    style: 'hammer_earth_anvil',
-    ln: 5,
-    name: 'มหาค้อนทั่งมังกรปฐพี',
-    rarity: 2,
-    icon: '🔨',
-    desc: 'ค้อนทั่งเหล็กกล้าหนักหน่วง สั่นสะเทือนทั้งสนามรบ',
-    statRole: 'bastion',
-    fxColor: 0xffb83c,
-  },
-  {
-    id: 'wpn_bot_clockwork',
-    style: 'bot_clockwork',
-    ln: 5,
-    name: 'มหาหุ่นยนต์ไขลานบรรพกาล',
-    rarity: 3,
-    icon: '🤖',
-    desc: 'หุ่นจักรกลทองเหลืองชั้นสูง ยิงลำแสงปราณเทวะสีฟ้าคราม',
-    statRole: 'arcane',
-    fxColor: 0x58e2c4,
-  },
-  {
-    id: 'wpn_launcher_mortar',
-    style: 'launcher_mortar',
-    ln: 5,
-    name: 'ปืนใหญ่ทลายนภาโบราณ',
-    rarity: 3,
-    icon: '💣',
-    desc: 'มหาปืนครกไอน้ำแรงดันสูง ระเบิดปฐพีสะท้านฟ้า',
-    statRole: 'assault',
-    fxColor: 0xff6830,
-  },
-
-  // 6: สายดาบยักษ์ (4)
-  {
-    id: 'wpn_6_default',
-    style: 'greatsword_colossus',
-    ln: 6,
-    category: 'heavy',
-    name: 'ดาบยักษ์เหล็กกล้า (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🗡️',
-    desc: 'มหาดาบเหล็กหนักประจำสายดาบยักษ์ ฟาดผ่าศัตรูเป็นวงกว้าง',
-    statRole: 'assault',
-    fxColor: 0xff7838,
-  },
-  {
-    id: 'wpn_6_frost',
-    style: 'greatsword_colossus',
-    ln: 6,
-    category: 'heavy',
-    name: 'ดาบยักษ์เกล็ดเหมันต์',
-    rarity: 1,
-    icon: '❄️',
-    desc: 'ดาบยักษ์ฝังศิลาน้ำแข็งสวรรค์ เปล่งไอเย็นทุกจังหวะฟาด',
-    statRole: 'bastion',
-    fxColor: 0x6ce8ff,
-  },
-  {
-    id: 'wpn_6_crimson',
-    style: 'greatsword_abyss',
-    ln: 6,
-    category: 'heavy',
-    name: 'มหาดาบมารโลหิต',
-    rarity: 2,
-    icon: '🩸',
-    desc: 'ดาบยักษ์อสูรประทับวงแหวนอาคม สะบั้นคลื่นโลหิตผ่าบอส',
-    statRole: 'assault',
-    fxColor: 0xff3b4e,
-  },
-  {
-    id: 'wpn_6_celestial',
-    style: 'greatsword_abyss',
-    ln: 6,
-    category: 'heavy',
-    name: 'มหาดาบพิพากษาสวรรค์',
-    rarity: 3,
-    icon: '👑',
-    desc: 'ราชันย์ศาสตราเรืองแสงทองคำนิรันดร์ ฟาดทีสะท้านทั้งเกาะ',
-    statRole: 'assault',
-    fxColor: 0xffd23a,
-  },
-
-  // 7: สายทวน (4)
-  {
-    id: 'wpn_7_default',
-    style: 'spear_azure',
-    ln: 7,
-    category: 'heavy',
-    name: 'ทวนนภาวารี (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🔱',
-    desc: 'ทวนยาวติดพู่แพรประจำสายทวน ทิ่มแทงทะลวงแนวหน้า',
-    statRole: 'balanced',
-    fxColor: 0x38c8ff,
-  },
-  {
-    id: 'wpn_7_gale',
-    style: 'spear_azure',
-    ln: 7,
-    category: 'heavy',
-    name: 'ทวนวายุสีมรกต',
-    rarity: 1,
-    icon: '🍃',
-    desc: 'ทวนเบาประจุปราณวายุ แทงต่อเนื่องรวดเร็วราวสายลม',
-    statRole: 'swift',
-    fxColor: 0x6effc8,
-  },
-  {
-    id: 'wpn_7_crimson',
-    style: 'halberd_sky',
-    ln: 7,
-    category: 'heavy',
-    name: 'ทวนง้าวพยัคฆ์เพลิง',
-    rarity: 2,
-    icon: '🔥',
-    desc: 'ทวนง้าววงพระจันทร์ลุกโชนเพลิงแดง กวาดศัตรูทั้งแถว',
-    statRole: 'assault',
-    fxColor: 0xff5238,
-  },
-  {
-    id: 'wpn_7_dragon',
-    style: 'spear_azure',
-    ln: 7,
-    category: 'heavy',
-    name: 'ทวนมังกรทองทะลวงฟ้า',
-    rarity: 3,
-    icon: '🐉',
-    desc: 'มหาทวนเทวะทองคำของจอมทัพสวรรค์ พุ่งทะลวงดุจมังกรเหิน',
-    statRole: 'assault',
-    fxColor: 0xffd23a,
-  },
-
-  // 8: สายปืนกล (4)
-  {
-    id: 'wpn_8_default',
-    style: 'cannon_repeater',
-    ln: 8,
-    category: 'shooter',
-    name: 'ปืนกลไอน้ำคู่ (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🔫',
-    desc: 'ปืนกลลำกล้องคู่ประจำสายปืนกล ยิงกระสุนปราณต่อเนื่อง',
-    statRole: 'swift',
-    fxColor: 0xffb444,
-  },
-  {
-    id: 'wpn_8_volt',
-    style: 'crossbow_dragon',
-    ln: 8,
-    category: 'shooter',
-    name: 'หน้าไม้กลอัสนีคราม',
-    rarity: 1,
-    icon: '⚡',
-    desc: 'หน้าไม้กลเร่งรอบยิงด้วยประจุสายฟ้าสีครามเจิดจ้า',
-    statRole: 'swift',
-    fxColor: 0x52e8ff,
-  },
-  {
-    id: 'wpn_8_plasma',
-    style: 'cannon_repeater',
-    ln: 8,
-    category: 'shooter',
-    name: 'ปืนกลปราณพลาสมา',
-    rarity: 2,
-    icon: '💠',
-    desc: 'ปืนกลพลังงานปราณความเข้มสูง เจาะเกราะศัตรูระยะไกล',
-    statRole: 'arcane',
-    fxColor: 0x4ef0ff,
-  },
-  {
-    id: 'wpn_8_celestial',
-    style: 'cannon_repeater',
-    ln: 8,
-    category: 'shooter',
-    name: 'มหาปืนกลเทวะดารา',
-    rarity: 3,
-    icon: '🌟',
-    desc: 'ปืนกลสวรรค์ประทับศิลาดารา ยิงห่ากระสุนแสงทองไม่สิ้นสุด',
-    statRole: 'assault',
-    fxColor: 0xffd23a,
-  },
-
-  // 9: สายนักพรต (4)
-  {
-    id: 'wpn_9_default',
-    style: 'bell_spirit',
-    ln: 9,
-    category: 'talisman',
-    name: 'ระฆังยันต์นักพรต (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🔔',
-    desc: 'ระฆังวิญญาณประจำสายนักพรต สั่นพ้องคลื่นปราณคุ้มกาย',
-    statRole: 'vital',
-    fxColor: 0xb682ff,
-  },
-  {
-    id: 'wpn_9_whisk',
-    style: 'whisk_daoist',
-    ln: 9,
-    category: 'talisman',
-    name: 'แส้ปัดหางม้านักพรต',
-    rarity: 1,
-    icon: '🪶',
-    desc: 'แส้ปัดขนม้าขาวสลักอักขระเต๋า ปัดเป่าภัยและฟื้นฟูสหาย',
-    statRole: 'vital',
-    fxColor: 0xd8c8ff,
-  },
-  {
-    id: 'wpn_9_talisman',
-    style: 'compass_bagua',
-    ln: 9,
-    category: 'talisman',
-    name: 'จานค่ายกลยันต์ม่วง',
-    rarity: 2,
-    icon: '🧭',
-    desc: 'จานค่ายกลหยินหยางเรืองแสงม่วง เรียกยันต์สายฟ้าคุ้มมณฑล',
-    statRole: 'arcane',
-    fxColor: 0xc878ff,
-  },
-  {
-    id: 'wpn_9_celestial',
-    style: 'whisk_daoist',
-    ln: 9,
-    category: 'talisman',
-    name: 'แส้เซียนเทวะเก้าชั้นฟ้า',
-    rarity: 3,
-    icon: '🪷',
-    desc: 'ศาสตรานักพรตระดับเซียน เปล่งแสงทองคำปลุกพลังปราณทั้งทัพ',
-    statRole: 'arcane',
-    fxColor: 0xffd23a,
-  },
-
-  // 10: สายหมัดปราณ (4)
-  {
-    id: 'wpn_10_default',
-    style: 'gauntlet_iron',
-    ln: 10,
-    category: 'brawl',
-    name: 'สนับหมัดพยัคฆ์ (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🦾',
-    desc: 'ถุงมือเหล็กเสริมพลังหมัดประจำสายหมัดปราณ',
-    statRole: 'assault',
-    fxColor: 0xffa040,
-  },
-  {
-    id: 'wpn_10_jade',
-    style: 'claw_tiger',
-    ln: 10,
-    category: 'brawl',
-    name: 'กรงเล็บปราณหยก',
-    rarity: 1,
-    icon: '💚',
-    desc: 'กรงเล็บเหล็กประจุพลังหยก เสริมพลังชีวิตและดูดกลืนปราณ',
-    statRole: 'bastion',
-    fxColor: 0x5ae89c,
-  },
-  {
-    id: 'wpn_10_blaze',
-    style: 'claw_tiger',
-    ln: 10,
-    category: 'brawl',
-    name: 'กรงเล็บพยัคฆ์เพลิง',
-    rarity: 2,
-    icon: '🔥',
-    desc: 'กรงเล็บเปลวไฟคำราม ฉีกเกราะศัตรูด้วยคมเพลิงสามแฉก',
-    statRole: 'assault',
-    fxColor: 0xff622e,
-  },
-  {
-    id: 'wpn_10_celestial',
-    style: 'claw_tiger',
-    ln: 10,
-    category: 'brawl',
-    name: 'กรงเล็บราชันย์สายฟ้า',
-    rarity: 3,
-    icon: '⚡',
-    desc: 'กรงเล็บทองคำอสนีบาต ต่อยรัวดั่งพายุสายฟ้าไร้ต้าน',
-    statRole: 'swift',
-    fxColor: 0xffd23a,
-  },
-
-  // 11: สายเงา (4)
-  {
-    id: 'wpn_11_default',
-    style: 'dagger_shadow',
-    ln: 11,
-    category: 'blade',
-    name: 'มีดสั้นเงาจันทรา (ดั้งเดิม)',
-    rarity: 0,
-    icon: '🌙',
-    desc: 'มีดสั้นลับคมอาบปราณเงาม่วงประจำสายเงา',
-    statRole: 'swift',
-    fxColor: 0xc864ff,
-  },
-  {
-    id: 'wpn_11_venom',
-    style: 'dagger_shadow',
-    ln: 11,
-    category: 'blade',
-    name: 'เขี้ยวอสรพิษมรกต',
-    rarity: 1,
-    icon: '🐍',
-    desc: 'มีดสั้นคมกริบสีเขียวมรกต โจมตีรวดเร็วและแม่นยำดั่งอสรพิษ',
-    statRole: 'swift',
-    fxColor: 0x48ff9c,
-  },
-  {
-    id: 'wpn_11_bloodmoon',
-    style: 'katana_crimson',
-    ln: 11,
-    category: 'blade',
-    name: 'คมดาบจันทราโลหิต',
-    rarity: 2,
-    icon: '🩸',
-    desc: 'คมดาบสีแดงฉาน ปิดฉากศัตรูเลือดน้อยด้วยคริรุนแรง',
-    statRole: 'assault',
-    fxColor: 0xff3b58,
-  },
-  {
-    id: 'wpn_11_eclipse',
-    style: 'dagger_shadow',
-    ln: 11,
-    category: 'blade',
-    name: 'มีดเงาสุริยคราส',
-    rarity: 3,
-    icon: '🌑',
-    desc: 'ศาสตราแห่งเงาสุริยคราสสีทองม่วง ฟันซ้อนมิติไร้ร่องรอย',
-    statRole: 'swift',
-    fxColor: 0xffb838,
-  },
-
-  // 12: สายยักษ์มรกต (6)
-  {
-    id: 'wpn_12_default',
-    style: 'fist_titan',
-    ln: 12,
-    category: 'brawl',
-    name: 'หมัดยักษ์มรกต (ดั้งเดิม)',
-    rarity: 0,
-    icon: '💚',
-    desc: 'สนับมือคู่เกราะม่วง-มรกตสลักแกนปราณหยกประจำสายยักษ์มรกต',
-    statRole: 'bastion',
-    fxColor: 0x34e86a,
-  },
-  {
-    id: 'wpn_12_jade',
-    style: 'fist_jade_crag',
-    ln: 12,
-    category: 'brawl',
-    name: 'หมัดผลึกภูผาหยก',
-    rarity: 1,
-    icon: '🪨',
-    desc: 'สนับมือคู่ศิลาบะซอลต์ประดับหนามผลึกมรกตดิบและรอยแยกปราณเรืองแสง',
-    statRole: 'bastion',
-    fxColor: 0x52ff96,
-  },
-  {
-    id: 'wpn_12_gamma',
-    style: 'gauntlet_gamma',
-    ln: 12,
-    category: 'brawl',
-    name: 'เกราะแขนรังสีมรกต',
-    rarity: 2,
-    icon: '💥',
-    desc: 'เกราะแขนคู่ไทเทเนียมม่วงติดครีบระบายพลังงานและเตาปฏิกรณ์มรกต',
-    statRole: 'assault',
-    fxColor: 0x30ff82,
-  },
-  {
-    id: 'wpn_12_monolith',
-    style: 'hammer_monolith',
-    ln: 12,
-    category: 'heavy',
-    name: 'ค้อนเสามรกตทลายฟ้า',
-    rarity: 2,
-    icon: '🔨',
-    desc: 'ค้อนศิลาหกเหลี่ยมยักษ์ผูกขอบทองและมงกุฎผลึกหยก ฟาดทีสะเทือนทั้งเกาะ',
-    statRole: 'bastion',
-    fxColor: 0x38ff88,
-  },
-  {
-    id: 'wpn_12_celestial',
-    style: 'knuckle_dragon_titan',
-    ln: 12,
-    category: 'brawl',
-    name: 'มหาหมัดเทพยักษ์สวรรค์',
-    rarity: 3,
-    icon: '👑',
-    desc: 'มหาหมัดคู่หัวมังกรทองคำงาช้างล้อมวงแหวนเซียน เปล่งแสงนิรันดร์เมื่อขยายร่างยักษ์',
-    statRole: 'bastion',
-    fxColor: 0x70ffaa,
-  },
-  {
-    id: 'wpn_12_colossus_axe',
-    style: 'axe_colossus_jade',
-    ln: 12,
-    category: 'heavy',
-    name: 'ขวานเทพยักษ์ทลายภพ',
-    rarity: 3,
-    icon: '🪓',
-    desc: 'ขวานยักษ์คมคู่จันทร์เสี้ยวนิล-ทองคำพร้อมแกนดาวมรกตและวงแหวนปราณสวรรค์',
-    statRole: 'assault',
-    fxColor: 0x52ff98,
-  },
-];
-
 const CHAR_SKIN_BY_ID: Record<string, CharSkinDef> = {};
 export const CHAR_SKINS_BY_LINEAGE: Record<number, CharSkinDef[]> = {};
 for (let i = 0; i < TOTAL_LINEAGE_COUNT; i++) CHAR_SKINS_BY_LINEAGE[i] = [];
@@ -1445,86 +346,45 @@ for (const def of CHAR_SKIN_CATALOG) {
   CHAR_SKINS_BY_LINEAGE[def.ln].push(def);
 }
 
-const WEAPON_SKIN_BY_ID: Record<string, WeaponSkinDef> = {};
-const WEAPON_SKIN_BY_STYLE: Record<string, WeaponSkinDef> = {};
-export const WEAPON_SKINS_BY_LINEAGE: Record<number, WeaponSkinDef[]> = {};
-for (let i = 0; i < TOTAL_LINEAGE_COUNT; i++) WEAPON_SKINS_BY_LINEAGE[i] = [];
-for (const def of WEAPON_SKIN_CATALOG) {
-  def.category = getWeaponSkinCategory(def);
-  WEAPON_SKIN_BY_ID[def.id] = def;
-  WEAPON_SKIN_BY_STYLE[def.style] = def;
-  if (!WEAPON_SKINS_BY_LINEAGE[def.ln]) WEAPON_SKINS_BY_LINEAGE[def.ln] = [];
-  WEAPON_SKINS_BY_LINEAGE[def.ln].push(def);
-}
-
 export function getCharSkinDef(id?: string | null): CharSkinDef | undefined {
   return id ? CHAR_SKIN_BY_ID[id] : undefined;
-}
-
-export function getWeaponSkinDef(id?: string | null): WeaponSkinDef | undefined {
-  return id ? WEAPON_SKIN_BY_ID[id] : undefined;
-}
-
-export function getWeaponSkinByStyle(style?: string | null): WeaponSkinDef | undefined {
-  return style ? WEAPON_SKIN_BY_STYLE[style] : undefined;
 }
 
 export function getDefaultCharSkinForLineage(ln: number): CharSkinDef | undefined {
   return CHAR_SKINS_BY_LINEAGE[ln]?.[0];
 }
 
-export function getDefaultWeaponSkinForLineage(ln: number): WeaponSkinDef | undefined {
-  return WEAPON_SKINS_BY_LINEAGE[ln]?.[0];
-}
-
 export function ensureSectSkinState(st: SectState): SectSkinState {
   if (!st.skins) {
     st.skins = {
       unlockedCharSkins: [],
-      unlockedWeaponSkins: [],
       equippedCharSkinByLineage: {},
-      equippedWeaponSkinByLineage: {},
-      shards: 0,
-      pity: 0,
-      totalPulls: 0,
-      bannerMode: 'weapon',
-      focusLn: null,
-      focusStat: 'any',
     };
   }
   const s = st.skins;
+  const rawRec = s as unknown as Record<string, unknown>;
+  for (const legacyKey of [
+    'unlockedWeaponSkins',
+    'equippedWeaponSkinByLineage',
+    'shards',
+    'pity',
+    'totalPulls',
+    'tickets',
+    'bannerMode',
+    'focusLn',
+    'focusStat',
+    'skinStars',
+  ]) {
+    if (legacyKey in rawRec) {
+      delete rawRec[legacyKey];
+    }
+  }
   if (!Array.isArray(s.unlockedCharSkins)) s.unlockedCharSkins = [];
-  if (!Array.isArray(s.unlockedWeaponSkins)) s.unlockedWeaponSkins = [];
   if (!s.equippedCharSkinByLineage || typeof s.equippedCharSkinByLineage !== 'object') {
     s.equippedCharSkinByLineage = {};
   }
-  if (!s.equippedWeaponSkinByLineage || typeof s.equippedWeaponSkinByLineage !== 'object') {
-    s.equippedWeaponSkinByLineage = {};
-  }
-  if ('skinStars' in (s as unknown as Record<string, unknown>)) {
-    delete (s as unknown as Record<string, unknown>).skinStars;
-  }
-  if (typeof s.shards !== 'number' || !Number.isFinite(s.shards) || s.shards < 0) s.shards = 0;
-  if (typeof s.pity !== 'number' || !Number.isFinite(s.pity)) s.pity = 0;
-  if (typeof s.totalPulls !== 'number' || !Number.isFinite(s.totalPulls)) s.totalPulls = 0;
-  if (typeof s.tickets !== 'number' || !Number.isFinite(s.tickets) || s.tickets < 0) s.tickets = 0;
-  // Skin gacha is simplified to weapon skins only without lineage pinning; character skins drop from monsters.
-  s.bannerMode = 'weapon';
-  s.focusLn = null;
-  if (
-    s.focusStat !== 'any' &&
-    s.focusStat !== 'hp' &&
-    s.focusStat !== 'atk' &&
-    s.focusStat !== 'def' &&
-    s.focusStat !== 'spd' &&
-    s.focusStat !== 'qi'
-  ) {
-    s.focusStat = 'any';
-  }
 
-  // Prune any removed gacha/drop character skin IDs from legacy saves
   s.unlockedCharSkins = s.unlockedCharSkins.filter((id) => Boolean(CHAR_SKIN_BY_ID[id]));
-
   for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
     const defChar = getDefaultCharSkinForLineage(ln);
     if (defChar) {
@@ -1532,24 +392,6 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
         s.unlockedCharSkins.push(defChar.id);
       }
       s.equippedCharSkinByLineage[ln] = defChar.id;
-    }
-
-    const defWpn = getDefaultWeaponSkinForLineage(ln);
-    const eqWpn = s.equippedWeaponSkinByLineage[ln];
-    const eqDef = eqWpn ? WEAPON_SKIN_BY_ID[eqWpn] : undefined;
-    const eqValid =
-      Boolean(eqWpn && eqDef && s.unlockedWeaponSkins.includes(eqWpn)) &&
-      canLineageUseWeaponStyle(ln, eqDef!.style, getWeaponSkinCategory(eqDef!));
-
-    if (defWpn && defWpn.rarity === 0) {
-      if (!s.unlockedWeaponSkins.includes(defWpn.id)) {
-        s.unlockedWeaponSkins.push(defWpn.id);
-      }
-      if (!eqValid) {
-        s.equippedWeaponSkinByLineage[ln] = defWpn.id;
-      }
-    } else if (eqWpn && !eqValid) {
-      delete s.equippedWeaponSkinByLineage[ln];
     }
   }
   setActiveSectSkins(s);
@@ -1567,25 +409,12 @@ export function getActiveCharSkin(
   return getDefaultCharSkinForLineage(ln);
 }
 
-export function getActiveWeaponSkin(
-  skins: SectSkinState | null | undefined,
-  ln: number
-): WeaponSkinDef | undefined {
-  if (ln < 0 || ln >= TOTAL_LINEAGE_COUNT) return undefined;
-  const id = skins?.equippedWeaponSkinByLineage?.[ln];
-  const def = getWeaponSkinDef(id);
-  if (def && canLineageUseWeaponStyle(ln, def.style, getWeaponSkinCategory(def))) return def;
-  return getDefaultWeaponSkinForLineage(ln);
-}
-
 export function getLineageEquippedSkinBonus(
   skins: SectSkinState | null | undefined,
   ln: number
 ): {
   charSkin: CharSkinDef | undefined;
-  wpnSkin: WeaponSkinDef | undefined;
   charBonus: SkinBonusRates;
-  wpnBonus: SkinBonusRates;
   totalRates: SkinBonusRates;
   totalArr: [number, number, number, number, number];
   hasBonus: boolean;
@@ -1593,9 +422,7 @@ export function getLineageEquippedSkinBonus(
   if (ln < 0 || ln >= TOTAL_LINEAGE_COUNT) {
     return {
       charSkin: undefined,
-      wpnSkin: undefined,
       charBonus: ZERO_SKIN_BONUS,
-      wpnBonus: ZERO_SKIN_BONUS,
       totalRates: ZERO_SKIN_BONUS,
       totalArr: [0, 0, 0, 0, 0],
       hasBonus: false,
@@ -1603,202 +430,11 @@ export function getLineageEquippedSkinBonus(
   }
   const resolved = skins ?? activeSectSkinsRef;
   const charSkin = getActiveCharSkin(resolved, ln);
-  const wpnSkin = getActiveWeaponSkin(resolved, ln);
-  const charBonus = getSkinBonusForItem('char', charSkin?.rarity ?? 0, charSkin);
-  const wpnBonus = getSkinBonusForItem('weapon', wpnSkin?.rarity ?? 0, wpnSkin);
-  const totalRates: SkinBonusRates = {
-    hpPct: charBonus.hpPct + wpnBonus.hpPct,
-    atkPct: charBonus.atkPct + wpnBonus.atkPct,
-    defPct: charBonus.defPct + wpnBonus.defPct,
-    spdPct: charBonus.spdPct + wpnBonus.spdPct,
-    qiPct: charBonus.qiPct + wpnBonus.qiPct,
-  };
-  const totalArr = getSkinBonusArray(totalRates);
-  const hasBonus = totalArr.some((v) => v > 0);
   return {
     charSkin,
-    wpnSkin,
-    charBonus,
-    wpnBonus,
-    totalRates,
-    totalArr,
-    hasBonus,
-  };
-}
-
-export function getSkinCollectionStats(skins: SectSkinState | null | undefined): {
-  unlockedChar: number;
-  totalChar: number;
-  unlockedWeapon: number;
-  totalWeapon: number;
-  unlockedTotal: number;
-  totalAll: number;
-  gachaUnlocked: number;
-  gachaTotal: number;
-} {
-  const wpnSet = new Set(skins?.unlockedWeaponSkins || []);
-  const totalWeapon = WEAPON_SKIN_CATALOG.length;
-  const unlockedWeapon = WEAPON_SKIN_CATALOG.filter((d) => wpnSet.has(d.id)).length;
-  const gachaWpns = WEAPON_SKIN_CATALOG.filter((d) => d.rarity > 0);
-  const gachaUnlocked = gachaWpns.filter((d) => wpnSet.has(d.id)).length;
-  return {
-    unlockedChar: 0,
-    totalChar: 0,
-    unlockedWeapon,
-    totalWeapon,
-    unlockedTotal: unlockedWeapon,
-    totalAll: totalWeapon,
-    gachaUnlocked,
-    gachaTotal: gachaWpns.length,
-  };
-}
-
-export function unlockOrUpgradeSkinWithShards(
-  skins: SectSkinState,
-  kind: SkinKind,
-  id: string
-): {
-  ok: boolean;
-  action?: 'unlock';
-  spentShards: number;
-  reason?: 'invalid' | 'starter' | 'owned' | 'shards';
-} {
-  const def = kind === 'char' ? getCharSkinDef(id) : getWeaponSkinDef(id);
-  if (!def) {
-    return { ok: false, spentShards: 0, reason: 'invalid' };
-  }
-  if (def.rarity === 0) {
-    return { ok: false, spentShards: 0, reason: 'starter' };
-  }
-  const rarity = def.rarity as 1 | 2 | 3;
-  const unlockedList = kind === 'char' ? skins.unlockedCharSkins : skins.unlockedWeaponSkins;
-  if (unlockedList.includes(def.id)) {
-    return { ok: false, spentShards: 0, reason: 'owned' };
-  }
-  const curShards = Math.max(0, Math.floor(skins.shards || 0));
-  const cost = SKIN_SHARD_UNLOCK_COST[rarity];
-  if (curShards < cost) {
-    return { ok: false, spentShards: cost, reason: 'shards' };
-  }
-  skins.shards = curShards - cost;
-  unlockedList.push(def.id);
-  return { ok: true, action: 'unlock', spentShards: cost };
-}
-
-export function rollSkinGachaEntry(opts: {
-  skins: SectSkinState;
-  bannerMode?: SkinBannerMode;
-  focusLn?: number | null;
-  focusStat?: SkinStatFocus;
-}): SkinPullResultItem {
-  const { skins } = opts;
-  const focusStat: SkinStatFocus = opts.focusStat ?? skins.focusStat ?? 'any';
-
-  const forceImmortal = (skins.pity || 0) >= SKIN_PITY_MAX - 1;
-
-  let rarity: 1 | 2 | 3;
-  if (forceImmortal) {
-    rarity = 3;
-  } else {
-    const roll = Math.random();
-    if (roll < SKIN_RARITY_RATES[1]) rarity = 1;
-    else if (roll < SKIN_RARITY_RATES[1] + SKIN_RARITY_RATES[2]) rarity = 2;
-    else rarity = 3;
-  }
-
-  type UnifiedPoolEntry = {
-    kind: 'weapon';
-    def: WeaponSkinDef;
-    unlocked: boolean;
-  };
-
-  const unlockedWpns = new Set(skins.unlockedWeaponSkins);
-
-  // Gacha pulls weapon skins only.
-  const buildPool = (rarFilter?: 1 | 2 | 3): UnifiedPoolEntry[] => {
-    const list: UnifiedPoolEntry[] = [];
-    for (const def of WEAPON_SKIN_CATALOG) {
-      if (def.rarity === 0) continue;
-      if (rarFilter != null && def.rarity !== rarFilter) continue;
-      list.push({
-        kind: 'weapon',
-        def,
-        unlocked: unlockedWpns.has(def.id),
-      });
-    }
-    return list;
-  };
-
-  let bucket = buildPool(rarity);
-  if (bucket.length === 0) bucket = buildPool();
-
-  // Focus rate-up by stat profile only (50% chance to narrow pool to matching stat role)
-  let activeSubPool = bucket;
-  if (focusStat !== 'any' && Math.random() < 0.5) {
-    const statOnly = bucket.filter((it) =>
-      skinMatchesStatFocus(it.kind, it.def.rarity, it.def, focusStat)
-    );
-    if (statOnly.length > 0) activeSubPool = statOnly;
-  }
-
-  // Pity guarantees unowned Rarity 3 if any exist in pool; normal rolls give 65% unowned protection
-  const unownedInSub = activeSubPool.filter((it) => !it.unlocked);
-  const unownedInBucket = bucket.filter((it) => !it.unlocked);
-
-  let picked: UnifiedPoolEntry;
-  if (forceImmortal && unownedInSub.length > 0) {
-    picked = unownedInSub[(Math.random() * unownedInSub.length) | 0];
-  } else if (forceImmortal && unownedInBucket.length > 0) {
-    picked = unownedInBucket[(Math.random() * unownedInBucket.length) | 0];
-  } else if (unownedInSub.length > 0 && Math.random() < 0.65) {
-    picked = unownedInSub[(Math.random() * unownedInSub.length) | 0];
-  } else if (unownedInBucket.length > 0 && Math.random() < 0.35) {
-    picked = unownedInBucket[(Math.random() * unownedInBucket.length) | 0];
-  } else {
-    picked = activeSubPool[(Math.random() * activeSubPool.length) | 0];
-  }
-
-  if (rarity === 3) {
-    skins.pity = 0;
-  } else {
-    skins.pity = Math.min(SKIN_PITY_MAX - 1, (skins.pity || 0) + 1);
-  }
-  skins.totalPulls = (skins.totalPulls || 0) + 1;
-
-  const def = picked.def;
-  const isDuplicate = picked.unlocked;
-  const bonusLuckTokens = rollSkinPullLuckTokens(rarity, isDuplicate);
-  let refundCoins = 0;
-  let refundTickets = 0;
-  let grantedShards = 1; // +1 base shard per pull
-
-  if (!isDuplicate) {
-    skins.unlockedWeaponSkins.push(def.id);
-  } else {
-    const ref = getSkinDuplicateRefund(def.rarity);
-    refundCoins = ref.coins;
-    refundTickets = ref.tickets;
-    grantedShards = ref.shards;
-  }
-
-  skins.shards = Math.max(0, Math.floor(skins.shards || 0)) + grantedShards;
-
-  return {
-    kind: 'weapon',
-    id: def.id,
-    ln: def.ln,
-    name: def.name,
-    rarity: def.rarity,
-    icon: def.icon,
-    isNew: !isDuplicate,
-    isDuplicate,
-    grantedShards,
-    statRole: getSkinStatRole('weapon', def),
-    refundCoins,
-    refundEs: 0,
-    refundTickets,
-    bonusLuckTokens,
-    style: picked.def.style,
-    fxColor: picked.def.fxColor,
+    charBonus: ZERO_SKIN_BONUS,
+    totalRates: ZERO_SKIN_BONUS,
+    totalArr: [0, 0, 0, 0, 0],
+    hasBonus: false,
   };
 }

@@ -43,17 +43,16 @@ import {
 import type { SkySectEngine } from '../game/engine';
 import { resolveDiscipleGender } from '../game/portraitStudio';
 import { getIslandExpandReqSectLv } from '../game/sectLevel';
-import { getActiveCharSkin, getActiveWeaponSkin, getWeaponSkinDef } from '../game/skins';
+import { getActiveCharSkin } from '../game/skins';
 import type { EnhanceTarget, GearSlot, LineageSkillDef } from '../types/game';
 import { toLightInk } from '../utils/hudHelpers';
 import { renderSkillNumbers } from '../utils/skillFormat';
 import { BlacksmithWorkspace } from './BlacksmithModal';
-import { GachaWorkspace, SkinGalleryPanel } from './GearModal';
 import { CharacterPortrait, GearArtwork, HeroPreviewCenter, SkinArtwork } from './SectArtwork';
 
 export type RosterCategory = 'all' | 'disciples';
-export type RosterModalTab = 'roster' | 'classes' | 'skins' | 'gacha' | 'enhance';
-type ActiveTopTab = 'roster' | 'gacha' | 'enhance';
+export type RosterModalTab = 'roster' | 'classes' | 'enhance';
+type ActiveTopTab = 'roster' | 'enhance';
 type RosterSection = 'list' | 'classes';
 type CodexRoleFilter = 'all' | 'melee' | 'vanguard' | 'support';
 type RosterColSet = 'overview' | 'stats' | 'gear' | 'combat' | 'quest';
@@ -284,7 +283,7 @@ function renderLineageSkillCard(
 }
 
 function resolveTab(t: RosterModalTab, sub?: null | 'stats' | 'skills' | 'lineage'): ActiveTopTab {
-  if (sub === 'lineage' || t === 'classes' || t === 'skins') return 'roster';
+  if (sub === 'lineage' || t === 'classes') return 'roster';
   return t;
 }
 
@@ -303,7 +302,6 @@ interface RosterModalProps {
   initialSubPopup?: null | 'stats' | 'skills' | 'lineage';
   initialFocusLn?: number | null;
   initialEnhanceTarget?: EnhanceTarget;
-  onOpenQuests?: () => void;
   onRefresh?: () => void;
   onClose: () => void;
 }
@@ -323,7 +321,6 @@ export function RosterModal({
   initialSubPopup = null,
   initialFocusLn = null,
   initialEnhanceTarget = 'weapon',
-  onOpenQuests,
   onRefresh,
   onClose,
 }: RosterModalProps) {
@@ -331,27 +328,19 @@ export function RosterModal({
   const [rosterSection, setRosterSection] = useState<RosterSection>(() =>
     resolveRosterSection(initialTab, initialSubPopup)
   );
-  const [skinFocusLn, setSkinFocusLn] = useState<number | null>(initialFocusLn);
-  const [skinResetTick, setSkinResetTick] = useState(0);
   const [codexLn, setCodexLn] = useState<number>(
     initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT
       ? initialFocusLn
       : 0
   );
   const [codexAssignVsIdx, setCodexAssignVsIdx] = useState<number | null>(initialVsIdx);
-  const [codexView, setCodexView] = useState<'overview' | 'skills' | 'skins'>(() =>
-    initialTab === 'skins' ? 'skins' : 'overview'
-  );
+  const [codexView, setCodexView] = useState<'overview' | 'skills'>('overview');
   const [codexRoleFilter, setCodexRoleFilter] = useState<CodexRoleFilter>('all');
   const [codexGender, setCodexGender] = useState<0 | 1>(0);
-  const [charDetailTab, setCharDetailTab] = useState<'overview' | 'skins'>(() =>
-    initialTab === 'skins' ? 'skins' : 'overview'
-  );
   const [heroYaw, setHeroYaw] = useState<number>(30);
-  const [previewSkinId, setPreviewSkinId] = useState<string | null>(null);
   const [rosterDetailOpen, setRosterDetailOpen] = useState<boolean>(
     () =>
-      ((initialVsIdx != null || initialTab === 'skins') &&
+      (initialVsIdx != null &&
         initialTab !== 'classes' &&
         initialSubPopup !== 'lineage') ||
       initialSubPopup === 'stats' ||
@@ -387,10 +376,6 @@ export function RosterModal({
     setRosterSection(resolveRosterSection(initialTab, initialSubPopup));
     setDismissMode(false);
     if (initialSubPopup === 'stats' || initialSubPopup === 'skills') {
-      setCharDetailTab('overview');
-      setRosterDetailOpen(true);
-    } else if (initialTab === 'skins') {
-      setCharDetailTab('skins');
       setRosterDetailOpen(true);
     } else if (initialTab === 'classes' || initialSubPopup === 'lineage') {
       setRosterDetailOpen(false);
@@ -398,11 +383,8 @@ export function RosterModal({
   }, [initialTab, initialSubPopup]);
 
   useEffect(() => {
-    if (initialFocusLn != null) {
-      setSkinFocusLn(initialFocusLn);
-      if (initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT) {
-        setCodexLn(initialFocusLn);
-      }
+    if (initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT) {
+      setCodexLn(initialFocusLn);
     }
   }, [initialFocusLn]);
 
@@ -411,7 +393,6 @@ export function RosterModal({
       setSelectedVsIdx(initialVsIdx);
       setCodexAssignVsIdx(initialVsIdx);
       setInspectSlot(null);
-      setPreviewSkinId(null);
       if (initialTab !== 'classes' && initialSubPopup !== 'lineage') {
         setRosterDetailOpen(true);
       }
@@ -524,8 +505,6 @@ export function RosterModal({
   const elCap = engine.world.eliteCap;
   const pendingCount = engine.sect.getPendingRecruitCount();
   const readyBreakCount = sortedRows.filter((r) => r.canPill).length;
-  const tickets = engine.sect.getSkinTickets();
-  const shards = Math.max(0, Math.floor(skins.shards || 0));
   const lineageScrolls = engine.sect.getLineageScrolls();
 
   const openClassesSection = (opts?: { vsIdx?: number; ln?: number; openDetail?: boolean }) => {
@@ -544,7 +523,6 @@ export function RosterModal({
     }
     setCodexDetailOpen(Boolean(opts?.openDetail));
     setCodexView('overview');
-    setPreviewSkinId(null);
     setRosterSection('classes');
     setTab('roster');
   };
@@ -562,8 +540,6 @@ export function RosterModal({
       ? rosterSection === 'classes'
         ? 'ศิษย์ · สายอาชีพ'
         : 'ศิษย์สำนัก'
-      : tab === 'gacha'
-      ? 'อัญเชิญศาสตรา'
       : 'หลอมตีบวกศาสตรา';
 
   const headMeta =
@@ -573,8 +549,6 @@ export function RosterModal({
         : `${el.length}${pendingCount > 0 ? `+${pendingCount}` : ''}/${elCap} คน${
             readyBreakCount > 0 ? ` · ทะลวง ${readyBreakCount}` : ''
           }`
-      : tab === 'gacha'
-      ? `🎫 ${tickets.toLocaleString('en')} · 🧩 ${shards.toLocaleString('en')}`
       : `🪙 ${Math.floor(engine.gems).toLocaleString('en')} · 🌟 ${(enh.starStones || 0).toLocaleString('en')} · 🧿 ${enh.luckTokens.toLocaleString('en')}`;
 
   const renderRosterSectionSwitch = () => (
@@ -622,7 +596,7 @@ export function RosterModal({
   return (
     <div className="ov" onClick={onClose}>
       <div
-        className={`smCard isWide isRosterCard${tab === 'gacha' || tab === 'enhance' ? ' isGachaDark' : ''}`}
+        className={`smCard isWide isRosterCard${tab === 'enhance' ? ' isGachaDark' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="smHead">
@@ -636,7 +610,7 @@ export function RosterModal({
             </button>
           </div>
 
-          <div className="smTabs" role="tablist" aria-label="หมวดศิษย์ สุ่ม ตีบวก">
+          <div className="smTabs" role="tablist" aria-label="หมวดศิษย์ ตีบวก">
             <button
               type="button"
               role="tab"
@@ -645,26 +619,12 @@ export function RosterModal({
               onClick={() => {
                 setRosterDetailOpen(false);
                 setInspectSlot(null);
-                setPreviewSkinId(null);
                 setRosterSection('list');
                 setTab('roster');
               }}
             >
               <span>ศิษย์</span>
               {readyBreakCount > 0 && <span className="smTabCount">{readyBreakCount}</span>}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'gacha'}
-              className={`smTab${tab === 'gacha' ? ' on' : ''}`}
-              onClick={() => {
-                setSkinResetTick((n) => n + 1);
-                setTab('gacha');
-              }}
-            >
-              <span>สุ่ม</span>
-              {tickets > 0 && <span className="smTabCount isSoft">{tickets}</span>}
             </button>
             <button
               type="button"
@@ -965,8 +925,6 @@ export function RosterModal({
                           }
                           setSelectedVsIdx(rVsIdx);
                           setInspectSlot(null);
-                          setPreviewSkinId(null);
-                          setCharDetailTab('overview');
                           setRosterDetailOpen(true);
                         };
                         return (
@@ -1325,8 +1283,6 @@ export function RosterModal({
               const activeSkills = skills.slice(1).filter((sk) => sk.slot !== 'ult');
               const ultSkill = skills.find((sk) => sk.slot === 'ult');
 
-              const activeWpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
-              const previewWpnDef = previewSkinId ? getWeaponSkinDef(previewSkinId) : undefined;
               const activeRowIndex = sortedRows.findIndex((r) => r.vsIdx === vsIdx);
               const stepDisciple = (delta: number) => {
                 if (sortedRows.length <= 1) return;
@@ -1336,7 +1292,6 @@ export function RosterModal({
                 if (!nextRow) return;
                 setSelectedVsIdx(nextRow.vsIdx);
                 setInspectSlot(null);
-                setPreviewSkinId(null);
               };
 
               return (
@@ -1349,7 +1304,6 @@ export function RosterModal({
                           className="smBtn isXs"
                           onClick={() => {
                             setInspectSlot(null);
-                            setPreviewSkinId(null);
                             setRosterDetailOpen(false);
                           }}
                         >
@@ -1396,33 +1350,17 @@ export function RosterModal({
                         <HeroPreviewCenter
                           onRotateYaw={(delta) => setHeroYaw((y) => (y + delta + 360) % 360)}
                         >
-                          {d.ln < 0 && previewWpnDef ? (
-                            <CharacterPortrait
-                              key={`hero-${vsIdx}-pre-${previewWpnDef.id}`}
-                              kind="disciple"
-                              disciple={{ ...d, ln: previewWpnDef.ln }}
-                              vsIdx={vsIdx}
-                              ln={previewWpnDef.ln}
-                              weaponSkinId={previewWpnDef.id}
-                              fullBody
-                              yawDeg={heroYaw}
-                              accentColor={tc}
-                              alt={d.name || `#${id}`}
-                            />
-                          ) : (
-                            <CharacterPortrait
-                              key={`hero-${vsIdx}`}
-                              kind="disciple"
-                              disciple={d}
-                              vsIdx={vsIdx}
-                              ln={d.ln}
-                              weaponSkinId={previewSkinId ?? undefined}
-                              fullBody
-                              yawDeg={heroYaw}
-                              accentColor={tc}
-                              alt={d.name || `#${id}`}
-                            />
-                          )}
+                          <CharacterPortrait
+                            key={`hero-${vsIdx}`}
+                            kind="disciple"
+                            disciple={d}
+                            vsIdx={vsIdx}
+                            ln={d.ln}
+                            fullBody
+                            yawDeg={heroYaw}
+                            accentColor={tc}
+                            alt={d.name || `#${id}`}
+                          />
                         </HeroPreviewCenter>
                       </div>
                       <div className="smHeroInfo">
@@ -1471,12 +1409,6 @@ export function RosterModal({
                           const heroLook = ensureDiscipleLook(d, vsIdx);
                           const activeCharSkin =
                             d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
-                          const shownWpnSkin =
-                            d.ln >= 0 &&
-                            activeWpnSkin &&
-                            (activeWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
-                              ? activeWpnSkin
-                              : undefined;
                           const hairLabel = getHairStyleLabel(heroGender, heroLook.hairStyle);
                           const hairColorLabel =
                             HAIR_COLOR_LABELS[
@@ -1493,17 +1425,7 @@ export function RosterModal({
                           return (
                             <>
                               <div className="smListSub">
-                                {previewWpnDef ? (
-                                  <>
-                                    🎨 ลองสกิน:{' '}
-                                    <b style={{ color: '#2a1d0f' }}>{previewWpnDef.name}</b>
-                                  </>
-                                ) : shownWpnSkin ? (
-                                  <>
-                                    🎨 สกินอาวุธ:{' '}
-                                    <b style={{ color: '#2a1d0f' }}>{shownWpnSkin.name}</b>
-                                  </>
-                                ) : d.eq?.weapon ? (
+                                {d.eq?.weapon ? (
                                   <>
                                     ⚔️ อาวุธที่ถือ:{' '}
                                     <b style={{ color: '#2a1d0f' }}>{d.eq.weapon.name}</b>
@@ -1531,29 +1453,7 @@ export function RosterModal({
                       </div>
                     </div>
 
-                    <div className="smSeg isFull" role="tablist" aria-label="มุมมองรายละเอียดศิษย์">
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={charDetailTab === 'overview'}
-                        className={charDetailTab === 'overview' ? 'on' : ''}
-                        onClick={() => setCharDetailTab('overview')}
-                      >
-                        📋 ข้อมูล &amp; สกิล
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={charDetailTab === 'skins'}
-                        className={charDetailTab === 'skins' ? 'on' : ''}
-                        onClick={() => setCharDetailTab('skins')}
-                      >
-                        🎨 สกินอาวุธ{activeWpnSkin ? ` · ${activeWpnSkin.name}` : ''}
-                      </button>
-                    </div>
-
-                    {charDetailTab === 'overview' ? (
-                      <>
+                    <>
                         {isMaxTier || lvReady ? (
                           <div className="smNote">
                             {isMaxTier
@@ -1749,26 +1649,19 @@ export function RosterModal({
                                   <div className="smSkillChips">
                                     <span className="smSkillChip isTarget">
                                       🎯 ระยะ {rangeInfo.effectiveRange.toFixed(2)}m ({rangeInfo.tierLabel}) ·{' '}
-                                      {rangeInfo.source === 'skin'
-                                        ? '🎨'
-                                        : rangeInfo.source === 'weapon'
-                                        ? '⚔️'
-                                        : '🧭'}{' '}
+                                      {rangeInfo.source === 'weapon' ? '⚔️' : '🧭'}{' '}
                                       {rangeInfo.sourceLabel}: {rangeInfo.sourceName}
                                     </span>
                                     <span className="smSkillChip isDmg">
                                       💥 คอมโบชาร์จ ~{Math.round(weaponProfile.specialAttack.mul * 1.68 * 1.45 * 100)}%
                                     </span>
-                                    <span className="smSkillChip isBuff">✨ คริ +22% · เจาะเกราะ</span>
+                                    <span className="smSkillChip isBuff">✨ คริ +20% · พลังตามเลเวลและระดับอาวุธ</span>
                                     {weaponProfile.specialAttack.aoeTargets &&
                                       weaponProfile.specialAttack.aoeTargets > 1 && (
                                         <span className="smSkillChip isTarget">
                                           👥 สูงสุด {weaponProfile.specialAttack.aoeTargets} เป้า
                                         </span>
                                       )}
-                                    {weaponProfile.specialAttack.guaranteeCrit && (
-                                      <span className="smSkillChip isBuff">🔥 การันตีคริ</span>
-                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -1828,23 +1721,6 @@ export function RosterModal({
                           )}
                         </div>
                       </>
-                    ) : (
-                      <SkinGalleryPanel
-                        engine={engine}
-                        lineageIdx={d.ln}
-                        previewSkinId={previewSkinId}
-                        onSelectPreviewSkin={setPreviewSkinId}
-                        onOpenGacha={(ln) => {
-                          if (ln !== undefined) setSkinFocusLn(ln);
-                          setSkinResetTick((n) => n + 1);
-                          setTab('gacha');
-                        }}
-                        onRefresh={() => {
-                          setTick((t) => t + 1);
-                          onRefresh?.();
-                        }}
-                      />
-                    )}
                   </div>
 
                   <div className="smFoot">
@@ -1943,9 +1819,9 @@ export function RosterModal({
                                 const inspCatMeta = WEAPON_CATEGORY_META[getGearWeaponCategory(inspectedItem)];
                                 return (
                                   <div className="smNote">
-                                    {inspCatMeta.icon} {inspCatMeta.label} ({renderSkillNumbers(inspCatMeta.perkBadge)}) ·{' '}
-                                    {weaponProfile.isRanged ? 'ระยะไกล' : 'ประชิด'} · ชาร์จ:{' '}
-                                    {weaponProfile.specialAttack.name} ({renderSkillNumbers(weaponProfile.specialAttack.desc)})
+                                    {inspCatMeta.icon} {inspCatMeta.label} ·{' '}
+                                    {weaponProfile.isRanged ? 'ระยะไกล' : 'ประชิด'} ·{' '}
+                                    พลังอาวุธเท่ากันทุกแบบ ขึ้นกับเลเวลและระดับอาวุธ
                                   </div>
                                 );
                               })()}
@@ -2020,7 +1896,6 @@ export function RosterModal({
                 .map((x) => x.idx)
             );
             const activeCharSkinId = getActiveCharSkin(skins, safeLn)?.id ?? '';
-            const activeWpnSkinId = getActiveWeaponSkin(skins, safeLn)?.id;
             const assignName = assignRow ? assignRow.d.name || `ศิษย์ #${assignRow.id}` : '';
             const assignRowStats = assignRow ? engine.sect.getEffectiveStats(assignRow.d, skins) : null;
 
@@ -2197,7 +2072,6 @@ export function RosterModal({
                         type="button"
                         className="smBtn isXs"
                         onClick={() => {
-                          setPreviewSkinId(null);
                           setCodexDetailOpen(false);
                         }}
                       >
@@ -2222,15 +2096,6 @@ export function RosterModal({
                         >
                           ทักษะ
                         </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={codexView === 'skins'}
-                          className={codexView === 'skins' ? 'on' : ''}
-                          onClick={() => setCodexView('skins')}
-                        >
-                          สกิน
-                        </button>
                       </div>
                     </div>
                     <div className="smBarGroup">
@@ -2239,7 +2104,6 @@ export function RosterModal({
                         className="smBtn isSq"
                         aria-label="สายก่อนหน้า"
                         onClick={() => {
-                          setPreviewSkinId(null);
                           setCodexLn((safeLn + LN.length - 1) % LN.length);
                         }}
                       >
@@ -2250,7 +2114,6 @@ export function RosterModal({
                         className="smBtn isSq"
                         aria-label="สายถัดไป"
                         onClick={() => {
-                          setPreviewSkinId(null);
                           setCodexLn((safeLn + 1) % LN.length);
                         }}
                       >
@@ -2272,7 +2135,6 @@ export function RosterModal({
                           style={{ '--ln-col': colHex } as CSSProperties}
                           title={`${item.n}${idx === 12 ? ' (สายอาชีพใหม่)' : ''}`}
                           onClick={() => {
-                            setPreviewSkinId(null);
                             setCodexLn(idx);
                           }}
                         >
@@ -2286,7 +2148,6 @@ export function RosterModal({
                   {(() => {
                     const rawDesc = LND[safeLn] ?? '';
                     const cleanDesc = rawDesc.replace(/^[^:：]+[:：]\s*/, '') || rawDesc;
-                    const activeWpnDef = getActiveWeaponSkin(skins, safeLn);
                     const allowedLabelText = allowedCats
                       .map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`)
                       .join(' / ');
@@ -2311,7 +2172,6 @@ export function RosterModal({
                                   kind="char"
                                   skinId={activeCharSkinId}
                                   ln={safeLn}
-                                  partnerSkinId={activeWpnSkinId}
                                   gender={codexGender}
                                   fullBody
                                   yawDeg={heroYaw}
@@ -2430,108 +2290,39 @@ export function RosterModal({
                       );
                     }
 
-                    if (codexView === 'skills') {
-                      const getCodexEstDmg = (sk: (typeof skills)[number]) =>
-                        sk.slot !== 'passive' && assignPreview
-                          ? Math.round(assignPreview.skillPower * sk.mul)
-                          : sk.slot !== 'passive' && assignRow && isSameAsCurrent && assignRowStats
-                          ? Math.round(
-                              engine.sect.getSkillPowerStat(assignRow.d, assignRowStats) * sk.mul
-                            )
-                          : null;
-                      return (
-                        <>
-                          <div
-                            className="lnSkillClassBar"
-                            style={{ '--ln-col': lnHex, '--ln-ink': lnInk } as CSSProperties}
-                          >
-                            <span className="lnSkillClassTitle">
-                              <span aria-hidden="true">{lnDef.i}</span> {lnDef.n}
-                              <span className="lnSkillClassRole">· {lnDef.role}</span>
-                            </span>
-                            <span className="lnSkillClassFormula">
-                              {allowedShortText} · {renderSkillNumbers(scaling.formulaText)}
-                            </span>
-                          </div>
-                          <SkillLegendBar />
-                          <div
-                            className={`lnCodexSkillGrid${skills.length > 4 ? ' hasOddTop' : ''}`}
-                          >
-                            {skills.map((sk) =>
-                              renderLineageSkillCard(sk, {
-                                unlocked: true,
-                                estDmg: getCodexEstDmg(sk),
-                              })
-                            )}
-                          </div>
-                        </>
-                      );
-                    }
-
+                    const getCodexEstDmg = (sk: (typeof skills)[number]) =>
+                      sk.slot !== 'passive' && assignPreview
+                        ? Math.round(assignPreview.skillPower * sk.mul)
+                        : sk.slot !== 'passive' && assignRow && isSameAsCurrent && assignRowStats
+                        ? Math.round(
+                            engine.sect.getSkillPowerStat(assignRow.d, assignRowStats) * sk.mul
+                          )
+                        : null;
                     return (
                       <>
                         <div
-                          className={`lnHeroShowcase${safeLn === 12 ? ' isNewClass' : ''}`}
-                          style={{ '--sm-acc': lnHex } as CSSProperties}
+                          className="lnSkillClassBar"
+                          style={{ '--ln-col': lnHex, '--ln-ink': lnInk } as CSSProperties}
                         >
-                          <div className="smHeroMedia lnHeroMedia">
-                            <HeroPreviewCenter
-                              gender={codexGender}
-                              onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
-                              onRotateYaw={(delta) => setHeroYaw((y) => (y + delta + 360) % 360)}
-                            >
-                              <SkinArtwork
-                                kind="char"
-                                skinId={activeCharSkinId}
-                                ln={safeLn}
-                                partnerSkinId={previewSkinId ?? activeWpnSkinId}
-                                gender={codexGender}
-                                fullBody
-                                yawDeg={heroYaw}
-                              />
-                            </HeroPreviewCenter>
-                          </div>
-                          <div className="lnHeroInfo">
-                            <div className="lnHeroKicker">
-                              <span>{lnDef.role}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{allowedShortText}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>สกินอาวุธประจำสาย</span>
-                            </div>
-                            <h3 className="lnHeroTitle">
-                              <span aria-hidden="true">{lnDef.i}</span>
-                              <span className="lnHeroTitleText">{lnDef.n}</span>
-                              {safeLn === 12 && <span className="smNewBadge isCompact">✨ ใหม่</span>}
-                            </h3>
-                            <div className="lnHeroDesc">
-                              สกินที่สวมใส่จะมีผลกับศิษย์ทั้ง{lnDef.n} ({countByLn[safeLn] ?? 0} คน) · แตะการ์ดด้านล่างเพื่อลองสวมบนโมเดล 3D
-                            </div>
-                            <div className="lnHeroSubRow">
-                              <div className="lnHeroSubMeta">
-                                <span>กำลังใส่: {activeWpnDef?.name ?? 'ดั้งเดิม'}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>อาวุธ: {allowedShortText}</span>
-                              </div>
-                            </div>
-                          </div>
+                          <span className="lnSkillClassTitle">
+                            <span aria-hidden="true">{lnDef.i}</span> {lnDef.n}
+                            <span className="lnSkillClassRole">· {lnDef.role}</span>
+                          </span>
+                          <span className="lnSkillClassFormula">
+                            {allowedShortText} · {renderSkillNumbers(scaling.formulaText)}
+                          </span>
                         </div>
-                        <SkinGalleryPanel
-                          compact
-                          engine={engine}
-                          lineageIdx={safeLn}
-                          previewSkinId={previewSkinId}
-                          onSelectPreviewSkin={setPreviewSkinId}
-                          onOpenGacha={(ln) => {
-                            if (ln !== undefined) setSkinFocusLn(ln);
-                            setSkinResetTick((n) => n + 1);
-                            setTab('gacha');
-                          }}
-                          onRefresh={() => {
-                            setTick((t) => t + 1);
-                            onRefresh?.();
-                          }}
-                        />
+                        <SkillLegendBar />
+                        <div
+                          className={`lnCodexSkillGrid${skills.length > 4 ? ' hasOddTop' : ''}`}
+                        >
+                          {skills.map((sk) =>
+                            renderLineageSkillCard(sk, {
+                              unlocked: true,
+                              estDmg: getCodexEstDmg(sk),
+                            })
+                          )}
+                        </div>
                       </>
                     );
                   })()}
@@ -2542,10 +2333,10 @@ export function RosterModal({
                     type="button"
                     className="smBtn isInfoSoft"
                     onClick={() =>
-                      setCodexView((prev) => (prev === 'skins' ? 'overview' : 'skins'))
+                      setCodexView((prev) => (prev === 'skills' ? 'overview' : 'skills'))
                     }
                   >
-                    {codexView === 'skins' ? '📋 ภาพรวมสาย' : '🎨 สกินสายนี้'}
+                    {codexView === 'skills' ? '📋 ภาพรวมสาย' : '⚡ ทักษะสายนี้'}
                   </button>
                   {lv5Rows.length === 0 ? (
                     <button type="button" className="smBtn isPri" disabled>
@@ -2585,22 +2376,10 @@ export function RosterModal({
               </>
             );
           })()
-        ) : tab === 'enhance' ? (
+        ) : (
           <BlacksmithWorkspace
             engine={engine}
             initialTarget={initialEnhanceTarget}
-            onOpenSkinGacha={() => setTab('gacha')}
-            onRefresh={() => {
-              setTick((t) => t + 1);
-              onRefresh?.();
-            }}
-          />
-        ) : (
-          <GachaWorkspace
-            engine={engine}
-            initialFocusLn={skinFocusLn}
-            resetTick={skinResetTick}
-            onOpenQuests={onOpenQuests}
             onRefresh={() => {
               setTick((t) => t + 1);
               onRefresh?.();

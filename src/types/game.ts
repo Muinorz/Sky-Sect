@@ -904,7 +904,6 @@ export interface SectDailyQuestEntry {
   rewardExp: number;
   rewardGems: number;
   rewardEs?: number;
-  rewardTickets?: number;
   claimed?: boolean;
   difficultyLabel?: string;
 }
@@ -955,6 +954,7 @@ export interface SectState {
   v7?: number;
   v8?: number;
   v9?: number;
+  v10?: number;
   freeRecruitUsed?: boolean;
   raid?: number;
   rest?: number;
@@ -1082,42 +1082,12 @@ export interface SectIndustryState {
   merchant: MerchantVisitState;
 }
 
-export type SkinKind = 'char' | 'weapon';
-export type SkinBannerMode = 'all' | 'char' | 'weapon';
-export type SkinStatFocus = 'any' | 'hp' | 'atk' | 'def' | 'spd' | 'qi';
+export type SkinKind = 'char';
 export type SkinStatRole = 'assault' | 'bastion' | 'arcane' | 'swift' | 'vital' | 'balanced';
 
 export interface SectSkinState {
   unlockedCharSkins: string[];
-  unlockedWeaponSkins: string[];
   equippedCharSkinByLineage: Record<number, string>;
-  equippedWeaponSkinByLineage: Record<number, string>;
-  shards?: number; // skin shards earned from pulls & duplicates
-  pity: number;
-  totalPulls?: number;
-  tickets?: number;
-  bannerMode?: SkinBannerMode;
-  focusLn?: number | null;
-  focusStat?: SkinStatFocus;
-}
-
-export interface SkinPullResultItem {
-  kind: SkinKind;
-  id: string;
-  ln: number;
-  name: string;
-  rarity: 0 | 1 | 2 | 3;
-  icon: string;
-  isNew: boolean;
-  isDuplicate: boolean;
-  grantedShards?: number;
-  statRole?: SkinStatRole;
-  refundCoins: number;
-  refundEs: number;
-  refundTickets?: number;
-  bonusLuckTokens?: number;
-  style?: string;
-  fxColor?: number;
 }
 
 export type EnhanceTarget = 'weapon' | 'armor';

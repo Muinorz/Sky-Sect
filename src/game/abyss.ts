@@ -373,7 +373,7 @@ export type AbyssExchangeId =
   | 'spirit_essence'
   | 'star_stones'
   | 'relic_gear'
-  | 'skin_ticket'
+  | 'luck_tokens'
   | 'lineage_scroll';
 
 export interface AbyssExchangeDef {
@@ -400,11 +400,11 @@ export const ABYSS_EXCHANGES: readonly AbyssExchangeDef[] = [
     desc: () => 'รับ +3 ศิลาดารา (ใช้อัปดาวอาวุธ/เกราะ)',
   },
   {
-    id: 'skin_ticket',
-    name: 'ตั๋วอาภรณ์คราส',
-    icon: '🎟️',
-    cost: 34,
-    desc: () => 'รับ +1 ตั๋วสกิน',
+    id: 'luck_tokens',
+    name: 'ยันต์เสริมดวงตีบวก',
+    icon: '🧿',
+    cost: 22,
+    desc: () => 'รับ +3 ยันต์เสริมดวง (เพิ่มโอกาสตีบวก)',
   },
   {
     id: 'relic_gear',
@@ -417,7 +417,7 @@ export const ABYSS_EXCHANGES: readonly AbyssExchangeDef[] = [
     id: 'lineage_scroll',
     name: 'คัมภีร์เปลี่ยนสาย',
     icon: '📜',
-    cost: 44,
+    cost: 90,
     desc: () => 'รับ +1 คัมภีร์เปลี่ยนสายพลัง',
   },
 ] as const;

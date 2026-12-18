@@ -28,7 +28,7 @@ export function HowToPlayModal({ onClose }: SimpleModalProps) {
               <div className="smListMain">
                 <div className="smListTitle">2. ศิษย์และสายอาชีพ</div>
                 <div className="smListWrap">
-                  กด “ศิษย์” เพื่อดูรายชื่อ เลือกสายอาชีพเมื่อถึง Lv.5 เปลี่ยนสกิน สุ่มอาวุธ และตีบวกทั้งสำนัก
+                  กด “ศิษย์” เพื่อดูรายชื่อ เลือกสายอาชีพเมื่อถึง Lv.5 ดูอาวุธ และตีบวกทั้งสำนัก
                 </div>
               </div>
             </div>
@@ -75,7 +75,7 @@ export function VictoryModal({ onClose }: SimpleModalProps) {
         <div className="smBody">
           <p className="smListWrap" style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.55 }}>
             ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
-            สามารถเล่นต่อ จุติโลกอสูร และสะสมสกินอาวุธระดับเซียนต่อได้ตามต้องการ
+            สามารถเล่นต่อ จุติโลกอสูร และสะสมอาวุธระดับเซียนต่อได้ตามต้องการ
           </p>
         </div>
         <div className="smFoot">

@@ -129,6 +129,7 @@ export interface AbyssSquadMember {
   pendingSkillIdx?: number;
   pendingSkillSlot?: SkillSlotKey | null;
   phaseSpec?: AttackPhaseSpec | null;
+  weaponHoldT?: number;
 }
 
 export interface AbyssInteractPrompt {
@@ -152,6 +153,7 @@ export interface AbyssHost {
   ensureAvatar: (v: VillagerEntity) => AvatarRig;
   detachFromOtherActivity: (vsIdx: number) => void;
   returnToSectHome: (vsIdx: number) => void;
+  onDiscipleKoReturnToRest: (vsIdx: number) => void;
   isRitualLocked: (v: VillagerEntity | null | undefined) => boolean;
   getEffectiveStats: (d: DiscipleData) => number[];
   getCombatAtk: (d: DiscipleData, eff?: number[]) => number;
@@ -160,7 +162,7 @@ export interface AbyssHost {
   grantExp: (v: VillagerEntity, gain: number) => void;
   autoLootGear: (item: GearItem, preferredV?: VillagerEntity | null) => { equippedName?: string; soldCoins: number };
   addGems: (delta: number) => void;
-  addSkinTickets: (delta: number) => void;
+  addLuckTokens: (delta: number) => void;
   addLineageScrolls: (delta: number) => void;
   addStarStones: (delta: number) => void;
   pop: (x: number, z: number, text: string) => void;
@@ -427,6 +429,7 @@ export class AbyssRuntime {
       roamT: 0.5 + Math.random() * 1.5,
       sealCd: 2 + Math.random() * 2,
       targetEnemyId: null,
+      weaponHoldT: 0,
     });
     this.syncSavedSquadIndices();
 
@@ -675,6 +678,7 @@ export class AbyssRuntime {
         forceRarity,
         forceSlot,
         forceLv: Math.max(1, Math.min(30, d + 2)),
+        focusLineage: preferredV?.sx && preferredV.sx.ln >= 0 ? preferredV.sx.ln : null,
       });
       const res = this.host.autoLootGear(item, preferredV ?? null);
       gearNote = res.equippedName ? ` · สวมให้ ${res.equippedName}` : ` · ${item.name}`;
@@ -796,9 +800,9 @@ export class AbyssRuntime {
     } else if (id === 'star_stones') {
       this.host.addStarStones(3);
       msg = '⭐ ได้รับ +3 ศิลาดารา';
-    } else if (id === 'skin_ticket') {
-      this.host.addSkinTickets(1);
-      msg = '🎟️ ได้รับ +1 ตั๋วสกิน';
+    } else if (id === 'luck_tokens') {
+      this.host.addLuckTokens(3);
+      msg = '🧿 ได้รับ +3 ยันต์เสริมดวง';
     } else if (id === 'lineage_scroll') {
       this.host.addLineageScrolls(1);
       msg = '📜 ได้รับ +1 คัมภีร์เปลี่ยนสาย';
@@ -1012,12 +1016,14 @@ export class AbyssRuntime {
       // Drop guaranteed high-tier gear
       const rRoll = Math.random();
       const forceRarity: 0 | 1 | 2 | 3 = rRoll < 0.28 ? 3 : rRoll < 0.78 ? 2 : 1;
+      const killerLn = killerV?.sx && killerV.sx.ln >= 0 ? killerV.sx.ln : null;
       const item = rollGearItem({
         tier: 'premium',
         sectLevel: this.host.getSectLevel(),
         forceRarity,
         forceSlot: Math.random() < 0.55 ? 'weapon' : 'armor',
         forceLv: Math.max(1, Math.min(34, this.state.depth + 3)),
+        focusLineage: killerLn,
       });
       this.host.autoLootGear(item, killerV ?? null);
 
@@ -1036,12 +1042,14 @@ export class AbyssRuntime {
       this.state.mobKills += 1;
       // Rare gear drop from elite/brutal mobs
       if (en.isElite && Math.random() < (this.getPhaseId() === 'void' ? 0.26 : 0.14)) {
+        const killerLn = killerV?.sx && killerV.sx.ln >= 0 ? killerV.sx.ln : null;
         const item = rollGearItem({
           tier: 'normal',
           sectLevel: this.host.getSectLevel(),
           forceRarity: Math.random() < 0.14 ? 3 : Math.random() < 0.5 ? 2 : 1,
           forceSlot: Math.random() < 0.5 ? 'weapon' : 'armor',
           forceLv: Math.max(1, Math.min(30, this.state.depth + 1)),
+          focusLineage: killerLn,
         });
         this.host.autoLootGear(item, killerV ?? null);
       }
@@ -1150,7 +1158,7 @@ export class AbyssRuntime {
           rig.lod.visible = visible && far;
         }
         if (visible && !far) {
-          this.animateDiscipleRig(rig, m, time, jumpY);
+          this.animateDiscipleRig(rig, m, time, jumpY, isManual, v);
         }
       }
     }
@@ -1186,30 +1194,30 @@ export class AbyssRuntime {
     if (m.swingT > 0) m.swingT = Math.max(0, m.swingT - dt * 3.4);
     if (m.sealCd > 0) m.sealCd = Math.max(0, m.sealCd - dt);
 
-    // Brief sanctuary recovery on KO (keeps endless AFK farming smooth)
+    // Auto-warp back to sect resting quarters whenever HP runs out on Abyss Isle
     if (m.downT > 0 || d.hp <= 0) {
-      if (m.downT <= 0) {
-        m.downT = 7.0;
-        d.hp = 0;
-        if (visible) {
-          this.host.pop(m.x, m.z, '💫 ฟื้นพลัง 7วิ');
-        }
-      } else {
-        m.downT -= dt;
-        if (m.downT <= 0) {
-          m.downT = 0;
-          d.hp = Math.round(maxHp * 0.7);
-          const safe = this.clampToIsland(this.cx, this.cz + 12.2);
-          m.x = safe.x;
-          m.z = safe.z;
-          if (visible) {
-            this.host.fx.wave(m.x, m.z, 0x38d9c0, 1.5, this.surfaceY + 0.1);
-            this.host.pop(m.x, m.z, '✨ ฟื้นตัวแล้ว!');
-          }
-        }
-      }
+      d.hp = 0;
+      m.downT = 0;
       m.vx = 0;
       m.vz = 0;
+      this.squad.delete(m.vsIdx);
+      this.syncSavedSquadIndices();
+      if (isManual) {
+        mc.reqAtkT = 0;
+        mc.reqSkillT = 0;
+        mc.reqGuardT = 0;
+        mc.dashT = 0;
+        mc.crossLeap = null;
+        mc.warpCast = null;
+        mc.turnLagT = 0;
+        mc.combatPhase = 'idle';
+        mc.lateRecoveryCancel = false;
+      }
+      if (visible) {
+        this.host.fx.wave(m.x, m.z, 0x7c3aed, 1.35, this.surfaceY + 0.1);
+        this.host.sfx('ko', m.x, m.z, { vol: 0.65 });
+      }
+      this.host.onDiscipleKoReturnToRest(m.vsIdx);
       return;
     }
 
@@ -1243,6 +1251,9 @@ export class AbyssRuntime {
         m.pendingSkillSlot = undefined;
       }
       const isSwinging = (m.swT || 0) > 0.005;
+      if (!isSwinging && (v.guardT || 0) <= 0) {
+        m.weaponHoldT = Math.max(0, (m.weaponHoldT || 0) - dt);
+      }
       const inHitstop = mc.hitstopT > 0 && isSwinging;
       const heroDt = inHitstop ? 0 : dt;
       const isAirborne = mc.jumpY > 0.005 || mc.jumpT > 0;
@@ -1367,6 +1378,7 @@ export class AbyssRuntime {
       // Guard request (executes once not locked in swing)
       if (mc.reqGuardT > 0 && (m.swT || 0) <= 0 && (v.guardCd || 0) <= 0.05 && (v.guardT || 0) <= 0) {
         clearManualBuffer(mc);
+        m.weaponHoldT = 3.0;
         v.guardT = 1.1;
         v.guardCd = 4.2;
         if (v.av2) {
@@ -1403,6 +1415,7 @@ export class AbyssRuntime {
                 : m.yaw;
             m.yaw = aimY;
             mc.aimYaw = aimY;
+            m.weaponHoldT = 3.0;
             m.swD = m.swT = spec.totalDur;
             m.atkCd = spec.totalDur;
             m.swingHitDone = false;
@@ -1438,6 +1451,7 @@ export class AbyssRuntime {
             : m.yaw;
         m.yaw = aimY;
         mc.aimYaw = aimY;
+        m.weaponHoldT = 3.0;
         m.swD = m.swT = spec.totalDur;
         m.atkCd = spec.totalDur;
         m.swingHitDone = false;
@@ -1770,8 +1784,20 @@ export class AbyssRuntime {
     }
   }
 
-  private animateDiscipleRig(rig: AvatarRig, m: AbyssSquadMember, time: number, jumpY: number): void {
+  private animateDiscipleRig(
+    rig: AvatarRig,
+    m: AbyssSquadMember,
+    time: number,
+    jumpY: number,
+    isManual = false,
+    v?: VillagerEntity
+  ): void {
     const spd = Math.hypot(m.vx, m.vz);
+    const showWeapon =
+      m.downT <= 0 &&
+      (!isManual || (m.swT || 0) > 0 || (v?.guardT || 0) > 0 || (m.weaponHoldT || 0) > 0);
+    if (rig.sw) rig.sw.visible = showWeapon;
+    if (rig.swL) rig.swL.visible = showWeapon;
     if (m.downT > 0) {
       if (rig.body) {
         rig.body.position.y = -0.32;
@@ -1793,7 +1819,6 @@ export class AbyssRuntime {
     rig.leg[1].rotation.x = jumpY > 0.05 ? 0.25 : -stride;
     rig.arm[0].rotation.x = -stride * 0.65 - swing * 0.55;
     rig.arm[1].rotation.x = stride * 0.65 - swing * 1.45;
-    if (rig.sw) rig.sw.visible = true;
     if (rig.blob) {
       rig.blob.visible = true;
       rig.blob.position.y = 0.014 - jumpY / 0.37;

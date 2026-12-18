@@ -30,9 +30,7 @@ import {
 } from './models/characters';
 import {
   getActiveCharSkin,
-  getActiveWeaponSkin,
   getCharSkinDef,
-  getWeaponSkinDef,
 } from './skins';
 import type {
   AvatarRig,
@@ -431,7 +429,7 @@ function toSlotVisual(it?: GearItem | null): EquippedSlotVisual | undefined {
 export function resolveDisciplePortrait(
   d: DiscipleData,
   vsIdx?: number,
-  skinOverride?: { charSkinId?: string; weaponSkinId?: string }
+  skinOverride?: { charSkinId?: string }
 ): PortraitRenderTask {
   const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
   const tier = Math.min(4, Math.max(0, d.t || 0));
@@ -441,24 +439,10 @@ export function resolveDisciplePortrait(
         ? getCharSkinDef(skinOverride.charSkinId)
         : getActiveCharSkin(activePortraitSkins, d.ln)
       : undefined;
-  const rawWpnSkin =
-    d.ln >= 0
-      ? skinOverride?.weaponSkinId
-        ? getWeaponSkinDef(skinOverride.weaponSkinId)
-        : getActiveWeaponSkin(activePortraitSkins, d.ln)
-      : undefined;
-  const wpnSkin =
-    rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
-      ? rawWpnSkin
-      : undefined;
 
-  const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style ?? '';
-  const wPlus = wpnSkin
-    ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity)
-    : d.eq?.weapon
-    ? d.eq.weapon.rarity
-    : 0;
-  const wFx = wpnSkin ? wpnSkin.fxColor ?? d.eq?.weapon?.fxColor : d.eq?.weapon?.fxColor;
+  const wStyle = d.eq?.weapon?.style ?? (d.ln >= 0 ? getDefaultWeaponStyle(d.ln) : '');
+  const wPlus = d.eq?.weapon ? d.eq.weapon.rarity : 0;
+  const wFx = d.eq?.weapon?.fxColor ?? (wStyle ? getWeaponDef(wStyle)?.fxColor : undefined);
   const eqSig = [
     slotVisKey(d.eq?.weapon),
     slotVisKey(d.eq?.helm),
@@ -468,7 +452,7 @@ export function resolveDisciplePortrait(
   ].join('|');
   const look = ensureDiscipleLook(d, vsIdx ?? 0);
   const lkSig = discipleLookKey(look);
-  const key = `d11|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
+  const key = `d12|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|eq=${eqSig}`;
 
   return {
     key,
@@ -533,7 +517,7 @@ export function resolveDisciplePortrait(
 export function getDisciplePortraitUrl(
   d: DiscipleData,
   vsIdx?: number,
-  skinOverride?: { charSkinId?: string; weaponSkinId?: string }
+  skinOverride?: { charSkinId?: string }
 ): string | null {
   return resolveDisciplePortrait(d, vsIdx, skinOverride).render();
 }
@@ -575,20 +559,17 @@ export function makeSkinSynthDisciple(opts: {
 export function resolveSkinPreviewPortrait(opts: {
   ln: number;
   charSkinId?: string;
-  weaponSkinId?: string;
   gender?: number;
   tier?: number;
 }): PortraitRenderTask {
   return resolveDisciplePortrait(makeSkinSynthDisciple(opts), undefined, {
     charSkinId: opts.charSkinId,
-    weaponSkinId: opts.weaponSkinId,
   });
 }
 
 export function getSkinPreviewPortraitUrl(opts: {
   ln: number;
   charSkinId?: string;
-  weaponSkinId?: string;
   gender?: number;
   tier?: number;
 }): string | null {
@@ -611,7 +592,7 @@ export interface FullBodyRigBundle {
 export function createFullBodyPreviewRig(
   d: DiscipleData,
   vsIdx?: number,
-  skinOverride?: { charSkinId?: string; weaponSkinId?: string }
+  skinOverride?: { charSkinId?: string }
 ): FullBodyRigBundle {
   const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
   const tier = Math.min(4, Math.max(0, d.t || 0));
@@ -621,24 +602,10 @@ export function createFullBodyPreviewRig(
         ? getCharSkinDef(skinOverride.charSkinId)
         : getActiveCharSkin(activePortraitSkins, d.ln)
       : undefined;
-  const rawWpnSkin =
-    d.ln >= 0
-      ? skinOverride?.weaponSkinId
-        ? getWeaponSkinDef(skinOverride.weaponSkinId)
-        : getActiveWeaponSkin(activePortraitSkins, d.ln)
-      : undefined;
-  const wpnSkin =
-    rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
-      ? rawWpnSkin
-      : undefined;
 
-  const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style ?? '';
-  const wPlus = wpnSkin
-    ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity)
-    : d.eq?.weapon
-    ? d.eq.weapon.rarity
-    : 0;
-  const wFx = wpnSkin ? wpnSkin.fxColor ?? d.eq?.weapon?.fxColor : d.eq?.weapon?.fxColor;
+  const wStyle = d.eq?.weapon?.style ?? (d.ln >= 0 ? getDefaultWeaponStyle(d.ln) : '');
+  const wPlus = d.eq?.weapon ? d.eq.weapon.rarity : 0;
+  const wFx = d.eq?.weapon?.fxColor ?? (wStyle ? getWeaponDef(wStyle)?.fxColor : undefined);
 
   const look = ensureDiscipleLook(d, vsIdx ?? 0);
   const rig: AvatarRig = {
@@ -800,7 +767,7 @@ export function computeBottomAnchoredFraming(
 export function resolveDiscipleFullBody(
   d: DiscipleData,
   vsIdx?: number,
-  skinOverride?: { charSkinId?: string; weaponSkinId?: string; yawDeg?: number }
+  skinOverride?: { charSkinId?: string; yawDeg?: number }
 ): PortraitRenderTask {
   const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
   const tier = Math.min(4, Math.max(0, d.t || 0));
@@ -812,16 +779,6 @@ export function resolveDiscipleFullBody(
         ? getCharSkinDef(skinOverride.charSkinId)
         : getActiveCharSkin(activePortraitSkins, d.ln)
       : undefined;
-  const rawWpnSkin =
-    d.ln >= 0
-      ? skinOverride?.weaponSkinId
-        ? getWeaponSkinDef(skinOverride.weaponSkinId)
-        : getActiveWeaponSkin(activePortraitSkins, d.ln)
-      : undefined;
-  const wpnSkin =
-    rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
-      ? rawWpnSkin
-      : undefined;
 
   const eqSig = [
     slotVisKey(d.eq?.weapon),
@@ -831,7 +788,7 @@ export function resolveDiscipleFullBody(
     slotVisKey(d.eq?.bracelet),
   ].join('|');
   const lkSig = discipleLookKey(ensureDiscipleLook(d, vsIdx ?? 0));
-  const key = `fb22|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+  const key = `fb23|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
 
   return {
     key,
@@ -862,7 +819,7 @@ export function resolveDiscipleFullBody(
 export function getDiscipleFullBodyUrl(
   d: DiscipleData,
   vsIdx?: number,
-  skinOverride?: { charSkinId?: string; weaponSkinId?: string; yawDeg?: number }
+  skinOverride?: { charSkinId?: string; yawDeg?: number }
 ): string | null {
   return resolveDiscipleFullBody(d, vsIdx, skinOverride).render();
 }
@@ -870,14 +827,12 @@ export function getDiscipleFullBodyUrl(
 export function resolveSkinFullBodyPreview(opts: {
   ln: number;
   charSkinId?: string;
-  weaponSkinId?: string;
   gender?: number;
   tier?: number;
   yawDeg?: number;
 }): PortraitRenderTask {
   return resolveDiscipleFullBody(makeSkinSynthDisciple(opts), undefined, {
     charSkinId: opts.charSkinId,
-    weaponSkinId: opts.weaponSkinId,
     yawDeg: opts.yawDeg,
   });
 }
@@ -885,7 +840,6 @@ export function resolveSkinFullBodyPreview(opts: {
 export function getSkinFullBodyPreviewUrl(opts: {
   ln: number;
   charSkinId?: string;
-  weaponSkinId?: string;
   gender?: number;
   tier?: number;
   yawDeg?: number;

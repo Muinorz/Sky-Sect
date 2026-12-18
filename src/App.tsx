@@ -805,7 +805,7 @@ export default function App() {
                 className="bar isClickable"
                 role="button"
                 tabIndex={0}
-                title="เหรียญ แก่นอสูร ตั๋วสุ่ม และยันต์ · แตะเพื่อเปิดคลังทรัพยากรทั้งหมด"
+                title="เหรียญ แก่นอสูร และยันต์ · แตะเพื่อเปิดคลังทรัพยากรทั้งหมด"
                 onClick={() => openSectHub({ tab: 'manage', manageView: 'warehouse' })}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -820,9 +820,6 @@ export default function App() {
                 </span>
                 <span className="es" title={`แก่นอสูร ${Math.floor(engine?.sect.st.es ?? 0).toLocaleString('en')}`}>
                   🔮 <b>{fmtCompactRes(engine?.sect.st.es ?? 0)}</b>
-                </span>
-                <span className="tk" title={`ตั๋วสุ่มสกิน ${Math.floor(hud.skinTickets).toLocaleString('en')}`}>
-                  🎫 <b>{fmtCompactRes(hud.skinTickets)}</b>
                 </span>
                 <span className="sc" title={`ยันต์เปลี่ยนสาย ${Math.floor(hud.lineageScrolls).toLocaleString('en')}`}>
                   📜 <b>{fmtCompactRes(hud.lineageScrolls)}</b>
@@ -1225,7 +1222,6 @@ export default function App() {
             initialSubPopup={modal.initialSubPopup ?? null}
             initialFocusLn={modal.initialFocusLn ?? null}
             initialEnhanceTarget={modal.initialEnhanceTarget}
-            onOpenQuests={() => openSectHub({ tab: 'quests', questTab: 'daily' })}
             onRefresh={forceRefresh}
             onClose={() => closeModal(false)}
           />

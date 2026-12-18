@@ -5121,12 +5121,26 @@ export class WorldState {
 
       if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
       const mc = this.manualControl;
+      const manualWakeInput =
+        Math.hypot(mc.moveX, mc.moveZ) > 0.08 ||
+        mc.dashT > 0 ||
+        mc.jumpT > 0 ||
+        mc.reqAtkT > 0 ||
+        mc.reqSkillT > 0 ||
+        mc.reqGuardT > 0 ||
+        !!mc.warpCast;
+      const manualRestingInBed =
+        !!v.sx &&
+        v.sx.st === 'heal' &&
+        (v.br?.k === 'sleep' || !!v.bedExit) &&
+        !manualWakeInput;
       const isManualHero =
         mc.active &&
         mc.vsIdx === vsIdx &&
         !v.wk &&
         !!v.sx &&
         !v.sx.ko &&
+        !manualRestingInBed &&
         !v.ceremonyStill &&
         !v.ceremonyFinish &&
         !v.sx.ceremony &&

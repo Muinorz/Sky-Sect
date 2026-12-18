@@ -3,6 +3,7 @@ import {
   canLineageUseWeaponStyle,
   getWeaponCategoryPerk,
   getWeaponStyleCategory,
+  LINEAGE_ALLOWED_WEAPON_STYLES,
   LINEAGE_CADENCE,
   LINEAGE_CHARGE_STACKS,
   LINEAGE_MOVE_SPD,
@@ -11,7 +12,7 @@ import {
   TOTAL_LINEAGE_COUNT,
   WEAPON_CATEGORY_META,
 } from './constants';
-import { getActiveSectSkins, getActiveWeaponSkin, getLineageEquippedSkinBonus } from './skins';
+import { getActiveSectSkins, getLineageEquippedSkinBonus } from './skins';
 import type {
   DiscipleData,
   ForgeMold,
@@ -2539,7 +2540,7 @@ export const LINEAGE_BASE_RANGE: Record<number, number> = {
   12: 1.06,
 };
 
-export type AttackRangeSource = 'skin' | 'weapon' | 'lineage';
+export type AttackRangeSource = 'weapon' | 'lineage';
 
 export interface DiscipleAttackRangeInfo {
   source: AttackRangeSource;
@@ -2564,42 +2565,17 @@ function getBaseWeaponProfileByStyle(style: string | undefined, ln: number): Wea
 
 export function getDiscipleAttackRange(
   d?: DiscipleData | null,
-  skins?: SectSkinState | null
+  _skins?: SectSkinState | null
 ): DiscipleAttackRangeInfo {
   const ln = d?.ln ?? -1;
   const defaultStyle = getDefaultWeaponStyle(ln);
   const defaultProf = getBaseWeaponProfileByStyle(defaultStyle, ln);
-  const eqWeapon = d?.eq?.weapon;
-  const resolvedSkins = skins === undefined ? getActiveSectSkins() : skins;
-  const activeWpnSkin = ln >= 0 ? getActiveWeaponSkin(resolvedSkins, ln) : undefined;
 
-  let source: AttackRangeSource = 'lineage';
-  let sourceLabel = 'ตามสาย';
-  let sourceName = ln >= 0 && LN[ln] ? LN[ln].n : 'ศิษย์ฝึกหัด';
+  const source: AttackRangeSource = 'lineage';
+  const sourceLabel = 'ตามสาย';
+  const sourceName = ln >= 0 && LN[ln] ? LN[ln].n : 'ศิษย์ฝึกหัด';
   let effectiveRange = LINEAGE_BASE_RANGE[ln] ?? 1.4;
-  let isRanged = defaultProf.isRanged;
-
-  // Priority 1: Equipped special weapon skin (matches the weapon visually wielded; no stacking)
-  if (activeWpnSkin && activeWpnSkin.rarity > 0) {
-    const skinProf = getBaseWeaponProfileByStyle(activeWpnSkin.style, ln);
-    source = 'skin';
-    sourceLabel = 'ตามสกิน';
-    sourceName = activeWpnSkin.name;
-    effectiveRange = skinProf.rangeMinion;
-    isRanged = skinProf.isRanged;
-  } else if (
-    // Priority 2: Equipped non-starter / custom-style weapon (no stacking with lineage)
-    eqWeapon &&
-    eqWeapon.style &&
-    (!eqWeapon.personal || eqWeapon.style !== defaultStyle)
-  ) {
-    const weaponProf = getBaseWeaponProfileByStyle(eqWeapon.style, ln);
-    source = 'weapon';
-    sourceLabel = 'ตามอาวุธ';
-    sourceName = eqWeapon.name || weaponProf.label;
-    effectiveRange = weaponProf.rangeMinion;
-    isRanged = weaponProf.isRanged;
-  }
+  const isRanged = defaultProf.isRanged;
 
   effectiveRange = Number(Math.max(0.84, Math.min(2.6, effectiveRange)).toFixed(2));
   const bossBonus = 0.4;
@@ -2650,17 +2626,37 @@ export function getWeaponCombatProfile(
   const rInfo = getDiscipleAttackRange(d, skins);
   return {
     ...base,
+    normalDesc: 'โจมตีปกติ 2 เป้า · พลังตามเลเวลและระดับอาวุธ',
     isRanged: rInfo.isRanged,
     rangeMinion: rInfo.effectiveRange,
     rangeBoss: Number((rInfo.effectiveRange + rInfo.bossBonus).toFixed(2)),
     comfortDist: rInfo.comfortDist,
+    aoeTargets: 2,
+    aoeRatio: 0.78,
+    dmgMul: 1,
+    spdMul: 1,
+    critBonus: 0,
+    bossMul: undefined,
+    selfHealPct: undefined,
+    teamHealPct: undefined,
+    specialAttack: {
+      name: base.specialAttack.name,
+      icon: base.specialAttack.icon,
+      desc: 'ปล่อยท่าชาร์จ 3 จังหวะใส่สูงสุด 3 เป้า · คริ +20%',
+      mul: 2.4,
+      hits: 3,
+      aoeTargets: 3,
+      aoeRatio: 0.82,
+      critBonus: 0.2,
+      fxColor: base.specialAttack.fxColor,
+      choreo: base.specialAttack.choreo,
+    },
   };
 }
 
-export function getWeaponChargeThreshold(ln: number, category?: WeaponCategory): number {
+export function getWeaponChargeThreshold(ln: number, _category?: WeaponCategory): number {
   const base = LINEAGE_CHARGE_STACKS[ln] ?? 5;
-  const delta = category ? getWeaponCategoryPerk(category).chargeStackDelta : 0;
-  return Math.max(3, Math.min(7, base + delta));
+  return Math.max(3, Math.min(7, base));
 }
 
 export function pickWeaponCombo(d?: DiscipleData | null): number[] {
@@ -2697,15 +2693,17 @@ export function getWeaponFxColor(d?: DiscipleData | null): number | undefined {
 }
 
 function pickWeaponDef(ln: number): WeaponDef {
-  const pool = WEAPON_CATALOG[ln] || WEAPON_CATALOG[0];
-  let total = 0;
-  for (const w of pool) total += w.weight ?? 1;
-  let roll = Math.random() * total;
-  for (const w of pool) {
-    roll -= w.weight ?? 1;
-    if (roll <= 0) return w;
+  const allowedStyles = LINEAGE_ALLOWED_WEAPON_STYLES[ln];
+  if (allowedStyles && allowedStyles.length > 0) {
+    const allowedDefs = allowedStyles
+      .map((style) => WEAPON_BY_STYLE[style])
+      .filter((def): def is WeaponDef => Boolean(def));
+    if (allowedDefs.length > 0) {
+      return allowedDefs[Math.floor(Math.random() * allowedDefs.length)];
+    }
   }
-  return pool[0];
+  const pool = WEAPON_CATALOG[ln] || WEAPON_CATALOG[0];
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 // Personal armor/accessory templates (tailored per disciple's lineage & upgradable with monster materials)
@@ -2798,6 +2796,8 @@ export function nextRarityLvThreshold(rarity: number): number | null {
   return null;
 }
 
+export const UNIFORM_WEAPON_WEIGHTS = [8, 10, 3, 4, 5] as const;
+
 export function computeGearStats(opts: {
   slot: GearSlot;
   lv: number;
@@ -2811,8 +2811,7 @@ export function computeGearStats(opts: {
   const scale = rarityMul * lvMul;
 
   if (opts.slot === 'weapon') {
-    const wDef = getWeaponDef(opts.style) || getWeaponDef(getDefaultWeaponStyle(opts.ln ?? 0))!;
-    return wDef.weights.map((w) => Math.round(w * scale));
+    return UNIFORM_WEAPON_WEIGHTS.map((w) => Math.round(w * scale));
   }
 
   const tpl = UNIVERSAL_TEMPLATES[opts.slot];
@@ -3310,7 +3309,7 @@ export function rollMonsterDropGear(opts: MonsterWeaponDropOpts): GearItem {
   const hasFocus = opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < TOTAL_LINEAGE_COUNT;
   const pickedLn =
     slot === 'weapon'
-      ? hasFocus && Math.random() < 0.32
+      ? hasFocus && Math.random() < 0.45
         ? opts.focusLineage!
         : Math.floor(Math.random() * TOTAL_LINEAGE_COUNT)
       : -1;
