@@ -468,6 +468,102 @@ export interface SectCallbacks {
   isTowerCloseVisible: () => boolean;
 }
 
+export type RaidMinionGrade = 'weak' | 'normal' | 'fierce' | 'brutal';
+
+export interface RaidMinionTierMeta {
+  grade: RaidMinionGrade;
+  hpMul: number;
+  atkMul: number;
+  defMul: number;
+  scaleMul: number;
+  expMul: number;
+  dropBonus: number;
+  recoverMul: number;
+  comboChance: number;
+  icon: string;
+  name: string;
+  shortName: string;
+  isElite: boolean;
+}
+
+const RAID_MINION_TIER_META: Record<RaidMinionGrade, RaidMinionTierMeta> = {
+  weak: {
+    grade: 'weak',
+    hpMul: 0.45,
+    atkMul: 0.48,
+    defMul: 0.55,
+    scaleMul: 0.84,
+    expMul: 0.7,
+    dropBonus: -0.05,
+    recoverMul: 1.35,
+    comboChance: 0.3,
+    icon: '👾',
+    name: 'สมุนกระจ๊อก',
+    shortName: 'สมุนกระจ๊อก',
+    isElite: false,
+  },
+  normal: {
+    grade: 'normal',
+    hpMul: 1.0,
+    atkMul: 1.0,
+    defMul: 1.0,
+    scaleMul: 1.0,
+    expMul: 1.0,
+    dropBonus: 0,
+    recoverMul: 1.0,
+    comboChance: 0.65,
+    icon: '👾',
+    name: 'สมุนอสูร',
+    shortName: 'สมุนอสูร',
+    isElite: false,
+  },
+  fierce: {
+    grade: 'fierce',
+    hpMul: 1.65,
+    atkMul: 1.55,
+    defMul: 1.35,
+    scaleMul: 1.12,
+    expMul: 1.45,
+    dropBonus: 0.08,
+    recoverMul: 0.82,
+    comboChance: 0.78,
+    icon: '👹',
+    name: 'อสูรดุร้าย',
+    shortName: 'อสูรดุร้าย',
+    isElite: true,
+  },
+  brutal: {
+    grade: 'brutal',
+    hpMul: 2.55,
+    atkMul: 2.15,
+    defMul: 1.75,
+    scaleMul: 1.24,
+    expMul: 2.1,
+    dropBonus: 0.16,
+    recoverMul: 0.68,
+    comboChance: 0.92,
+    icon: '💀',
+    name: 'อสูรคลั่ง',
+    shortName: 'อสูรคลั่ง',
+    isElite: true,
+  },
+};
+
+export function getRaidMinionTierMeta(grade?: RaidMinionGrade, k?: number): RaidMinionTierMeta {
+  if (grade && RAID_MINION_TIER_META[grade]) return RAID_MINION_TIER_META[grade];
+  return k != null && (k & 1) !== 0 ? RAID_MINION_TIER_META.fierce : RAID_MINION_TIER_META.normal;
+}
+
+function rollRaidMinionGrade(k: number, initial = false): RaidMinionGrade {
+  const isOdd = (k & 1) !== 0;
+  if (!isOdd) {
+    if (initial) return k === 4 ? 'normal' : 'weak';
+    return Math.random() < 0.55 ? 'weak' : 'normal';
+  }
+  if (initial) return k === 5 ? 'brutal' : 'fierce';
+  return Math.random() < 0.55 ? 'fierce' : 'brutal';
+}
+
 export class SectSystem {
   public scene: THREE.Scene;
   public world: WorldState;
@@ -501,6 +597,7 @@ export class SectSystem {
     mh: number;
     rs: number;
     k: number;
+    grade?: RaidMinionGrade;
     lastCombatT?: number;
     regenFxT?: number;
     armorBreakT?: number;
@@ -1967,9 +2064,25 @@ export class SectSystem {
     }
     if (v.av2?.tur) v.av2.tur.visible = false;
     const cerIdx = this.world.vs.indexOf(v);
+    const mcCer = this.world.manualControl;
+    const isManualCer = cerIdx >= 0 && mcCer.active && mcCer.vsIdx === cerIdx;
     if (cerIdx >= 0) {
       this.world.fx.cancelGuardBarrier(`g:${cerIdx}`);
       this.world.fx.cancelUltimateAura(`u:${cerIdx}`);
+    }
+    if (isManualCer) {
+      if (mcCer.warpCast) this.cancelManualWarp(cerIdx, true);
+      mcCer.crossLeap = null;
+      mcCer.dashT = 0;
+      mcCer.jumpT = 0;
+      mcCer.jumpY = 0;
+      mcCer.jumpVy = 0;
+      mcCer.gliding = false;
+      mcCer.glideHeld = false;
+      mcCer.workActive = false;
+      mcCer.reqAtkT = 0;
+      mcCer.reqSkillT = 0;
+      mcCer.reqGuardT = 0;
     }
     if (v.sx && (v.hold || v.sx.st === 'raid' || v.sx.st === 'tower')) {
       const assignedSpot = this.getAssignedCeremonySpotFor(v);
@@ -1991,7 +2104,23 @@ export class SectSystem {
       v.sx.out = 0;
       v.sx.isl = -1;
       v.m.position.set(assignedSpot.x, 0, assignedSpot.z);
+      if (isManualCer) {
+        mcCer.worldY = 0;
+        mcCer.lastSafeX = assignedSpot.x;
+        mcCer.lastSafeY = 0;
+        mcCer.lastSafeZ = assignedSpot.z;
+        mcCer.lastSafeSt = 'home';
+        mcCer.lastSafeIsl = -1;
+        this.v = 0;
+        this.onViewChanged(0);
+        this.world.setSectVisible(true);
+      }
     }
+  }
+
+  public isDiscipleRitualLocked(v?: VillagerEntity | null): boolean {
+    if (!v || !v.sx) return false;
+    return Boolean(v.sx.ceremony || v.ceremonyStill || v.ceremonyFinish || v.sx.dao || v.sx.as);
   }
 
   private enqueueLineageCeremony(v: VillagerEntity): void {
@@ -6139,10 +6268,10 @@ export class SectSystem {
       n: zoneTitle(i),
       p: ZP(i),
       req: Math.round([40, 150, 400, 900][x] * Math.pow(2.2, n)),
-      hp: 18000 * Math.pow(2.35, i),
-      atk: 105 * Math.pow(2.0, i),
-      mhp: 2800 * Math.pow(2.25, i),
-      matk: 40 * Math.pow(1.98, i),
+      hp: 26000 * Math.pow(2.42, i),
+      atk: 175 * Math.pow(2.05, i),
+      mhp: 3400 * Math.pow(2.3, i),
+      matk: 62 * Math.pow(2.02, i),
       gv: [3.5, 7, 13, 24][x] * Math.pow(1.5, n) * this.WTF(),
       ess: [2, 5, 12, 30][x] * Math.pow(1.85, n) * this.WTF(),
       co: [24, 52, 105, 210][x] * Math.pow(1.65, n) * this.WTF(),
@@ -6151,7 +6280,7 @@ export class SectSystem {
     };
     this.IS.push(o);
     this.mgHandle.ensureZone(i, o.p, i > 0 ? this.IS[i - 1].p : null, o.c);
-    if (this.st.m[i] == null) this.st.m[i] = Math.pow(1.6, this.st.wt || 0);
+    if (this.st.m[i] == null) this.st.m[i] = Math.pow(1.85, this.st.wt || 0);
     if (this.st.k[i] == null) this.st.k[i] = 0;
 
     const sv = this.st.bh && this.st.bh[i] && this.st.bh[i][0];
@@ -6181,7 +6310,14 @@ export class SectSystem {
     this.scene.add(b);
     this.bms.push(b);
 
-    this.MN.push(Array.from({ length: 6 }, (_, k) => ({ hp: o.mhp * this.st.m[i], mh: o.mhp, rs: 0, k })));
+    this.MN.push(
+      Array.from({ length: 6 }, (_, k) => {
+        const grade = rollRaidMinionGrade(k, true);
+        const meta = getRaidMinionTierMeta(grade, k);
+        const mh = Math.max(100, Math.round(o.mhp * meta.hpMul));
+        return { hp: mh * this.st.m[i], mh, rs: 0, k, grade };
+      })
+    );
     for (let k = 0; k < 6; k++) {
       const el = (k & 1) !== 0;
       const m = buildMonsterMesh(i, o.c, el);
@@ -6219,7 +6355,7 @@ export class SectSystem {
   public tierUp(): void {
     this.st.wt = (this.st.wt || 0) + 1;
     for (let i = 0; i < this.IS.length; i++) {
-      this.st.m[i] *= 1.6;
+      this.st.m[i] *= 1.85;
       this.IS[i].gv *= 2;
       this.IS[i].ess *= 2;
       this.IS[i].co *= 2;
@@ -15987,6 +16123,10 @@ export class SectSystem {
       a.forEach((m) => {
         if (m.hp <= 0 && m.rs > 0 && --m.rs === 0) {
           clearRaidDebuffs(m);
+          const grade = rollRaidMinionGrade(m.k, false);
+          const meta = getRaidMinionTierMeta(grade, m.k);
+          m.grade = grade;
+          m.mh = Math.max(100, Math.round(this.IS[i].mhp * meta.hpMul));
           m.hp = m.mh * this.st.m[i];
         }
       })
@@ -16551,20 +16691,22 @@ export class SectSystem {
       const onMinionKill = (mIdx: number) => {
         pk++;
         this.recordSectProgress('slay', 1);
-        const isElite = (mIdx & 1) === 1;
-        this.grantDiscipleExp(v, 3.5 * (i + 1) * (1 + 0.08 * Math.max(0, d.t || 0)));
+        const mnEnt = this.MN[i]?.[mIdx];
+        const meta = getRaidMinionTierMeta(mnEnt?.grade, mIdx);
+        const isElite = meta.isElite;
+        this.grantDiscipleExp(v, 3.5 * (i + 1) * (1 + 0.08 * Math.max(0, d.t || 0)) * meta.expMul);
         for (const rv of this.world.vs) {
           if (rv.sx && rv.sx.st === 'raid' && rv.sx.isl === i && !rv.sx.ko) {
             this.advanceDiscipleQuest(rv, 'kill', 1, i);
           }
         }
-        if (isElite && i >= 1 && Math.random() < 0.08) {
+        const esChance = meta.grade === 'brutal' ? 0.16 : meta.grade === 'fierce' ? 0.08 : 0;
+        if (esChance > 0 && i >= 1 && Math.random() < esChance) {
           this.st.es += 1;
         }
-        const gearDropChance = Math.min(
-          isElite ? 0.56 : 0.28,
-          (isElite ? 0.34 : 0.15) * Math.min(1.8, this.dmul())
-        );
+        const maxDrop = meta.grade === 'brutal' ? 0.72 : isElite ? 0.56 : 0.28;
+        const baseDrop = Math.max(0.05, (isElite ? 0.34 : 0.15) + meta.dropBonus);
+        const gearDropChance = Math.min(maxDrop, baseDrop * Math.min(1.8, this.dmul()));
         if (Math.random() < gearDropChance) {
           const zMin = zoneUnlockLv(i);
           const zMax = Math.max(zMin, zoneUnlockLv(i + 1) - 1);
@@ -16629,8 +16771,8 @@ export class SectSystem {
         return !mp || Math.hypot(mp.x - anchorPos.x, mp.z - anchorPos.z) <= aoeRadius;
       };
       const getMinionDefMit = (m: (typeof mn)[number]): number => {
-        const isElite = (m.k & 1) === 1;
-        const minionDef = ((isElite ? 22 : 12) + i * 16) * zoneScale;
+        const meta = getRaidMinionTierMeta(m.grade, m.k);
+        const minionDef = (18 + i * 20) * meta.defMul * zoneScale;
         const breakPct = (m.armorBreakT || 0) > 0 ? m.armorBreakPct || 0 : 0;
         const effDef = minionDef * Math.max(0.1, 1 - armorPen - breakPct);
         return 450 / (450 + effDef * 0.6);
@@ -16824,7 +16966,7 @@ export class SectSystem {
         }
       }
       const bossBreakPct = (bossTarget.armorBreakT || 0) > 0 ? bossTarget.armorBreakPct || 0 : 0;
-      const bossDef = (32 + i * 28) * zoneScale;
+      const bossDef = (46 + i * 38) * zoneScale;
       const effBossDef = bossDef * Math.max(0.1, 1 - armorPen - bossBreakPct);
       const bossDefMit = 450 / (450 + effBossDef * 0.6);
       const dm = Math.max(
@@ -17502,6 +17644,7 @@ export class SectSystem {
     const d = v?.sx;
     if (!v || v.wk || !d) return { ok: false, msg: 'ไม่พบศิษย์ที่เลือก' };
     if (d.ko) return { ok: false, msg: '🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่' };
+    if (this.isDiscipleRitualLocked(v)) return { ok: false, msg: '☯️ กำลังเข้าพิธีเปลี่ยนสาย รอให้พิธีเสร็จก่อน' };
 
     if (d.st === 'tower' && dest !== 'tower') {
       const pIdx = this.towerRun.party.findIndex((m) => m.vsIdx === vsIdx);
@@ -17797,6 +17940,7 @@ export class SectSystem {
     const d = v?.sx;
     if (!v || v.wk || !d) return { ok: false, msg: 'ไม่พบศิษย์ที่เลือก' };
     if (d.ko) return { ok: false, msg: '🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่' };
+    if (this.isDiscipleRitualLocked(v)) return { ok: false, msg: '☯️ กำลังเข้าพิธีเปลี่ยนสาย รอให้พิธีเสร็จก่อน' };
     if (dest === 'raid' && this.IS.length === 0) {
       return { ok: false, msg: 'ยังไม่มีเกาะอสูรให้เดินทาง' };
     }
@@ -17808,18 +17952,12 @@ export class SectSystem {
     const curZone = curKind === 'raid' ? Math.max(0, d.isl) : -1;
 
     if (mc.warpCast) {
-      const samePending =
-        mc.warpCast.dest === dest && (dest !== 'raid' || mc.warpCast.zoneIdx === targetZone);
-      const clickedCurrentIsland =
-        curKind === dest && (dest !== 'raid' || curZone === targetZone);
-      if (samePending || clickedCurrentIsland) {
-        this.cancelManualWarp(vsIdx, true);
-        if (mc.warpCast == null) {
-          this.cb.pop(v.m.position.x, v.m.position.z, '✕ ยกเลิกการวาร์ป');
-        }
-        return { ok: false, cancelled: true, msg: '✕ ยกเลิกการวาร์ปแล้ว' };
-      }
-    } else if (curKind === dest && (dest !== 'raid' || curZone === targetZone)) {
+      return { ok: false, msg: `🌀 กำลังวาร์ปไป ${mc.warpCast.label} อยู่ รอสักครู่หรือกดยกเลิก` };
+    }
+    if (v.raidWarp || v.retWarp || v.towerJumpIn || v.towerJumpRet || v.riftExit) {
+      return { ok: false, msg: '🌀 กำลังเคลื่อนย้ายอยู่ รอสักครู่' };
+    }
+    if (curKind === dest && (dest !== 'raid' || curZone === targetZone)) {
       return { ok: false, msg: '📍 อยู่ที่เกาะนี้แล้ว' };
     }
 
@@ -17830,18 +17968,6 @@ export class SectSystem {
         ? 'ลานนิรันดร์'
         : this.IS[targetZone]?.n || `เกาะอสูร ${targetZone + 1}`;
     const destIcon = dest === 'sect' ? '⛩️' : dest === 'tower' ? '🏟️' : '🏝️';
-
-    if (mc.warpCast) {
-      mc.warpCast.dest = dest;
-      mc.warpCast.zoneIdx = targetZone;
-      mc.warpCast.label = destLabel;
-      mc.warpCast.icon = destIcon;
-      mc.warpCast.t = Math.min(mc.warpCast.t, mc.warpCast.du * 0.45);
-      mc.warpCast.swallowFx = false;
-      this.cb.pop(mc.warpCast.sx, mc.warpCast.sz, `🌀 เปลี่ยนจุดหมายวาร์ปสู่ ${destLabel}`);
-      this.cb.onUiSync();
-      return { ok: true };
-    }
 
     if (v.av2) {
       this.clearManualSectWork(v.av2);
@@ -18337,6 +18463,7 @@ export class SectSystem {
     const d = v?.sx;
     if (!v || !d) return { ok: false };
     if (d.ko) return { ok: false, msg: '🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่' };
+    if (this.isDiscipleRitualLocked(v)) return { ok: false, msg: '☯️ กำลังเข้าพิธีเปลี่ยนสาย รอให้พิธีเสร็จก่อน' };
 
     const curKind: 'sect' | 'tower' | 'raid' =
       d.st === 'tower' && !v.towerOnSect ? 'tower' : d.st === 'raid' ? 'raid' : 'sect';
@@ -19021,6 +19148,9 @@ export class SectSystem {
             this.cb.onUiSync();
           }
         } else if (mcStep.warpCast && jv && jv.sx) {
+          if (this.isDiscipleRitualLocked(jv)) {
+            this.cancelManualWarp(mcStep.vsIdx!, true);
+          } else {
           const wc = mcStep.warpCast;
           if (!pz) wc.t += dt;
           if (wc.t >= wc.du) {
@@ -19048,6 +19178,7 @@ export class SectSystem {
             mcStep.glideOpenT = 0;
             mcStep.crossLeap = null;
             this.cb.onUiSync();
+          }
           }
         } else {
         const getHeroPos = (): { x: number; y: number; z: number } | null => {
@@ -21990,7 +22121,7 @@ export class SectSystem {
       const o = this.IS[d.isl].p;
       const i = this.world.vs.indexOf(v);
       const mcRaid = this.world.manualControl;
-      const isManualHero = mcRaid.active && mcRaid.vsIdx === i && !d.ko;
+      const isManualHero = mcRaid.active && mcRaid.vsIdx === i && !d.ko && !this.isDiscipleRitualLocked(v);
       if (isManualHero && mcRaid.warpCast) {
         this.world.fx.cancelUltimateAura(`u:${i}`);
         this.world.fx.cancelGuardBarrier(`g:${i}`);
@@ -22150,7 +22281,7 @@ export class SectSystem {
       }
       let tgx = o[0] + gx;
       let tgz = o[2] + gz;
-      const rr = v.rsT && k - v.rsT.k < 0.35 && !d.ko ? v.rsT : null;
+      const rr = !isManualHero && v.rsT && k - v.rsT.k < 0.35 && !d.ko ? v.rsT : null;
       if (rr) {
         const angH = Math.atan2(p.z - rr.z, p.x - rr.x);
         tgx = rr.x + Math.cos(angH) * 0.48;
@@ -22334,7 +22465,8 @@ export class SectSystem {
         v.tx = p.x;
         v.tz = p.z;
         v.m.rotation.y = a.grp.rotation.y;
-      } else if (!a.lp && gap) {
+      } else {
+      if (!a.lp && gap) {
         a.guardT = 0;
         a.guardDeflectT = 0;
         v.guardT = 0;
@@ -22668,6 +22800,7 @@ export class SectSystem {
             p.y += (o[1] - p.y) * Math.min(1, dt * 10);
           }
         }
+      }
       }
 
       // Arrival readiness & combo-burst combat timing (runs regardless of FAR zoom level)
@@ -24426,7 +24559,7 @@ export class SectSystem {
               if ((u.comboLeft || 0) > 0) {
                 u.readyT = rnd(0.28, 0.42);
               } else {
-                u.recoverT = rnd(1.42, 1.9);
+                u.recoverT = rnd(1.05, 1.5);
               }
             }
           }
@@ -24686,7 +24819,8 @@ export class SectSystem {
       const homeX = c[0] + Math.cos(u.a0) * u.r;
       const homeZ = c[2] + Math.sin(u.a0) * u.r;
       const zCol = zi % 4 === 1 ? 0x60ffda : zi % 4 === 2 ? 0xff6a28 : zi % 4 === 3 ? 0xd460ff : u.k & 1 ? 0xffb830 : 0x68c4ff;
-      const baseScale = 0.36 + Math.min(5, zi) * 0.02;
+      const mnMeta = getRaidMinionTierMeta(o.grade, u.k);
+      const baseScale = (0.36 + Math.min(5, zi) * 0.02) * mnMeta.scaleMul;
 
       if (u.wasVis == null) u.wasVis = vis;
       if (!u.wasVis && vis) {
@@ -24952,7 +25086,7 @@ export class SectSystem {
               if (nearest.sx && !nearest.sx.ko && dist <= 1.15) {
                 const def = Math.max(0, this.getEffectiveStats(nearest.sx)[2]);
                 const weakenMinion = (o.weakenT || 0) > 0 ? Math.max(0.5, 1 - (o.weakenPct || 0)) : 1;
-                const rawBase = this.IS[zi].matk * this.st.m[zi] * weakenMinion;
+                const rawBase = this.IS[zi].matk * this.st.m[zi] * mnMeta.atkMul * weakenMinion;
                 const rawDmg = rawBase * (450 / (450 + def * 0.5));
                 this.kn(nearest, rawDmg * (u.isFin ? 1.18 : 0.85), { kind: 'minion', zi, mk: u.k });
               }
@@ -24963,7 +25097,7 @@ export class SectSystem {
                 u.readyT = rnd(0.28, 0.44);
               } else {
                 u.aiState = 'recover';
-                u.recoverT = rnd(1.35, 1.95) + (u.k % 2) * 0.24;
+                u.recoverT = (rnd(1.35, 1.95) + (u.k % 2) * 0.24) * mnMeta.recoverMul;
               }
             }
           } else {
@@ -25005,7 +25139,14 @@ export class SectSystem {
                 mRrx = -0.5 - brM * 0.04;
               } else if (facingTarget) {
                 u.aiState = 'attack';
-                if (!u.comboLeft || u.comboLeft <= 0) u.comboLeft = Math.random() < 0.68 ? 2 : 1;
+                if (!u.comboLeft || u.comboLeft <= 0) {
+                  u.comboLeft =
+                    Math.random() < mnMeta.comboChance
+                      ? mnMeta.grade === 'brutal' && Math.random() < 0.35
+                        ? 3
+                        : 2
+                      : 1;
+                }
                 const isSecond = u.comboLeft === 1 && Math.random() < 0.85;
                 u.comboLeft--;
                 u.atkT = isSecond ? 0.7 : 0.6;
@@ -28067,7 +28208,7 @@ export class SectSystem {
       const d = v?.sx;
       if (!pv || !v || !d) continue;
       const rig = v.av2 || (v.av2 = this.mkAv(v));
-      const isManualTower = mcTower.active && mcTower.vsIdx === p.vsIdx && !p.ko;
+      const isManualTower = mcTower.active && mcTower.vsIdx === p.vsIdx && !p.ko && !this.isDiscipleRitualLocked(v);
       if (isManualTower && mcTower.warpCast) {
         const wcTower = mcTower.warpCast;
         pv.vx = 0;

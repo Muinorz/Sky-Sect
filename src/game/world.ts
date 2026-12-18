@@ -481,11 +481,11 @@ export interface ManualCrossLeapState {
 export interface ManualWarpCastState {
   t: number;
   du: number;
-  dest: 'sect' | 'raid' | 'tower';
+  dest: 'sect' | 'raid' | 'tower' | 'abyss';
   zoneIdx: number;
   label: string;
   icon: string;
-  srcKind: 'sect' | 'raid' | 'tower';
+  srcKind: 'sect' | 'raid' | 'tower' | 'abyss';
   sx: number;
   sy: number;
   sz: number;
@@ -521,7 +521,7 @@ export interface ManualControlState {
   lastSafeX: number;
   lastSafeY: number;
   lastSafeZ: number;
-  lastSafeSt: 'home' | 'raid' | 'tower';
+  lastSafeSt: 'home' | 'raid' | 'tower' | 'abyss';
   lastSafeIsl: number;
   glideHeld: boolean;
   gliding: boolean;

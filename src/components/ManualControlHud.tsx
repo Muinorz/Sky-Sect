@@ -6,10 +6,11 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { SkySectEngine, type HudSnapshot } from '../game/engine';
+import { computeHpTickBg, SkySectEngine, type HudSnapshot } from '../game/engine';
 import {
   enterAppFullscreen,
   exitAppFullscreen,
+  fmtCompactRes,
   toLightInk,
 } from '../utils/hudHelpers';
 import { PWAUpdateButton } from './PWAInstallButton';
@@ -221,6 +222,9 @@ export const ManualControlHud = memo(function ManualControlHud({
         e.preventDefault();
         triggerBurst('guard');
         engine?.triggerManualGuard();
+      } else if (code === 'KeyG') {
+        e.preventDefault();
+        engine?.triggerManualEdgeCross();
       } else if (code === 'Escape') {
         e.preventDefault();
         engine?.exitManualControl();
@@ -279,17 +283,110 @@ export const ManualControlHud = memo(function ManualControlHud({
   const target = manual.nearbyTarget;
   const targetPct = target ? Math.max(0, Math.min(100, Math.round((target.hp / target.maxHp) * 100))) : 0;
   const warpCast = manual.warpCast;
-  const edgeAct = !warpCast && !chargeUnleashing ? manual.edgeJump : null;
-  const workAct = !warpCast && !chargeUnleashing && !edgeAct ? manual.workAction : null;
+  const warpLocked = !!manual.ceremonyLocked;
+  const edgeAct = !warpCast && !chargeUnleashing && !warpLocked ? manual.edgeJump : null;
+  const edgeOnAtkBtn = !!edgeAct && manual.locKind === 'sect';
+  const edgeDedicated = !!edgeAct && manual.locKind !== 'sect';
+  const atkEdge = edgeOnAtkBtn ? edgeAct : null;
+  const workAct = !warpCast && !chargeUnleashing && !warpLocked && !atkEdge ? manual.workAction : null;
   const workDeg = workAct ? `${Math.round(Math.max(0, Math.min(100, workAct.pct)) * 3.6)}deg` : '0deg';
   const fmtWorkSec = (sec: number): string => {
     const s = Math.max(0.1, sec);
     return s >= 10 ? `${Math.ceil(s)}วิ` : `${s.toFixed(1)}วิ`;
   };
 
+  const warpBusy = !!warpCast;
+  const isSectHere = manual.locKind === 'sect';
+  const isTowerHere = manual.locKind === 'tower';
+  const isSectWarping = warpCast?.dest === 'sect';
+  const isTowerWarping = warpCast?.dest === 'tower';
+  const targetToneClass = target?.tierTone
+    ? ` isTone-${target.tierTone}`
+    : target?.isBoss
+    ? ' isBoss'
+    : '';
+  const targetTickBg =
+    target && !target.isProgress ? computeHpTickBg(target.maxHp, 12) : 'none';
+
   return (
-    <div id="manualHud" className={modalOpen ? 'isPausedModal' : ''}>
-      {/* Top RoV Bar: Hero Card + Nearby Enemy Bar + Quick Warp & Exit */}
+    <div
+      id="manualHud"
+      className={`${modalOpen ? 'isPausedModal' : ''}${
+        manual.locKind !== 'sect' ? ' isCombatHud' : ''
+      }`}
+    >
+      {/* Top-Center Flush Target HUD (independent of left/right flex rows so nothing shifts) */}
+      {target && (
+        <div
+          className={`manualTargetCard${target.isBoss ? ' isBoss' : ''}${targetToneClass}${
+            target.isProgress ? ' isWorkTarget' : ''
+          }`}
+          title={target.zoneName || undefined}
+        >
+          <div className="manualTargetBar">
+            <i
+              className="manualTargetFill"
+              style={{ width: `${targetPct}%` }}
+            />
+            {targetTickBg !== 'none' && (
+              <i
+                className="manualTargetTicks"
+                style={{ backgroundImage: targetTickBg }}
+                aria-hidden="true"
+              />
+            )}
+            <span className="manualTargetBarName">
+              <span className="manualTargetBarIcon" aria-hidden="true">
+                {target.icon}
+              </span>
+              <span className="manualTargetBarTitle">{target.name}</span>
+              {target.lv ? (
+                <span className="manualTargetBarLv">Lv.{target.lv}</span>
+              ) : target.lvLabel ? (
+                <span className="manualTargetBarLv">{target.lvLabel}</span>
+              ) : null}
+            </span>
+            <span className="manualTargetBarHp">
+              {target.isProgress
+                ? `${targetPct}%${
+                    target.remSec && target.remSec > 0.05 ? ` · ${fmtWorkSec(target.remSec)}` : ''
+                  }`
+                : `${fmtCompactRes(target.hp)}/${fmtCompactRes(target.maxHp)}`}
+            </span>
+          </div>
+          {target.isProgress ? (
+            target.subText && <div className="manualTargetMetaRow isWork">{target.subText}</div>
+          ) : (
+            <div className="manualTargetMetaRow">
+              <div className="manualTargetMetaGroup">
+                {target.rankLabel && (
+                  <span className="manualTargetRankTag">{target.rankLabel}</span>
+                )}
+                {target.cp != null && (
+                  <span className="manualTargetStat isCp" title="พลังรบ">
+                    ⚡{fmtCompactRes(target.cp)}
+                  </span>
+                )}
+              </div>
+              <div className="manualTargetMetaGroup">
+                {target.atk != null && (
+                  <span className="manualTargetStat isAtk" title="พลังโจมตี">
+                    ⚔️{fmtCompactRes(target.atk)}
+                  </span>
+                )}
+                {target.def != null && (
+                  <span className="manualTargetStat isDef" title="พลังป้องกัน">
+                    🛡️{fmtCompactRes(target.def)}
+                  </span>
+                )}
+                <span className="manualTargetPct">{targetPct}%</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Top RoV Bar: Hero Card + Quick Warp & Exit */}
       <div className="manualTopBar">
         <div className="manualHeroCard">
           <span
@@ -311,11 +408,6 @@ export const ManualControlHud = memo(function ManualControlHud({
                 {fa?.icon || '🥋'} {fa?.name || 'ศิษย์'}
               </span>
               {fa?.sub && <span className="manualHeroSub">{fa.sub}</span>}
-              {(fa?.hulkFormT ?? 0) > 0.05 && (
-                <span className="followHulkBadge" title="กำลังแปลงร่างยักษ์มรกต">
-                  💚 ยักษ์ {Math.max(1, Math.ceil(fa?.hulkFormT || 0))}วิ
-                </span>
-              )}
             </div>
             <div className="manualHeroHpWrap">
               <i className="manualHeroHpFill" style={{ width: `${fa?.pct ?? 100}%` }} />
@@ -332,88 +424,117 @@ export const ManualControlHud = memo(function ManualControlHud({
               ⇄ สลับ
             </button>
           )}
+          {(fa?.hulkFormT ?? 0) > 0.05 && (
+            <span className="followHulkBadge isManualFloat" title="กำลังแปลงร่างยักษ์มรกต">
+              💚 ยักษ์ {Math.max(1, Math.ceil(fa?.hulkFormT || 0))}วิ
+            </span>
+          )}
         </div>
 
-        {target && (
-          <div className={`manualTargetCard${target.isBoss ? ' isBoss' : ''}${target.isProgress ? ' isWorkTarget' : ''}`}>
-            <div className="manualTargetHead">
-              <span className="manualTargetName">
-                {target.icon} {target.name}
-                {target.lv ? ` Lv.${target.lv}` : ''}
-              </span>
-              <span className="manualTargetHpNum">
-                {target.isProgress
-                  ? `${targetPct}%${target.remSec && target.remSec > 0.05 ? ` · ${fmtWorkSec(target.remSec)}` : ''}`
-                  : `${target.hp.toLocaleString('en')} / ${target.maxHp.toLocaleString('en')}`}
-              </span>
-            </div>
-            {target.subText && <div className="manualTargetSub">{target.subText}</div>}
-            <div className="manualTargetBar">
-              <i className="manualTargetFill" style={{ width: `${targetPct}%` }} />
-            </div>
-          </div>
-        )}
-
         <div className="manualNavCluster">
-          <div className="manualWarpStrip">
+          <div
+            className="manualWarpStrip"
+            title={
+              warpLocked
+                ? 'กำลังเข้าพิธีเปลี่ยนสาย ไม่สามารถวาร์ปได้'
+                : warpBusy
+                ? 'กำลังวาร์ปอยู่ กดยกเลิกหากต้องการเปลี่ยนจุดหมาย'
+                : undefined
+            }
+          >
             <button
               type="button"
-              className={`manualWarpBtn${manual.locKind === 'sect' ? ' isHere' : ''}${
-                warpCast?.dest === 'sect' ? ' isWarping' : ''
-              }`}
+              className={`manualWarpBtn${isSectHere ? ' isHere' : ''}${
+                isSectWarping ? ' isWarping' : ''
+              }${warpLocked || (warpBusy && !isSectWarping) ? ' isLocked' : ''}`}
+              aria-disabled={warpLocked || warpBusy || isSectHere}
               style={
-                warpCast?.dest === 'sect'
+                isSectWarping
                   ? ({ '--warp-pct': `${warpCast.pct}%` } as CSSProperties)
                   : undefined
               }
-              title={warpCast?.dest === 'sect' ? 'กำลังวาร์ป (แตะซ้ำเพื่อยกเลิก)' : 'วาร์ปกลับสำนัก'}
-              onClick={() => engine?.manualTravelTo('sect')}
+              title={
+                warpLocked
+                  ? 'กำลังเข้าพิธีเปลี่ยนสาย ไม่สามารถวาร์ปได้'
+                  : isSectWarping
+                  ? 'กำลังวาร์ปไปสำนัก (กดปุ่มยกเลิกเพื่อหยุด)'
+                  : warpBusy
+                  ? 'กำลังวาร์ปอยู่ รอให้เสร็จหรือกดยกเลิกก่อน'
+                  : isSectHere
+                  ? 'อยู่ที่สำนักแล้ว'
+                  : 'วาร์ปกลับสำนัก'
+              }
+              onClick={() => {
+                if (isSectHere && !warpBusy && !warpLocked) return;
+                engine?.manualTravelTo('sect');
+              }}
             >
-              {warpCast?.dest === 'sect'
+              {isSectWarping
                 ? `🌀 สำนัก ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ`
                 : '⛩️ สำนัก'}
             </button>
             <button
               type="button"
-              className={`manualWarpBtn${manual.locKind === 'tower' ? ' isHere' : ''}${
-                warpCast?.dest === 'tower' ? ' isWarping' : ''
-              }`}
+              className={`manualWarpBtn${isTowerHere ? ' isHere' : ''}${
+                isTowerWarping ? ' isWarping' : ''
+              }${warpLocked || (warpBusy && !isTowerWarping) ? ' isLocked' : ''}`}
+              aria-disabled={warpLocked || warpBusy || isTowerHere}
               style={
-                warpCast?.dest === 'tower'
+                isTowerWarping
                   ? ({ '--warp-pct': `${warpCast.pct}%` } as CSSProperties)
                   : undefined
               }
               title={
-                warpCast?.dest === 'tower'
-                  ? 'กำลังวาร์ป (แตะซ้ำเพื่อยกเลิก)'
+                warpLocked
+                  ? 'กำลังเข้าพิธีเปลี่ยนสาย ไม่สามารถวาร์ปได้'
+                  : isTowerWarping
+                  ? 'กำลังวาร์ปไปลานนิรันดร์ (กดปุ่มยกเลิกเพื่อหยุด)'
+                  : warpBusy
+                  ? 'กำลังวาร์ปอยู่ รอให้เสร็จหรือกดยกเลิกก่อน'
+                  : isTowerHere
+                  ? 'อยู่ที่ลานนิรันดร์แล้ว'
                   : 'วาร์ปไปลานนิรันดร์'
               }
-              onClick={() => engine?.manualTravelTo('tower')}
+              onClick={() => {
+                if (isTowerHere && !warpBusy && !warpLocked) return;
+                engine?.manualTravelTo('tower');
+              }}
             >
-              {warpCast?.dest === 'tower'
+              {isTowerWarping
                 ? `🌀 นิรันดร์ ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ`
                 : '🏟️ นิรันดร์'}
             </button>
             {Array.from({ length: manual.unlockedZones }, (_, zi) => {
+              const isZoneHere = manual.locKind === 'raid' && manual.zoneIdx === zi;
               const isZoneWarping = warpCast?.dest === 'raid' && warpCast.zoneIdx === zi;
               return (
                 <button
                   key={zi}
                   type="button"
-                  className={`manualWarpBtn${
-                    manual.locKind === 'raid' && manual.zoneIdx === zi ? ' isHere' : ''
-                  }${isZoneWarping ? ' isWarping' : ''}`}
+                  className={`manualWarpBtn${isZoneHere ? ' isHere' : ''}${
+                    isZoneWarping ? ' isWarping' : ''
+                  }${warpLocked || (warpBusy && !isZoneWarping) ? ' isLocked' : ''}`}
+                  aria-disabled={warpLocked || warpBusy || isZoneHere}
                   style={
                     isZoneWarping
                       ? ({ '--warp-pct': `${warpCast.pct}%` } as CSSProperties)
                       : undefined
                   }
                   title={
-                    isZoneWarping
-                      ? 'กำลังวาร์ป (แตะซ้ำเพื่อยกเลิก)'
+                    warpLocked
+                      ? 'กำลังเข้าพิธีเปลี่ยนสาย ไม่สามารถวาร์ปได้'
+                      : isZoneWarping
+                      ? `กำลังวาร์ปไปเกาะอสูร ${zi + 1} (กดปุ่มยกเลิกเพื่อหยุด)`
+                      : warpBusy
+                      ? 'กำลังวาร์ปอยู่ รอให้เสร็จหรือกดยกเลิกก่อน'
+                      : isZoneHere
+                      ? `อยู่ที่เกาะอสูร ${zi + 1} แล้ว`
                       : `วาร์ปไปเกาะอสูร ${zi + 1}`
                   }
-                  onClick={() => engine?.manualTravelTo('raid', zi)}
+                  onClick={() => {
+                    if (isZoneHere && !warpBusy && !warpLocked) return;
+                    engine?.manualTravelTo('raid', zi);
+                  }}
                 >
                   {isZoneWarping ? `🌀${zi + 1} ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ` : `🏝️${zi + 1}`}
                 </button>
@@ -430,7 +551,7 @@ export const ManualControlHud = memo(function ManualControlHud({
                 <button
                   type="button"
                   className="manualWarpCancelBtn"
-                  onClick={() => engine?.manualTravelTo(warpCast.dest, warpCast.zoneIdx)}
+                  onClick={() => engine?.cancelManualWarp()}
                 >
                   ✕ ยกเลิก
                 </button>
@@ -506,7 +627,7 @@ export const ManualControlHud = memo(function ManualControlHud({
             }}
           />
         </div>
-        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD · Space ตี/ทำงาน/ข้ามเกาะ</span>}
+        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD · Space ตี/ทำงาน · G ข้ามเกาะ</span>}
       </div>
 
       {/* Bottom-Right Compact RoV Action & Skill Wheel */}
@@ -675,12 +796,35 @@ export const ManualControlHud = memo(function ManualControlHud({
           );
         })}
 
-        {/* Primary Attack / Contextual Work Tool / Island-Edge Cross Button */}
+        {/* Dedicated Island-Edge Cross Button on Combat Islands (prevents accidental jumps while attacking) */}
+        {edgeDedicated && edgeAct && (
+          <button
+            type="button"
+            className={`rovEdgeCrossBtn${
+              edgeAct.locked ? ' isLocked' : edgeAct.crossing ? ' isCrossing' : ''
+            }`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              engine?.triggerManualEdgeCross();
+            }}
+            title={
+              edgeAct.locked ? edgeAct.lockReason || edgeAct.label : `${edgeAct.label} (กด G)`
+            }
+          >
+            <span className="rovEdgeCrossIcon">{edgeAct.icon}</span>
+            <span className="rovEdgeCrossLbl">
+              {edgeAct.crossing ? 'กำลังข้าม...' : edgeAct.locked ? '🔒 ล็อก' : edgeAct.shortLabel}
+            </span>
+            <span className="rovKeyTag isEdgeKey">G</span>
+          </button>
+        )}
+
+        {/* Primary Attack / Contextual Work Tool / Island-Edge Cross Button (sect only) */}
         <button
           type="button"
           className={`rovAtkBtn${
-            edgeAct
-              ? ` isEdgeCrossMode${edgeAct.locked ? ' isLocked' : edgeAct.crossing ? ' isCrossing' : ''}`
+            atkEdge
+              ? ` isEdgeCrossMode${atkEdge.locked ? ' isLocked' : atkEdge.crossing ? ' isCrossing' : ''}`
               : workAct
               ? ` isWorkMode${workAct.active ? ' isWorking' : ''}`
               : `${chargeReady ? ' isChargeReady' : ''}${
@@ -701,10 +845,10 @@ export const ManualControlHud = memo(function ManualControlHud({
             engine?.triggerManualAttack();
           }}
           title={
-            edgeAct
-              ? edgeAct.locked
-                ? edgeAct.lockReason || edgeAct.label
-                : `${edgeAct.label} (Space / J)`
+            atkEdge
+              ? atkEdge.locked
+                ? atkEdge.lockReason || atkEdge.label
+                : `${atkEdge.label} (Space / J)`
               : workAct
               ? `${workAct.fullLabel} (${fmtWorkSec(workAct.remSec)}) · Space / J`
               : 'โจมตีปกติ / กดปล่อยท่าชาร์จเมื่อสแตกเต็ม (Space / J)'
@@ -713,13 +857,13 @@ export const ManualControlHud = memo(function ManualControlHud({
           {workAct && (workAct.active || workAct.pct > 0) && (
             <span className="rovWorkProgressRing" aria-hidden="true" />
           )}
-          {edgeAct ? (
+          {atkEdge ? (
             <span
               className={`rovAtkStackBadge isEdgeBadge${
-                edgeAct.locked ? ' isLocked' : edgeAct.crossing ? ' isCrossing' : ''
+                atkEdge.locked ? ' isLocked' : atkEdge.crossing ? ' isCrossing' : ''
               }`}
             >
-              {edgeAct.crossing ? '💨 ข้าม...' : edgeAct.locked ? '🔒 ล็อก' : 'ข้ามเกาะ'}
+              {atkEdge.crossing ? '💨 ข้าม...' : atkEdge.locked ? '🔒 ล็อก' : 'ข้ามเกาะ'}
             </span>
           ) : workAct ? (
             <span className={`rovAtkStackBadge isWorkBadge${workAct.active ? ' isActiveWork' : ''}`}>
@@ -731,8 +875,8 @@ export const ManualControlHud = memo(function ManualControlHud({
             </span>
           ) : null}
           <span className={`rovAtkIcon${workAct?.active && workAct.kind !== 'deliver' ? ' isToolSwing' : ''}`}>
-            {edgeAct
-              ? edgeAct.icon
+            {atkEdge
+              ? atkEdge.icon
               : workAct
               ? workAct.icon
               : chargeReady && fa?.specialAttack
@@ -740,10 +884,10 @@ export const ManualControlHud = memo(function ManualControlHud({
               : basic?.icon || '⚔️'}
           </span>
           <span className="rovAtkText">
-            {edgeAct
-              ? edgeAct.crossing
+            {atkEdge
+              ? atkEdge.crossing
                 ? 'ข้าม...'
-                : edgeAct.shortLabel
+                : atkEdge.shortLabel
               : workAct
               ? workAct.active
                 ? `${workAct.label}...`

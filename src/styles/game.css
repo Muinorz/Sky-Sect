@@ -1003,6 +1003,26 @@ canvas {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.followHulkBadge.isManualFloat {
+  position: absolute;
+  left: 8px;
+  top: calc(100% + 4px);
+  z-index: 4;
+  min-width: 72px;
+  justify-content: center;
+  padding: 2px 7px;
+  font-size: 9.5px;
+  pointer-events: none;
+}
+.followHulkBadge.isFollowFloat {
+  position: absolute;
+  left: 6px;
+  bottom: calc(100% + 4px);
+  z-index: 5;
+  min-width: 68px;
+  justify-content: center;
+  pointer-events: none;
+}
 .followBtns {
   display: flex;
   align-items: center;
@@ -38219,19 +38239,18 @@ main.isVirtualLandscape .rovActionCluster {
 
 .manualTopBar {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  left: max(10px, env(safe-area-inset-left));
-  right: max(10px, env(safe-area-inset-right));
-  display: grid;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
-  align-items: start;
-  gap: 6px 10px;
+  top: max(4px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
   pointer-events: none;
 }
 
 .manualHeroCard {
-  grid-column: 1;
-  justify-self: start;
+  position: relative;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -38242,8 +38261,8 @@ main.isVirtualLandscape .rovActionCluster {
   border: 1px solid rgba(196, 148, 66, 0.68);
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
   width: fit-content;
-  min-width: 244px;
-  max-width: min(370px, 100%);
+  min-width: 224px;
+  max-width: min(320px, calc(50% - clamp(132px, 16.5vw, 178px)));
   box-sizing: border-box;
 }
 
@@ -38375,88 +38394,228 @@ main.isVirtualLandscape .rovActionCluster {
 }
 
 .manualTargetCard {
-  grid-column: 2;
-  justify-self: center;
+  --target-fill-grad: linear-gradient(180deg, #ef4444 0%, #dc2626 55%, #991b1b 100%);
+  --target-accent: #cbd5e1;
+  --target-tag-bg: rgba(148, 163, 184, 0.22);
+  --target-tag-bd: rgba(203, 213, 225, 0.45);
+  position: absolute;
+  top: max(2px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: fit-content;
-  min-width: min(230px, 100%);
-  max-width: min(380px, 100%);
+  gap: 3px;
+  width: clamp(244px, 31vw, 336px);
+  max-width: calc(100% - 16px);
   box-sizing: border-box;
-  padding: 6px 11px;
-  border-radius: 11px;
-  background: rgba(24, 14, 12, 0.92);
-  border: 1px solid rgba(248, 113, 113, 0.68);
-  color: #fef2f2;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(24, 16, 14, 0.95) 0%, rgba(12, 8, 7, 0.97) 100%);
+  border: 1px solid rgba(226, 184, 118, 0.55);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 168, 0.18),
+    0 6px 18px rgba(0, 0, 0, 0.46);
 }
-.manualTargetCard.isBoss {
-  border-color: #f59e0b;
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);
+.manualTargetCard.isTone-weak {
+  --target-fill-grad: linear-gradient(180deg, #d97777 0%, #b45353 55%, #7f3535 100%);
+  --target-accent: #cbd5e1;
+  --target-tag-bg: rgba(100, 116, 139, 0.28);
+  --target-tag-bd: rgba(148, 163, 184, 0.48);
+  border-color: rgba(148, 163, 184, 0.52);
+}
+.manualTargetCard.isTone-normal {
+  --target-fill-grad: linear-gradient(180deg, #ef4444 0%, #dc2626 55%, #991b1b 100%);
+  --target-accent: #fecaca;
+  --target-tag-bg: rgba(220, 38, 38, 0.24);
+  --target-tag-bd: rgba(248, 113, 113, 0.48);
+  border-color: rgba(248, 113, 113, 0.58);
+}
+.manualTargetCard.isTone-fierce {
+  --target-fill-grad: linear-gradient(180deg, #fb923c 0%, #ea580c 55%, #9a3412 100%);
+  --target-accent: #fed7aa;
+  --target-tag-bg: rgba(234, 88, 12, 0.3);
+  --target-tag-bd: rgba(251, 146, 60, 0.62);
+  border-color: rgba(251, 146, 60, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 215, 170, 0.24),
+    0 0 14px rgba(234, 88, 12, 0.28),
+    0 6px 18px rgba(0, 0, 0, 0.48);
+}
+.manualTargetCard.isTone-brutal {
+  --target-fill-grad: linear-gradient(180deg, #fb7185 0%, #e11d48 52%, #881337 100%);
+  --target-accent: #fecdd3;
+  --target-tag-bg: rgba(225, 29, 72, 0.34);
+  --target-tag-bd: rgba(251, 113, 133, 0.7);
+  border-color: rgba(244, 63, 94, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 205, 211, 0.26),
+    0 0 16px rgba(225, 29, 72, 0.38),
+    0 6px 18px rgba(0, 0, 0, 0.52);
+}
+.manualTargetCard.isTone-boss,
+.manualTargetCard.isBoss.isTone-boss {
+  --target-fill-grad: linear-gradient(90deg, #991b1b 0%, #dc2626 56%, #f59e0b 100%);
+  --target-accent: #fde68a;
+  --target-tag-bg: rgba(245, 158, 11, 0.3);
+  --target-tag-bd: rgba(251, 191, 36, 0.78);
+  border-color: rgba(245, 158, 11, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.32),
+    0 0 18px rgba(245, 158, 11, 0.38),
+    0 6px 18px rgba(0, 0, 0, 0.54);
 }
 .manualTargetCard.isWorkTarget {
-  background: rgba(11, 28, 22, 0.92);
+  --target-fill-grad: linear-gradient(180deg, #4ade80 0%, #16a34a 55%, #166534 100%);
+  background: linear-gradient(180deg, rgba(10, 28, 20, 0.95) 0%, rgba(6, 18, 13, 0.97) 100%);
   border-color: rgba(74, 222, 128, 0.72);
   color: #ecfdf5;
 }
 
-.manualTargetHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font: 700 11.5px/1.25 'Noto Sans Thai', sans-serif;
-}
-.manualTargetName {
-  min-width: 0;
-  word-break: break-word;
-}
-.manualTargetHpNum {
-  font: 700 10.5px/1.2 'Noto Sans Thai', sans-serif;
-  font-variant-numeric: tabular-nums;
-  color: #fecaca;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.manualTargetCard.isWorkTarget .manualTargetHpNum {
-  color: #bbf7d0;
-}
-.manualTargetSub {
-  font: 600 10.5px/1.2 'Noto Sans Thai', sans-serif;
-  color: #fde68a;
-}
-.manualTargetCard.isWorkTarget .manualTargetSub {
-  color: #a7f3d0;
-}
-
 .manualTargetBar {
-  height: 8px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.16);
+  position: relative;
+  height: 21px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7);
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 7px;
+}
+.manualTargetBar::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+  z-index: 1;
 }
 .manualTargetFill {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #dc2626 0%, #f97316 100%);
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--target-fill-grad);
   transition: width 0.12s linear;
 }
-.manualTargetCard.isBoss .manualTargetFill {
-  background: linear-gradient(90deg, #b91c1c 0%, #f59e0b 100%);
+.manualTargetTicks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.52;
+}
+.manualTargetBarName {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  color: #ffffff;
+  font: 700 11px/1.1 'Noto Sans Thai', sans-serif;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 5px rgba(0, 0, 0, 0.78);
+}
+.manualTargetBarIcon {
+  font-size: 11.5px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.manualTargetBarTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.manualTargetBarLv {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #fef08a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.manualTargetBarHp {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  color: #ffffff;
+  font: 700 10px/1 'Noto Sans Thai', sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 5px rgba(0, 0, 0, 0.8);
+}
+
+.manualTargetMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+  min-height: 14px;
+  font: 700 9.5px/1.1 'Noto Sans Thai', sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.manualTargetMetaRow.isWork {
+  justify-content: center;
+  color: #a7f3d0;
+  font-weight: 600;
+}
+.manualTargetMetaGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.manualTargetRankTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--target-tag-bg);
+  border: 1px solid var(--target-tag-bd);
+  color: var(--target-accent);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.15;
+  flex-shrink: 0;
+}
+.manualTargetStat {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+.manualTargetStat.isCp {
+  color: #fde68a;
+}
+.manualTargetStat.isAtk {
+  color: #fca5a5;
+}
+.manualTargetStat.isDef {
+  color: #93c5fd;
+}
+.manualTargetPct {
+  color: #cbd5e1;
+  min-width: 26px;
+  text-align: right;
 }
 
 .manualNavCluster {
-  grid-column: 3;
-  justify-self: end;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 5px;
   min-width: 0;
-  max-width: 100%;
+  max-width: min(340px, calc(50% - clamp(132px, 16.5vw, 178px)));
 }
 
 .manualWarpStrip {
@@ -38493,6 +38652,7 @@ main.isVirtualLandscape .rovActionCluster {
   background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
   border-color: #075985;
   color: #ffffff;
+  cursor: default;
 }
 .manualWarpBtn.isWarping {
   background: linear-gradient(
@@ -38505,6 +38665,11 @@ main.isVirtualLandscape .rovActionCluster {
   border-color: #7c3aed;
   color: #ffffff;
   box-shadow: 0 0 10px rgba(124, 58, 237, 0.45);
+}
+.manualWarpBtn.isLocked,
+.manualWarpBtn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .manualWarpCastBar {
@@ -38836,6 +39001,56 @@ main.isVirtualLandscape .rovActionCluster {
   border-color: #67e8f9;
   color: #ecfeff;
 }
+.rovEdgeCrossBtn {
+  position: absolute;
+  right: 8px;
+  bottom: 200px;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #0e7490 0%, #115e59 100%);
+  border: 2px solid #fde047;
+  color: #fefce8;
+  font: 700 12px/1.1 'Noto Sans Thai', sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow:
+    inset 0 1px 4px rgba(255, 255, 255, 0.35),
+    0 0 16px rgba(56, 242, 216, 0.62),
+    0 6px 14px rgba(15, 118, 110, 0.52);
+  transition: transform 0.08s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+.rovEdgeCrossBtn:active {
+  transform: scale(0.94);
+}
+.rovEdgeCrossBtn.isLocked {
+  background: linear-gradient(180deg, #475569 0%, #1e293b 100%);
+  border-color: rgba(248, 113, 113, 0.8);
+  color: #fecaca;
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.55);
+}
+.rovEdgeCrossBtn.isCrossing {
+  background: linear-gradient(180deg, #0284c7 0%, #075985 100%);
+  border-color: #67e8f9;
+  color: #ecfeff;
+}
+.rovEdgeCrossIcon {
+  font-size: 14px;
+  line-height: 1;
+}
+.rovEdgeCrossLbl {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.rovEdgeCrossBtn .rovKeyTag.isEdgeKey {
+  position: static;
+  margin-left: 2px;
+  transform: none;
+}
 .rovWorkProgressRing {
   position: absolute;
   inset: -4px;
@@ -38853,7 +39068,7 @@ main.isVirtualLandscape .rovActionCluster {
   z-index: 2;
 }
 .manualTargetCard.isWorkTarget .manualTargetFill {
-  background: linear-gradient(90deg, #22c55e 0%, #4ade80 100%);
+  background-image: linear-gradient(180deg, #4ade80 0%, #16a34a 55%, #166534 100%);
 }
 
 .rovAtkStackBadge {
@@ -39116,49 +39331,52 @@ main.isVirtualLandscape .rovActionCluster {
 }
 
 @media (max-width: 1020px), (max-height: 500px) {
-  .manualTopBar {
-    grid-template-columns: minmax(210px, max-content) minmax(0, 1fr);
-    gap: 6px 8px;
-  }
   .manualHeroCard {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 210px;
-    max-width: min(330px, 100%);
+    min-width: 184px;
+    max-width: min(260px, calc(50% - 126px));
   }
   .manualNavCluster {
-    grid-column: 2;
-    grid-row: 1;
+    max-width: min(280px, calc(50% - 126px));
   }
   .manualTargetCard {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: center;
-    min-width: min(240px, 92%);
-    max-width: min(440px, 96%);
+    width: clamp(232px, 36vw, 320px);
   }
 }
 
+@media (max-width: 680px) {
+  #manualHud.isCombatHud .manualTopBar {
+    top: max(48px, calc(env(safe-area-inset-top) + 46px));
+  }
+  #manualHud:not(.isCombatHud) .manualTargetCard {
+    top: max(56px, calc(env(safe-area-inset-top) + 54px));
+  }
+  .manualHeroCard {
+    min-width: 0;
+    max-width: 54%;
+  }
+  .manualNavCluster {
+    max-width: 44%;
+  }
+  .manualTargetCard {
+    width: min(350px, calc(100% - 12px));
+  }
+}
+
+main.isVirtualLandscape #manualHud.isCombatHud .manualTopBar,
 main.isVirtualLandscape .manualTopBar {
-  grid-template-columns: minmax(210px, max-content) minmax(0, 1fr);
-  gap: 6px 8px;
+  top: max(4px, env(safe-area-inset-right));
 }
 main.isVirtualLandscape .manualHeroCard {
-  grid-column: 1;
-  grid-row: 1;
-  min-width: 210px;
-  max-width: min(330px, 100%);
+  min-width: 170px;
+  max-width: min(240px, calc(50% - 122px));
 }
 main.isVirtualLandscape .manualNavCluster {
-  grid-column: 2;
-  grid-row: 1;
+  max-width: min(250px, calc(50% - 122px));
 }
-main.isVirtualLandscape .manualTargetCard {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  justify-self: center;
-  min-width: min(240px, 92%);
-  max-width: min(440px, 96%);
+main.isVirtualLandscape .manualTargetCard,
+main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
+  top: max(2px, env(safe-area-inset-right));
+  width: clamp(220px, 34%, 300px);
 }
 
 @media (max-height: 500px), (max-width: 780px) {
@@ -39171,29 +39389,43 @@ main.isVirtualLandscape .manualTargetCard {
     height: 32px;
   }
   .manualHeroInfo {
-    min-width: 118px;
+    min-width: 102px;
     gap: 2px;
   }
   .manualHeroName {
-    font-size: 11.5px;
-  }
-  .manualHeroSub {
-    font-size: 10px;
-  }
-  .manualHeroHpWrap {
-    height: 15px;
-  }
-  .manualHeroHpText {
-    font-size: 9.5px;
-  }
-  .manualTargetCard {
-    padding: 5px 9px;
-  }
-  .manualTargetHead {
     font-size: 11px;
   }
-  .manualTargetSub {
+  .manualHeroSub {
+    font-size: 9.5px;
+  }
+  .manualHeroHpWrap {
+    height: 14px;
+  }
+  .manualHeroHpText {
+    font-size: 9px;
+  }
+  .manualTargetCard {
+    padding: 3px 5px;
+    gap: 2px;
+  }
+  .manualTargetBar {
+    height: 19px;
+    padding: 0 5px;
+    gap: 5px;
+  }
+  .manualTargetBarName {
     font-size: 10px;
+  }
+  .manualTargetBarLv,
+  .manualTargetBarHp {
+    font-size: 9px;
+  }
+  .manualTargetMetaRow {
+    font-size: 8.8px;
+    gap: 4px;
+  }
+  .manualTargetMetaGroup {
+    gap: 4px;
   }
   .rovJoystickZone {
     width: min(46%, 360px);
@@ -39248,6 +39480,12 @@ main.isVirtualLandscape .manualTargetCard {
     height: 56px;
     right: 8px;
     bottom: 108px;
+  }
+  .rovEdgeCrossBtn {
+    right: 6px;
+    bottom: 174px;
+    padding: 5px 10px;
+    font-size: 11px;
   }
   .rovUtilBtn {
     width: 40px;

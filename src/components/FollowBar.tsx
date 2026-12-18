@@ -303,6 +303,11 @@ export const FollowBar = memo(function FollowBar({
       className="pan"
       style={{ bottom: `${followBottomPx}px` }}
     >
+      {(fa.hulkFormT ?? 0) > 0.05 && (
+        <span className="followHulkBadge isFollowFloat" title="กำลังแปลงร่างยักษ์มรกต">
+          💚 ยักษ์ {Math.max(1, Math.ceil(fa.hulkFormT || 0))}วิ
+        </span>
+      )}
       {activeDetail && (
         <div
           className={`followSkillPop${activeDetail.variant ? ` ${activeDetail.variant}` : ''}${
@@ -389,11 +394,6 @@ export const FollowBar = memo(function FollowBar({
               </span>
               {fa.sub && (
                 <span className={`followSub${fa.subMeta ? ' isFluid' : ''}`}>{fa.sub}</span>
-              )}
-              {(fa.hulkFormT ?? 0) > 0.05 && (
-                <span className="followHulkBadge" title="กำลังแปลงร่างยักษ์มรกต">
-                  💚 ยักษ์ {Math.max(1, Math.ceil(fa.hulkFormT || 0))}วิ
-                </span>
               )}
             </div>
             {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}

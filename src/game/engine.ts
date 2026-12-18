@@ -45,7 +45,7 @@ import {
   MANUAL_JUMP_VEL_2,
 } from './gear';
 import { FxSystem } from './models/fx';
-import { SectSystem } from './sect';
+import { getRaidMinionTierMeta, SectSystem, type RaidMinionGrade } from './sect';
 import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
 import { getActiveWeaponSkin, SKIN_RARITY_COLOR } from './skins';
 import { getEternalEnemyCp } from './tower';
@@ -225,6 +225,7 @@ export interface ManualControlHudState {
   canSwitchCount: number;
   locKind: 'sect' | 'raid' | 'tower';
   zoneIdx: number;
+  ceremonyLocked: boolean;
   nearbyTarget: {
     name: string;
     icon: string;
@@ -232,6 +233,14 @@ export interface ManualControlHudState {
     maxHp: number;
     isBoss: boolean;
     lv?: number;
+    lvLabel?: string;
+    rankLabel?: string;
+    tierTone?: 'weak' | 'normal' | 'fierce' | 'brutal' | 'boss';
+    cp?: number;
+    atk?: number;
+    def?: number;
+    zoneName?: string;
+    inRange?: boolean;
     isProgress?: boolean;
     remSec?: number;
     subText?: string;
@@ -2362,13 +2371,19 @@ export class SkySectEngine {
       const zi = m.userData.i as number;
       const k = m.userData.k as number;
       const zone = this.sect.IS[zi];
-      const hp = this.sect.MN[zi]?.[k]?.hp ?? 0;
+      const mnState = this.sect.MN[zi]?.[k];
+      const hp = mnState?.hp ?? 0;
       const zMul = this.sect.st.m[zi] || 1;
-      const mnMaxHp = (this.sect.MN[zi]?.[k]?.mh || zone?.mhp || 1) * zMul;
-      const mnCp = getEternalEnemyCp({ maxHp: mnMaxHp, atk: (zone?.matk || 1) * zMul, def: 0 });
+      const mnMeta = getRaidMinionTierMeta(mnState?.grade, k);
+      const mnMaxHp = (mnState?.mh || zone?.mhp || 1) * zMul;
+      const mnCp = getEternalEnemyCp({
+        maxHp: mnMaxHp,
+        atk: (zone?.matk || 1) * mnMeta.atkMul * zMul,
+        def: (18 + zi * 20) * mnMeta.defMul * zMul,
+      });
       register(m, {
         key: `mn_${zi}_${k}`,
-        title: `${k & 1 ? '👹 ยอดสมุนอสูร' : '👾 สมุนอสูร'} (${zone.n})`,
+        title: `${mnMeta.icon} ${mnMeta.name} (${zone.n})`,
         sub: `⚡${this.fmtCompactNum(mnCp)} · HP ${Math.ceil(hp).toLocaleString('en')}`,
         x: m.position.x,
         y: m.position.y + 0.95,
@@ -3730,9 +3745,13 @@ export class SkySectEngine {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
     }
+    if (this.sect.isDiscipleRitualLocked(v)) {
+      this.toast('☯️ กำลังเข้าพิธีเปลี่ยนสาย รอให้พิธีเสร็จก่อน');
+      return;
+    }
     if (mc.jumpY <= 0.06 && mc.jumpT <= 0.06 && !mc.workActive && !v.carry) {
       const st = this.resolveManualRangeStatus();
-      if (st?.edgeJump && !st.edgeJump.crossing && (st.locKind === 'sect' || !st.inRange)) {
+      if (st?.edgeJump && !st.edgeJump.crossing && st.locKind === 'sect') {
         this.triggerManualEdgeCross();
         return;
       }
@@ -3750,6 +3769,7 @@ export class SkySectEngine {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
     }
+    if (this.sect.isDiscipleRitualLocked(v)) return;
     if (d.ln < 0) {
       this.toast('✨ ศิษย์คนนี้ยังไม่ปลุกสายพลัง');
       return;
@@ -3776,6 +3796,7 @@ export class SkySectEngine {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
     }
+    if (this.sect.isDiscipleRitualLocked(v)) return;
     let ux = mc.moveX;
     let uz = mc.moveZ;
     const mLen = Math.hypot(ux, uz);
@@ -3809,6 +3830,10 @@ export class SkySectEngine {
     const mc = this.world.manualControl;
     if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
+    if (this.sect.isDiscipleRitualLocked(v)) {
+      this.toast('☯️ กำลังเข้าพิธีเปลี่ยนสาย รอให้พิธีเสร็จก่อน');
+      return;
+    }
     if (v?.carry) {
       this.toast('🏭 นำทรัพยากรไปส่งที่หอคลังแปรรูปก่อน!');
       return;
@@ -3830,6 +3855,7 @@ export class SkySectEngine {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
     }
+    if (this.sect.isDiscipleRitualLocked(v)) return;
     const isAirborne = mc.jumpY > 0.02 || mc.jumpT > 0;
     if (!isAirborne) {
       const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
@@ -3897,6 +3923,7 @@ export class SkySectEngine {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
     }
+    if (this.sect.isDiscipleRitualLocked(v)) return;
     if ((v.guardCd || 0) > 0.05 || (v.guardT || 0) > 0) return;
     mc.reqGuardT = 0.24;
   }
@@ -3911,6 +3938,17 @@ export class SkySectEngine {
     const res = this.sect.startManualWarp(mc.vsIdx, dest, zoneIdx);
     if (res.msg) this.toast(res.msg);
     this.emitHud();
+  }
+
+  public cancelManualWarp(): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null || !mc.warpCast) return;
+    const v = this.world.vs[mc.vsIdx];
+    this.sect.cancelManualWarp(mc.vsIdx, true);
+    if (!mc.warpCast) {
+      if (v) this.toast('✕ ยกเลิกการวาร์ปแล้ว');
+      this.emitHud();
+    }
   }
 
   public claimSectLevelReward(lv: number): boolean {
@@ -4951,15 +4989,6 @@ export class SkySectEngine {
           this.sect.towerRun.enemies[twP.duelSlot]
         : null;
       if (foe && foe.hp > 0) {
-        targetIsBoss = foe.isBoss || foe.isElite;
-        nearbyTarget = {
-          name: foe.name,
-          icon: foe.icon,
-          hp: Math.ceil(foe.hp),
-          maxHp: Math.max(1, Math.ceil(foe.maxHp)),
-          isBoss: targetIsBoss,
-          lv: foe.lv,
-        };
         const ev = this.sect.towerArenaEnemies.find((e) => e.id === foe.id);
         if (ev) {
           targetDist = Math.hypot(ev.x - hx, ev.z - hz);
@@ -4968,6 +4997,45 @@ export class SkySectEngine {
             (foe.isBoss ? rangeInfo.bossBonus : 0.12);
           inRange = targetDist <= reach;
         }
+        targetIsBoss = foe.isBoss || foe.isElite;
+        const cleanName = foe.name.replace(/\s*\[[^\]]+\]\s*$/, '').trim() || foe.name;
+        const tierTone: 'weak' | 'normal' | 'fierce' | 'brutal' | 'boss' = foe.isBoss
+          ? 'boss'
+          : foe.matchTier === 'hard'
+          ? 'brutal'
+          : foe.isElite
+          ? 'fierce'
+          : foe.matchTier === 'easy'
+          ? 'weak'
+          : 'normal';
+        const rankLabel = foe.isBoss
+          ? foe.matchTier === 'hard'
+            ? 'บอสโหด'
+            : 'บอส'
+          : foe.isElite
+          ? foe.matchTier === 'hard'
+            ? 'ยอดอสูรโหด'
+            : 'ยอดอสูร'
+          : foe.matchTier === 'hard'
+          ? 'โหด'
+          : foe.matchTier === 'easy'
+          ? 'อ่อนแอ'
+          : 'ทั่วไป';
+        nearbyTarget = {
+          name: cleanName,
+          icon: foe.icon,
+          hp: Math.ceil(foe.hp),
+          maxHp: Math.max(1, Math.ceil(foe.maxHp)),
+          isBoss: targetIsBoss,
+          lv: foe.lv,
+          rankLabel,
+          tierTone,
+          cp: getEternalEnemyCp(foe),
+          atk: Math.round(foe.atk),
+          def: Math.round(foe.def),
+          zoneName: foe.powerTitle ? `${foe.groupName} · ${foe.powerTitle}` : foe.groupName,
+          inRange,
+        };
       }
     } else if (md.st === 'raid' && md.isl >= 0) {
       locKind = 'raid';
@@ -4975,7 +5043,7 @@ export class SkySectEngine {
       const ziHero = md.isl;
       const zMul = this.sect.st.m[ziHero] || 1;
       const zoneInfo = this.sect.IS[ziHero];
-      let bestMinion: { dist: number; hp: number; maxHp: number; isElite: boolean } | null = null;
+      let bestMinion: { dist: number; hp: number; maxHp: number; k: number; grade?: RaidMinionGrade } | null = null;
       for (const mnMesh of this.sect.mnm) {
         if (!mnMesh.visible || mnMesh.userData.i !== ziHero) continue;
         const k = mnMesh.userData.k as number;
@@ -4987,7 +5055,8 @@ export class SkySectEngine {
             dist,
             hp: Math.ceil(stMn.hp),
             maxHp: Math.max(1, Math.ceil((stMn.mh || zoneInfo?.mhp || 1) * zMul)),
-            isElite: Boolean(k & 1),
+            k,
+            grade: stMn.grade,
           };
         }
       }
@@ -5014,29 +5083,69 @@ export class SkySectEngine {
         const reach =
           (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + rangeInfo.bossBonus;
         inRange = bestBoss.dist <= reach;
+        const bossAtk = (zoneInfo?.atk || 1) * zMul;
+        const bossDef = (46 + ziHero * 38) * zMul;
         nearbyTarget = {
           name: `จ้าวอสูร ${zoneInfo?.n || `เกาะ ${ziHero + 1}`}`,
           icon: '🐉',
           hp: bestBoss.hp,
           maxHp: bestBoss.maxHp,
           isBoss: true,
+          lvLabel: zoneInfo?.lr || undefined,
+          rankLabel:
+            zMul > 1.05 ? `บอส ×${zMul.toFixed(1).replace(/\.0$/, '')}` : 'บอส',
+          tierTone: 'boss',
+          cp: getEternalEnemyCp({ maxHp: bestBoss.maxHp, atk: bossAtk, def: bossDef }),
+          atk: Math.round(bossAtk),
+          def: Math.round(bossDef),
+          zoneName: zoneInfo?.n || `เกาะ ${ziHero + 1}`,
+          inRange,
         };
       } else if (bestMinion) {
-        targetIsBoss = bestMinion.isElite;
+        const mnMeta = getRaidMinionTierMeta(bestMinion.grade, bestMinion.k);
+        targetIsBoss = mnMeta.isElite;
         targetDist = bestMinion.dist;
         const reach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.12;
         inRange = bestMinion.dist <= reach;
+        const mnAtk = (zoneInfo?.matk || 1) * mnMeta.atkMul * zMul;
+        const mnDef = (18 + ziHero * 20) * mnMeta.defMul * zMul;
+        const minLv = zoneUnlockLv(ziHero);
+        const maxLv = Math.max(minLv, zoneUnlockLv(ziHero + 1) - 1);
+        const mobLv =
+          mnMeta.grade === 'brutal'
+            ? maxLv
+            : mnMeta.grade === 'fierce'
+            ? Math.round(minLv + (maxLv - minLv) * 0.72)
+            : mnMeta.grade === 'weak'
+            ? Math.round(minLv + (maxLv - minLv) * 0.08)
+            : Math.round(minLv + (maxLv - minLv) * 0.35);
+        const rankLabel =
+          mnMeta.grade === 'brutal'
+            ? 'คลั่ง'
+            : mnMeta.grade === 'fierce'
+            ? 'ดุร้าย'
+            : mnMeta.grade === 'weak'
+            ? 'อ่อนแอ'
+            : 'ทั่วไป';
         nearbyTarget = {
-          name: `${bestMinion.isElite ? 'ยอดสมุนอสูร' : 'สมุนอสูร'} (${zoneInfo?.n || `เกาะ ${ziHero + 1}`})`,
-          icon: bestMinion.isElite ? '👹' : '👾',
+          name: mnMeta.name,
+          icon: mnMeta.icon,
           hp: bestMinion.hp,
           maxHp: bestMinion.maxHp,
-          isBoss: bestMinion.isElite,
+          isBoss: mnMeta.isElite,
+          lv: mobLv,
+          rankLabel,
+          tierTone: mnMeta.grade,
+          cp: getEternalEnemyCp({ maxHp: bestMinion.maxHp, atk: mnAtk, def: mnDef }),
+          atk: Math.round(mnAtk),
+          def: Math.round(mnDef),
+          zoneName: zoneInfo?.n || `เกาะ ${ziHero + 1}`,
+          inRange,
         };
       }
     } else {
       locKind = 'sect';
-      const stTarget = this.sect.resolveManualSectTarget(mcState.vsIdx);
+      const stTarget = this.sect.isDiscipleRitualLocked(mv) ? null : this.sect.resolveManualSectTarget(mcState.vsIdx);
       if (stTarget) {
         targetDist = stTarget.dist;
         inRange = stTarget.inRange;
@@ -5095,11 +5204,11 @@ export class SkySectEngine {
     } else if (
       !mcState.warpCast &&
       !md.ko &&
+      !this.sect.isDiscipleRitualLocked(mv) &&
       !mv.carry &&
       !mcState.workActive &&
       mcState.jumpY <= 0.06 &&
-      mcState.jumpT <= 0.06 &&
-      (locKind === 'sect' || !inRange)
+      mcState.jumpT <= 0.06
     ) {
       const match = this.sect.resolveManualEdgeJump(hx, hz, locKind, zoneIdx, onTrainYard, 0.92);
       if (match) {
@@ -5147,7 +5256,8 @@ export class SkySectEngine {
     this.manualRangeGrp.visible = true;
     this.manualRangeGrp.position.set(st.hx, st.groundY + 0.025, st.hz);
     const isCarrying = !!st.deliverPos;
-    const isCloseEdge = !isCarrying && !!st.edgeJump && !st.edgeJump.crossing;
+    const isCloseEdge =
+      !isCarrying && !!st.edgeJump && !st.edgeJump.crossing && (st.locKind === 'sect' || !st.inRange);
     const isCloseWork = !isCloseEdge && st.locKind === 'sect' && !!st.workAction;
     const r = isCarrying
       ? st.deliverPos!.inRange
@@ -6006,8 +6116,14 @@ export class SkySectEngine {
         } else {
           const zone = this.sect.IS[z];
           const zMul = this.sect.st.m[z] || 1;
-          const mnMaxHp = (this.sect.MN[z]?.[k]?.mh || zone?.mhp || 1) * zMul;
-          const mnCp = getEternalEnemyCp({ maxHp: mnMaxHp, atk: (zone?.matk || 1) * zMul, def: 0 });
+          const mnState = this.sect.MN[z]?.[k];
+          const mnMeta = getRaidMinionTierMeta(mnState?.grade, k);
+          const mnMaxHp = (mnState?.mh || zone?.mhp || 1) * zMul;
+          const mnCp = getEternalEnemyCp({
+            maxHp: mnMaxHp,
+            atk: (zone?.matk || 1) * mnMeta.atkMul * zMul,
+            def: (18 + z * 20) * mnMeta.defMul * zMul,
+          });
           sb.x = m.position.x;
           sb.y = m.position.y + 0.95;
           sb.z = m.position.z;
@@ -6569,12 +6685,13 @@ export class SkySectEngine {
           if (hp <= 0) continue;
           const zMul = this.sect.st.m[zi] || 1;
           const maxHp = Math.max(1, (mnState?.mh || 1) * zMul);
+          const mnMeta = getRaidMinionTierMeta(mnState?.grade, k);
           const mnCp = getEternalEnemyCp({
             maxHp,
-            atk: (this.sect.IS[zi]?.matk || 1) * zMul,
-            def: 0,
+            atk: (this.sect.IS[zi]?.matk || 1) * mnMeta.atkMul * zMul,
+            def: (18 + zi * 20) * mnMeta.defMul * zMul,
           });
-          const isElite = (k & 1) !== 0;
+          const isElite = mnMeta.isElite;
           const damaged = hp < maxHp * 0.985;
           const baseY = this.sect.IS[zi]?.p[1] ?? m.position.y;
           const mobTopY = baseY + (m.scale.y || 0.36) * (isElite ? 1.5 : 1.4) + 0.11;
@@ -6584,9 +6701,14 @@ export class SkySectEngine {
           if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
           const minLv = zoneUnlockLv(zi);
           const maxLv = Math.max(minLv, zoneUnlockLv(zi + 1) - 1);
-          const mobLv = isElite
-            ? Math.round(minLv + (maxLv - minLv) * (0.65 + (k % 3) * 0.1))
-            : Math.round(minLv + (maxLv - minLv) * (0.15 + ((k >> 1) % 3) * 0.18));
+          const mobLv =
+            mnMeta.grade === 'brutal'
+              ? maxLv
+              : mnMeta.grade === 'fierce'
+              ? Math.round(minLv + (maxLv - minLv) * 0.72)
+              : mnMeta.grade === 'weak'
+              ? Math.round(minLv + (maxLv - minLv) * 0.08)
+              : Math.round(minLv + (maxLv - minLv) * 0.35);
           const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
           minionCands.push({
             ownerKey: `mn_${zi}_${k}`,
@@ -6596,12 +6718,12 @@ export class SkySectEngine {
             sy,
             lvText: String(mobLv),
             cpText: `⚡${this.fmtCompactNum(mnCp)}`,
-            icon: isElite ? '👹' : '👾',
-            name: isElite ? 'ยอดอสูร' : 'สมุนอสูร',
+            icon: mnMeta.icon,
+            name: mnMeta.shortName,
             pct,
             maxHp,
             isElite,
-            prio: (damaged ? 2 : 0) + (isElite ? 1 : 0),
+            prio: (damaged ? 2 : 0) + (isElite ? 1 : 0) + (mnMeta.grade === 'brutal' ? 1 : 0),
           });
         }
         minionCands.sort((a, b) => b.prio - a.prio || a.zi - b.zi || a.k - b.k);
@@ -7614,6 +7736,9 @@ export class SkySectEngine {
       canSwitchCount: this.world.vs.filter((x) => !x.wk && !!x.sx).length,
       locKind: mcLocKind,
       zoneIdx: mcZoneIdx,
+      ceremonyLocked: this.sect.isDiscipleRitualLocked(
+        mcState.vsIdx != null ? this.world.vs[mcState.vsIdx] : null
+      ),
       nearbyTarget: mcNearbyTarget,
       workAction: mcResolved?.workAction ?? null,
       edgeJump: mcResolved?.edgeJump ?? null,

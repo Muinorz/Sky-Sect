@@ -237,7 +237,7 @@ export interface DiscipleData {
   ln: number; // -1 unawakened, 0..11 professions (5 = steward)
   s: number[]; // [maxHp, atk, def, spd, qi]
   hp: number;
-  st: 'home' | 'heal' | 'raid' | 'tower';
+  st: 'home' | 'heal' | 'raid' | 'tower' | 'abyss';
   isl: number;
   g?: number; // gender 0: male, 1: female
   eq?: Partial<Record<GearSlot, GearItem>>;
@@ -971,6 +971,39 @@ export interface SectState {
   lineageScrolls?: number;
   lineageScrollsInitV1?: boolean;
   industry?: SectIndustryState;
+  abyss?: AbyssSaveState;
+}
+
+export type AbyssPhaseId = 'dim' | 'blood' | 'void';
+
+export type AbyssRelicId =
+  | 'eclipse_blade'
+  | 'obsidian_aegis'
+  | 'crimson_edge'
+  | 'void_harvest'
+  | 'shard_resonance'
+  | 'ancient_wisdom';
+
+export type AbyssMonsterKind =
+  | 'eclipse_hound'
+  | 'runic_sentinel'
+  | 'lantern_wraith'
+  | 'ember_wyvern'
+  | 'eclipse_sovereign';
+
+export interface AbyssSaveState {
+  depth: number;
+  maxDepth: number;
+  autoDepth: boolean;
+  shards: number;
+  totalShards: number;
+  bossKills: number;
+  mobKills: number;
+  chestsOpened: number;
+  sealsLit: number;
+  relics: Record<AbyssRelicId, number>;
+  squadIndices: number[];
+  bestiary: Partial<Record<AbyssMonsterKind, number>>;
 }
 
 export type ShopCategoryId = 'food' | 'build' | 'utility' | 'weapon' | 'armor';

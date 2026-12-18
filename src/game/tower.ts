@@ -596,24 +596,24 @@ export function createEternalEnemy(
   const refLv = Math.max(1, Math.floor(opts?.matchNearLv ?? baseLvInput ?? 1));
   const roll = Math.random();
   const matchTier: DuelMatchTier =
-    opts?.forcedMatchTier ?? (roll < 0.34 ? 'easy' : roll < 0.76 ? 'even' : 'hard');
+    opts?.forcedMatchTier ?? (roll < 0.28 ? 'easy' : roll < 0.62 ? 'even' : 'hard');
 
   let isBoss = false;
   let isElite = false;
   let lv = refLv;
 
   if (opts?.matchNearLv != null) {
-    // Tight level band near the duelist: easy (-2..-1), even (0..+1), hard (+1..+3)
+    // Wide level band near the duelist: easy (-3..-1), even (0..+1), hard (+2..+5)
     if (matchTier === 'easy') {
-      const drop = refLv >= 3 ? (Math.random() < 0.5 ? 2 : 1) : refLv >= 2 ? 1 : 0;
+      const drop = refLv >= 4 ? 1 + Math.floor(Math.random() * 3) : refLv >= 2 ? 1 : 0;
       lv = Math.max(1, refLv - drop);
     } else if (matchTier === 'even') {
-      lv = Math.max(1, refLv + (Math.random() < 0.58 ? 0 : 1));
-      isElite = refLv >= 5 && Math.random() < 0.18;
+      lv = Math.max(1, refLv + (Math.random() < 0.5 ? 0 : 1));
+      isElite = refLv >= 4 && Math.random() < 0.28;
     } else {
-      const boost = 1 + Math.floor(Math.random() * 3); // +1 .. +3 max
+      const boost = 2 + Math.floor(Math.random() * 4); // +2 .. +5
       lv = Math.max(1, refLv + boost);
-      isBoss = refLv >= 3 && Math.random() < 0.3;
+      isBoss = refLv >= 2 && Math.random() < 0.45;
       isElite = !isBoss;
     }
   } else {
@@ -628,18 +628,18 @@ export function createEternalEnemy(
   const group = MONSTER_GROUPS[groupId];
   const tierInfo = getMonsterPowerTier(lv);
 
-  // Tuned for long, fair 1-on-1 duels matching balanced disciple stats (~10k HP / 2.5k ATK / 1.5k DEF at Lv.99)
-  const rankHpMul = isBoss ? 2.2 : isElite ? 1.55 : 1;
-  const rankAtkMul = isBoss ? 1.18 : isElite ? 1.08 : 0.74;
-  const rankDefMul = isBoss ? 1.14 : isElite ? 1.08 : 1;
+  // Tuned with a distinct mix of weak (easy) and fierce/brutal (hard) duelists
+  const rankHpMul = isBoss ? 2.55 : isElite ? 1.72 : 1;
+  const rankAtkMul = isBoss ? 1.48 : isElite ? 1.28 : 0.92;
+  const rankDefMul = isBoss ? 1.26 : isElite ? 1.14 : 1;
 
-  const tierMatchHpMul = matchTier === 'easy' ? 0.85 : matchTier === 'hard' ? 1.15 : 1.0;
-  const tierMatchAtkMul = matchTier === 'easy' ? 0.84 : matchTier === 'hard' ? 1.12 : 1.0;
-  const tierMatchDefMul = matchTier === 'easy' ? 0.88 : matchTier === 'hard' ? 1.08 : 1.0;
+  const tierMatchHpMul = matchTier === 'easy' ? 0.56 : matchTier === 'hard' ? 1.62 : 1.1;
+  const tierMatchAtkMul = matchTier === 'easy' ? 0.58 : matchTier === 'hard' ? 1.72 : 1.18;
+  const tierMatchDefMul = matchTier === 'easy' ? 0.62 : matchTier === 'hard' ? 1.45 : 1.1;
 
-  const maxHp = Math.max(500, Math.round((560 + (lv - 1) * 390) * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
-  const atk = Math.max(10, Math.round((15 + (lv - 1) * 8.2) * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
-  const def = Math.max(6, Math.round((10 + (lv - 1) * 5.5) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
+  const maxHp = Math.max(420, Math.round((680 + (lv - 1) * 440) * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
+  const atk = Math.max(10, Math.round((22 + (lv - 1) * 10.8) * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
+  const def = Math.max(5, Math.round((14 + (lv - 1) * 6.8) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
 
   const randIdx = Math.floor(Math.random() * 99) + seed + slotIdx;
   const baseName = isBoss
@@ -647,11 +647,18 @@ export function createEternalEnemy(
     : isElite
     ? group.eliteNames[randIdx % group.eliteNames.length]
     : group.minionNames[randIdx % group.minionNames.length];
-  const name = tierInfo.title ? `${baseName} [${tierInfo.title}]` : baseName;
+  const tags: string[] = [];
+  if (tierInfo.title) tags.push(tierInfo.title);
+  if (matchTier === 'hard') tags.push('โหด');
+  else if (matchTier === 'easy' && !isBoss && !isElite) tags.push('อ่อนแอ');
+  const name = tags.length ? `${baseName} [${tags.join('·')}]` : baseName;
 
   const atkInterval = Math.max(
-    2.1,
-    group.atkInterval * (isBoss ? 0.94 : isElite ? 0.97 : 1) * (1 - Math.min(0.12, lv * 0.0018))
+    1.75,
+    group.atkInterval *
+      (isBoss ? 0.94 : isElite ? 0.97 : 1) *
+      (1 - Math.min(0.12, lv * 0.0018)) *
+      (matchTier === 'hard' ? 0.88 : matchTier === 'easy' ? 1.14 : 1)
   );
 
   return {
@@ -662,7 +669,7 @@ export function createEternalEnemy(
     groupName: group.groupName,
     powerTier: tierInfo.tier,
     powerTitle: tierInfo.title,
-    scaleBonus: tierInfo.scaleBonus,
+    scaleBonus: Math.max(-0.1, tierInfo.scaleBonus + (matchTier === 'hard' ? 0.1 : matchTier === 'easy' ? -0.08 : 0)),
     name,
     icon: group.icon,
     isBoss,
@@ -696,7 +703,9 @@ export function getEternalEnemyRewards(e: TowerEnemySpec): {
   exp: number;
 } {
   const lv = Math.max(1, e.lv);
-  const tierMul = 1 + e.powerTier * 0.22;
+  const matchTier = (e as Partial<TowerEnemyRuntime>).matchTier;
+  const matchMul = matchTier === 'hard' ? 1.45 : matchTier === 'easy' ? 0.72 : 1;
+  const tierMul = (1 + e.powerTier * 0.22) * matchMul;
   if (e.isBoss) {
     return {
       gems: Math.round((18 + lv * 3.4) * tierMul),
