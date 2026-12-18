@@ -128,6 +128,12 @@ import {
   type RaidMinionTierMeta,
 } from './sectCombatHelpers';
 import {
+  getSkillDurationMul,
+  stepAiCombatBrain,
+  stepManualCombatBrain,
+  type CombatBrainEnv,
+} from './discipleCombatBrain';
+import {
   clampManualFlightBoundsHelper,
   getManualEdgeJumpPointsHelper,
   resolveManualEdgeJumpHelper,
@@ -5157,15 +5163,7 @@ export class SectSystem {
   }
 
   private skillDurationMul(ln: number, sk: LineageSkillDef | null | undefined): number {
-    if (!sk) return 1;
-    if (sk.slot === 'ult') {
-      if (ln === 4 || ln === 8) return 1.46;
-      if (ln === 1 || ln === 3 || ln === 5 || ln === 7 || ln === 10) return 1.54;
-      if (ln === 12) return 1.62;
-      return 1.64;
-    }
-    if (sk.slot === 's2') return ln === 2 || ln === 3 || ln === 6 || ln === 9 || ln === 12 ? 1.18 : 1.12;
-    return 0.98;
+    return getSkillDurationMul(ln, sk);
   }
 
   public getDiscipleDefenseProfile(d: DiscipleData): { dodgeChance: number; guardDur: number; guardCd: number; guardChance: number } {
@@ -15980,194 +15978,54 @@ export class SectSystem {
         if ((a.postCombatPauseT || 0) > 0 && a.swt <= 0) {
           a.postCombatPauseT = Math.max(0, (a.postCombatPauseT || 0) - dt);
         }
+        const raidBrainEnv: CombatBrainEnv = {
+          fx: this.world.fx,
+          sfx: (key, x, z, opts) => this.cb.sfx(key, x, z, opts),
+          pop: (x, z, text) => this.cb.pop(x, z, text),
+          visible: showMonster && !onSect,
+          far: Boolean(this.FAR),
+        };
         if (isManualHero) {
           const defProfRaid = this.getDiscipleDefenseProfile(d);
           const atkSpdRawM = getDiscipleAttackSpeed(d);
           const hasteMulM = 1 / (1 + this.getRuntimeHasteBonus(d.ln, v.hasteT, v.hastePct, v.combatStacks));
           const atkSpdM = {
-            ...atkSpdRawM,
             animScale: atkSpdRawM.animScale * hasteMulM,
             intervalScale: atkSpdRawM.intervalScale * hasteMulM,
+            skillCdScale: atkSpdRawM.skillCdScale,
+            chargeStacks: atkSpdRawM.chargeStacks,
           };
-          a.cd = Math.max(0, (a.cd || 0) - raidHeroDt);
-          if ((a.swt || 0) <= 0 && (a.guardT || 0) <= 0 && !a.chargeSeq) {
-            a.sectCombatHoldT = Math.max(0, (a.sectCombatHoldT || 0) - dt);
-          }
           if (curTarget) this.addCombatTime(d, dt);
-
-          if (mcRaid.reqGuardT > 0 && (a.guardT || 0) <= 0 && (a.guardCd || 0) <= 0 && a.swt <= 0 && !a.chargeSeq) {
-            clearManualBuffer(mcRaid);
-            a.sectCombatHoldT = 3.0;
-            a.guardDur = defProfRaid.guardDur;
-            a.guardT = defProfRaid.guardDur;
-            a.guardCdMax = defProfRaid.guardCd;
-            a.guardCd = defProfRaid.guardCd;
-            a.guardFxCd = 0;
-            v.lastCombatAt = this.frTime;
-            v.guardDur = defProfRaid.guardDur;
-            v.guardT = defProfRaid.guardDur;
-            v.guardCdMax = defProfRaid.guardCd;
-            v.guardCd = defProfRaid.guardCd;
-            v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: defProfRaid.guardDur, hv: false };
-            if (showMonster && !this.FAR) {
-              const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
-              const gKey = `g:${i}`;
-              this.world.fx.guardBarrier(p.x, p.y, p.z, gCol, a.grp.rotation.y, defProfRaid.guardDur, gKey);
-              this.world.fx.flash(p.x, p.y + 0.48, p.z, gCol, 0.42, 0.16);
-              this.cb.sfx('guard_cast', p.x, p.z, { vol: 0.72, pitch: 1.05 });
-              this.cb.pop(p.x, p.z, '🛡️ ตั้งท่าป้องกัน!');
-            }
-          }
-
-          if ((a.guardT || 0) > 0 && a.swt <= 0) {
-            v.guardT = a.guardT;
-            v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: Math.max(0.25, a.guardT || 0), hv: false };
-            const gKey = `g:${i}`;
-            if (showMonster && !this.FAR) {
-              this.world.fx.syncGuardBarrier(gKey, p.x, p.y, p.z);
-            } else {
-              this.world.fx.cancelGuardBarrier(gKey);
-            }
-          } else if (a.chargeSeq && a.swt <= 0) {
-            const spec = wProfCombat.specialAttack;
-            const nextIdx = (a.chargeStepIdx ?? 0) + 1;
-            if (nextIdx < a.chargeSeq.length) {
-              const step = a.chargeSeq[nextIdx] as ChargedComboStep;
-              const phaseSpec = resolveAttackPhaseSpec(
-                step.moveId,
-                undefined,
-                true,
-                nextIdx === a.chargeSeq.length - 1,
-                atkSpdM.animScale * 1.12 * step.durMul
-              );
-              a.chargeStepIdx = nextIdx;
-              a.combo = step.moveId;
-              a.pendingSkill = null;
-              a.pendingCharge = true;
-              a.sectCombatHoldT = 3.0;
-              a.swD = a.swt = phaseSpec.totalDur;
-              a.cd = phaseSpec.totalDur;
-              a.phaseSpec = phaseSpec;
-              a.lungeDone = false;
-              a.drawn = 0;
-              mcRaid.combatPhase = 'startup';
-              mcRaid.lateRecoveryCancel = false;
-              const tag = nextIdx === a.chargeSeq.length - 1 ? `${nextIdx + 1}/${a.chargeSeq.length} ปิดฉาก` : `${nextIdx + 1}/${a.chargeSeq.length}`;
-              v.atkMove = { name: `${spec.icon} [${tag}] ${spec.name}`, t: Math.max(a.swt + 0.35, 0.88), hv: true, isCharged: true };
-            } else {
-              a.chargeSeq = null;
-              a.chargeStepIdx = 0;
-              a.pendingCharge = false;
-              mcRaid.combatPhase = 'idle';
-              mcRaid.lateRecoveryCancel = false;
-              a.phaseSpec = null;
-            }
-          } else if (mcRaid.reqSkillT > 0 && a.swt <= 0 && !a.chargeSeq) {
-            const skillSlotIdx = mcRaid.reqSkillIdx;
-            clearManualBuffer(mcRaid);
-            const kit = d.ln >= 0 ? LINEAGE_KITS[d.ln] : null;
-            const sk = kit?.actives[skillSlotIdx];
-            const cds = (v.skCds ||= [0, 0, 0]);
-            if (sk && d.ln >= 0 && d.lv >= sk.unlockLv && (cds[skillSlotIdx] || 0) <= 0) {
-              cds[skillSlotIdx] = sk.cd * Math.max(0.52, Math.min(1.25, atkSpdM.skillCdScale));
-              const phaseSpec = resolveAttackPhaseSpec(
-                sk.moveId,
-                sk.slot,
-                false,
-                sk.slot === 'ult',
-                atkSpdM.animScale * this.skillDurationMul(d.ln, sk)
-              );
-              a.combo = sk.moveId;
-              a.pendingSkill = sk;
-              a.pendingCharge = false;
-              a.sectCombatHoldT = 3.0;
-              a.swD = a.swt = phaseSpec.totalDur;
-              a.cd = phaseSpec.totalDur;
-              a.phaseSpec = phaseSpec;
-              a.lungeDone = false;
-              a.drawn = 0;
-              mcRaid.combatPhase = 'startup';
-              mcRaid.lateRecoveryCancel = false;
-              mcRaid.aimYaw = aimTargetYaw;
-              if (!onSect && showMonster && !this.FAR) {
-                const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-                this.world.fx.flash(p.x, o[1] + 0.52, p.z, auraCol, sk.slot === 'ult' ? 0.85 : 0.52, 0.2);
-                this.cb.sfx(this.getLineageSkillSfx(d.ln), p.x, p.z, { vol: 0.78, pitch: sk.slot === 'ult' ? 0.92 : 1.08 });
-                if (sk.slot === 'ult') {
-                  const auraDur = Math.max(1.28, a.swt + 0.55);
-                  this.world.fx.ultimateAura(p.x, o[1], p.z, auraCol, 'ult', aimTargetYaw, auraDur, `u:${i}`);
-                  this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.78, pitch: 1.08 });
-                }
-              }
-              v.atkMove = { name: sk.name, t: Math.max(a.swt + 0.25, 0.82), hv: sk.slot === 'ult', skillSlot: sk.slot };
-            }
-          } else if (mcRaid.reqAtkT > 0 && a.swt <= 0 && a.cd <= 0 && !a.chargeSeq) {
-            clearManualBuffer(mcRaid);
-            mcRaid.aimYaw = aimTargetYaw;
-            if ((a.chg || 0) >= atkSpdM.chargeStacks) {
-              a.chg = 0;
-              const spec = wProfCombat.specialAttack;
-              const chain = pickChargedComboChain(spec.choreo);
-              const first = chain[0];
-              const phaseSpec = resolveAttackPhaseSpec(
-                first.moveId,
-                undefined,
-                true,
-                chain.length <= 1,
-                atkSpdM.animScale * 1.12 * first.durMul
-              );
-              a.chargeSeq = chain;
-              a.chargeStepIdx = 0;
-              a.combo = first.moveId;
-              a.pendingSkill = null;
-              a.pendingCharge = true;
-              a.sectCombatHoldT = 3.0;
-              a.swD = a.swt = phaseSpec.totalDur;
-              a.cd = phaseSpec.totalDur;
-              a.phaseSpec = phaseSpec;
-              a.lungeDone = false;
-              a.drawn = 0;
-              mcRaid.combatPhase = 'startup';
-              mcRaid.lateRecoveryCancel = false;
-              v.atkMove = { name: `${spec.icon} [1/${chain.length}] ${spec.name}`, t: Math.max(a.swt + 0.35, 0.88), hv: true, isCharged: true };
-              if (showMonster && !this.FAR) {
-                const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
-                this.world.fx.ultimateAura(p.x, o[1], p.z, auraCol, 'charge', aimTargetYaw, 1.1, `u:${i}`);
-                this.world.fx.flash(p.x, o[1] + 0.56, p.z, auraCol, 0.78, 0.22);
-                this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.8, pitch: 1.06 });
-                this.cb.pop(p.x, p.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
-              }
-            } else {
-              if (!a.ch || (a.ci || 0) >= a.ch.length) {
-                a.ch = pickWeaponCombo(d);
-                a.ci = 0;
-              }
-              const id = a.ch[a.ci!++];
-              const isFinisherM = a.ci! >= a.ch.length;
-              const phaseSpec = resolveAttackPhaseSpec(
-                id,
-                undefined,
-                false,
-                isFinisherM,
-                atkSpdM.animScale * 0.94
-              );
-              a.combo = id;
-              a.pendingSkill = null;
-              a.pendingCharge = false;
-              a.sectCombatHoldT = 3.0;
-              a.swD = a.swt = phaseSpec.totalDur;
-              a.cd = phaseSpec.totalDur;
-              a.phaseSpec = phaseSpec;
-              a.lungeDone = false;
-              a.drawn = 0;
-              mcRaid.combatPhase = 'startup';
-              mcRaid.lateRecoveryCancel = false;
-              v.atkMove = { name: wProfCombat.moves[id] || (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี', t: Math.max(a.swt + 0.25, 0.72), hv: id === 2 || id === 4 || id === 5 || isFinisherM };
-            }
-          }
+          stepManualCombatBrain({
+            dt,
+            actor: a,
+            v,
+            d,
+            mc: mcRaid,
+            vsIdx: i,
+            posX: p.x,
+            surfaceY: o[1],
+            posZ: p.z,
+            yaw: a.grp.rotation.y,
+            aimTargetYaw,
+            wProf: wProfCombat,
+            atkSpd: atkSpdM,
+            defProf: defProfRaid,
+            skCds: (v.skCds ||= [0, 0, 0]),
+            env: {
+              ...raidBrainEnv,
+              visible: showMonster,
+            },
+            isAirborne: mcRaid.jumpY > 0.005 || mcRaid.jumpT > 0,
+            allowJumpHop: false,
+            allowGuardPulse: false,
+            fallbackAuraColor: ti ? TC[ti] : undefined,
+            onGuardStarted: () => {
+              v.lastCombatAt = this.frTime;
+            },
+          });
         } else if (inStrikeReach) {
           const defProfRaid = this.getDiscipleDefenseProfile(d);
-          const ziCur = Math.max(0, Math.min(this.IS.length - 1, d.isl));
           const maxHpRaid = Math.max(1, this.maxHpOf(d));
           const bossThreat =
             !!tb &&
@@ -16196,318 +16054,84 @@ export class SectSystem {
           const threatWindup =
             (bossThreat && (bossHeavyPattern || d.hp < maxHpRaid * 0.82 || minionWindupCount > 0)) ||
             (minionWindupCount > 0 && (!bossPresent || lowHp || minionWindupCount >= 2));
-          if (
-            (a.guardT || 0) <= 0 &&
-            (a.guardCd || 0) <= 0 &&
-            a.swt <= 0 &&
-            !a.chargeHold &&
-            !a.chargeSeq &&
-            (a.jumpT || 0) <= 0 &&
-            !onSect &&
-            threatWindup
-          ) {
-            a.guardDur = defProfRaid.guardDur;
-            a.guardT = defProfRaid.guardDur;
-            a.guardCdMax = defProfRaid.guardCd;
-            a.guardCd = defProfRaid.guardCd;
-            a.guardFxCd = 0;
-            a.readyT = 0;
-            a.cd = Math.max(a.cd || 0, 0.15);
-            v.lastCombatAt = this.frTime;
-            v.guardDur = defProfRaid.guardDur;
-            v.guardT = defProfRaid.guardDur;
-            v.guardCdMax = defProfRaid.guardCd;
-            v.guardCd = defProfRaid.guardCd;
-            v.atkMove = {
-              name: '🛡️ ตั้งท่าป้องกัน',
-              t: defProfRaid.guardDur,
-              hv: false,
-            };
-            if (showMonster && !this.FAR) {
-              const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
-              const gKey = `g:${this.world.vs.indexOf(v)}`;
-              this.world.fx.guardBarrier(p.x, p.y, p.z, gCol, v.m.rotation.y, defProfRaid.guardDur, gKey);
-              this.world.fx.flash(p.x, p.y + 0.48, p.z, gCol, 0.42, 0.16);
-              this.cb.sfx('guard_cast', p.x, p.z, { vol: 0.72, pitch: 1.05 });
-              this.cb.pop(p.x, p.z, '🛡️ ตั้งท่าป้องกัน!');
-            }
-          }
 
-          if ((a.readyT || 0) > 0 && !a.chargeHold && (a.guardT || 0) <= 0) {
-            a.readyT = Math.max(0, (a.readyT || 0) - dt);
-          } else if ((a.guardT || 0) > 0 && a.swt <= 0 && !a.chargeHold) {
-            a.readyT = 0;
-            a.cd = Math.max(a.cd || 0, 0.12);
-            v.guardT = a.guardT;
-            v.atkMove = {
-              name: '🛡️ ตั้งท่าป้องกัน',
-              t: Math.max(0.25, a.guardT || 0),
-              hv: false,
-            };
-            const gKey = `g:${this.world.vs.indexOf(v)}`;
-            if (showMonster && !this.FAR) {
-              this.world.fx.syncGuardBarrier(gKey, p.x, p.y, p.z);
-              a.guardFxCd = (a.guardFxCd || 0) - dt;
-              if (a.guardFxCd <= 0) {
-                a.guardFxCd = 0.46;
-                const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
-                this.world.fx.guardPulseShard(p.x, p.y, p.z, gCol, v.m.rotation.y);
-              }
-            } else {
-              this.world.fx.cancelGuardBarrier(gKey);
-            }
-            void ziCur;
-          } else if (a.chargeSeq && a.swt <= 0) {
-            const atkSpdRaw = getDiscipleAttackSpeed(d);
-            const hasteMul = 1 / (1 + this.getRuntimeHasteBonus(d.ln, v.hasteT, v.hastePct, v.combatStacks));
-            const atkSpd = {
-              ...atkSpdRaw,
-              animScale: atkSpdRaw.animScale * hasteMul,
-              intervalScale: atkSpdRaw.intervalScale * hasteMul,
-            };
-            const spec = wProfCombat.specialAttack;
-            const nextIdx = (a.chargeStepIdx ?? 0) + 1;
-            if (nextIdx < a.chargeSeq.length) {
-              const step = a.chargeSeq[nextIdx] as ChargedComboStep;
-              const M = MV[step.moveId];
-              a.chargeStepIdx = nextIdx;
-              a.combo = step.moveId;
-              a.pendingSkill = null;
-              a.pendingCharge = true;
-              a.swD = a.swt = M.d * atkSpd.animScale * 1.15 * step.durMul;
-              if (!onSect && (a.jumpT || 0) <= 0.06 && step.hop) {
-                const jDur = Math.max(0.76, Math.min(1.08, a.swt * 1.1));
-                a.jumpDur = jDur;
-                a.jumpT = jDur;
-                a.jumpH = nextIdx === a.chargeSeq.length - 1 ? 0.78 : 0.56;
-                a.jumpType = step.choreo === 'cleave' ? 'slam' : 'leap';
-                a.flankA = (a.flankA ?? an) + (a.strafeDir || 1) * rnd(0.18, 0.34);
-                a.jumpCd = rnd(5.0, 8.0);
-                const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
-                if (showMonster && !this.FAR) {
-                  this.world.fx.jumpWind(p.x, o[1] + 0.04, p.z, col, 0.52, 'takeoff');
-                  this.cb.sfx('jump', p.x, p.z, { vol: 0.62 });
-                }
-              }
-              a.cd = a.swt;
-              a.comboPause = 0;
-              a.drawn = 0;
-              const tag = nextIdx === a.chargeSeq.length - 1 ? `${nextIdx + 1}/${a.chargeSeq.length} ปิดฉาก` : `${nextIdx + 1}/${a.chargeSeq.length}`;
-              v.atkMove = {
-                name: `${spec.icon} [${tag}] ${spec.name}`,
-                t: Math.max(a.swt + 0.35, 0.88),
-                hv: true,
-                isCharged: true,
-              };
-            } else {
-              a.chargeSeq = null;
-              a.chargeStepIdx = 0;
-              a.pendingCharge = false;
-              a.comboPause = rnd(1.15, 1.55) * atkSpd.intervalScale;
-            }
-          } else if (a.chargeHold && a.swt <= 0) {
-            a.readyT = 0;
-            a.comboPause = 0;
-            a.cd = 0;
-            const atkSpdRaw = getDiscipleAttackSpeed(d);
-            const hasteMul = 1 / (1 + this.getRuntimeHasteBonus(d.ln, v.hasteT, v.hastePct, v.combatStacks));
-            const atkSpd = {
-              ...atkSpdRaw,
-              animScale: atkSpdRaw.animScale * hasteMul,
-              intervalScale: atkSpdRaw.intervalScale * hasteMul,
-            };
-            const spec = wProfCombat.specialAttack;
-            const dur = a.chargeDur || this.getChargeHoldDuration(d);
-            a.chargeDur = dur;
-            a.chargeT = Math.min(dur, (a.chargeT || 0) + dt);
-            const pChg = Math.max(0, Math.min(1, a.chargeT / Math.max(0.1, dur)));
-            if (showMonster && !this.FAR) {
-              a.chargeFxCd = (a.chargeFxCd || 0) - dt;
-              if (a.chargeFxCd <= 0) {
-                a.chargeFxCd = pChg >= 0.72 ? 0.28 : 0.42;
-                raidChannelP = pChg;
-              }
-            }
-            v.atkMove = {
-              name: `${spec.icon} ${spec.name}`,
-              t: 0.35,
-              hv: false,
-              isCharging: true,
-            };
-            if (a.chargeT >= dur && facingTarget) {
-              a.chargeHold = false;
-              a.chargeT = 0;
-              a.chargeDur = 0;
-              a.chargeFxCd = 0;
-              a.chg = 0;
-              const chain = pickChargedComboChain(spec.choreo);
-              const first = chain[0];
-              const M = MV[first.moveId];
-              a.chargeSeq = chain;
-              a.chargeStepIdx = 0;
-              a.combo = first.moveId;
-              a.pendingSkill = null;
-              a.pendingCharge = true;
-              a.swD = a.swt = M.d * atkSpd.animScale * 1.15 * first.durMul;
-              if (!onSect && (a.jumpT || 0) <= 0.06 && first.hop) {
-                const jDur = Math.max(0.76, Math.min(1.06, a.swt * 1.08));
-                a.jumpDur = jDur;
-                a.jumpT = jDur;
-                a.jumpH = 0.56;
-                a.jumpType = first.choreo === 'cleave' ? 'slam' : 'leap';
-                a.flankA = (a.flankA ?? an) + (a.strafeDir || 1) * rnd(0.18, 0.32);
-                a.jumpCd = rnd(5.0, 8.0);
-                const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
-                if (showMonster && !this.FAR) {
-                  this.world.fx.jumpWind(p.x, o[1] + 0.04, p.z, col, 0.52, 'takeoff');
-                  this.cb.sfx('jump', p.x, p.z, { vol: 0.62 });
-                }
-              }
-              a.cd = a.swt;
-              a.comboPause = 0;
-              a.drawn = 0;
-              v.atkMove = {
-                name: `${spec.icon} [1/${chain.length}] ${spec.name}`,
-                t: Math.max(a.swt + 0.35, 0.88),
-                hv: true,
-                isCharged: true,
-              };
-              if (showMonster && !this.FAR) {
-                const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
-                const totalChargeDur = chain.reduce(
-                  (sum, st) => sum + (MV[st.moveId]?.d || 0.5) * atkSpd.animScale * 1.15 * st.durMul,
-                  0
-                );
-                this.world.fx.ultimateAura(
-                  p.x,
-                  o[1],
-                  p.z,
-                  auraCol,
-                  'charge',
-                  aimTargetYaw,
-                  Math.max(0.85, Math.min(1.55, totalChargeDur + 0.2)),
-                  `u:${i}`
-                );
-                this.cb.pop(p.x, p.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
-              }
-            }
-          } else {
-            const atkSpdRawPre = getDiscipleAttackSpeed(d);
-            const hasteMulPre = 1 / (1 + this.getRuntimeHasteBonus(d.ln, v.hasteT, v.hastePct, v.combatStacks));
-            const atkSpdPre = {
-              ...atkSpdRawPre,
-              animScale: atkSpdRawPre.animScale * hasteMulPre,
-              intervalScale: atkSpdRawPre.intervalScale * hasteMulPre,
-            };
-            const readyChargePre = (a.chg || 0) >= atkSpdPre.chargeStacks;
-            if (readyChargePre && a.swt <= 0 && !a.pendingCharge && !a.chargeSeq && facingTarget) {
-              const spec = wProfCombat.specialAttack;
-              const dur = this.getChargeHoldDuration(d);
-              a.chargeHold = true;
-              a.chargeT = 0.001;
-              a.chargeDur = dur;
-              a.chargeFxCd = 0;
-              a.readyT = 0;
-              a.comboPause = 0;
-              a.cd = 0;
-              v.atkMove = {
-                name: `${spec.icon} ${spec.name}`,
-                t: dur + 0.35,
-                hv: false,
-                isCharging: true,
-              };
-              if (showMonster && !this.FAR) this.cb.pop(p.x, p.z, `⏳ ชาร์จพลัง: ${spec.name}`);
-            } else if ((a.postCombatPauseT || 0) > 0) {
-              // Brief calm pause after defeating enemy/zone before engaging next target
-            } else if ((a.comboPause || 0) > 0) {
-              a.comboPause = Math.max(0, (a.comboPause || 0) - dt);
-            } else {
-              a.cd = Math.max(0, (a.cd || 0) - dt);
-              if (a.cd <= 0 && a.swt <= 0 && facingTarget) {
-                const atkSpd = atkSpdPre;
-                const selfHpPctRaid = maxHpRaid > 0 ? d.hp / maxHpRaid : 1;
-                const islMult = this.st.m[d.isl] || 1;
-                const curEnemyHpPct = tm
-                  ? (() => {
-                      const md = this.MN[d.isl]?.[tm.userData.k];
-                      return md ? Math.min(1, md.hp / Math.max(1, md.mh * islMult)) : 1;
-                    })()
-                  : tb
-                  ? (() => {
-                      const bd = this.bossHP[d.isl]?.[tb.userData.k];
-                      const bossMax = Math.max(1, (this.IS[d.isl]?.hp || 1) * islMult);
-                      return bd ? Math.min(1, bd.hp / bossMax) : 1;
-                    })()
-                  : 1;
-                const sk = this.pickReadySkill((v.skCds ||= [0, 0, 0]), d.lv, d.ln, atkSpd.skillCdScale, true, {
-                  selfHpPct: selfHpPctRaid,
-                  minTeamHpPct: team ? Math.min(selfHpPctRaid, team.minHpRatio) : selfHpPctRaid,
-                  hasTeamAtkBuff: Boolean(team?.hasAtkBuff || (v.teamAtkBuffT || 0) > 0),
-                  hasSelfShield: (v.shieldT || 0) > 0,
-                  hasBoss: curTarget === tb && !!tb,
-                  enemyCount: al.length + (tb ? 1 : 0),
-                  targetHpPct: curEnemyHpPct,
-                });
-                if (!a.ch || (a.ci || 0) >= a.ch.length) {
-                  a.ch = pickWeaponCombo(d);
-                  a.ci = 0;
-                }
-                const id = sk ? sk.moveId : a.ch[a.ci!++];
-                const M = MV[id];
-                const isEnd = a.ci! >= a.ch.length;
-                a.combo = id;
-                a.pendingSkill = sk;
-                a.pendingCharge = false;
-                a.swD = a.swt = M.d * atkSpd.animScale * this.skillDurationMul(d.ln, sk);
-                if (!onSect && (a.jumpT || 0) <= 0.06 && sk?.slot === 'ult') {
-                  const jDur = Math.max(0.88, Math.min(1.26, a.swt * 1.18));
-                  a.jumpDur = jDur;
-                  a.jumpT = jDur;
-                  a.jumpH = 0.96;
-                  a.jumpType = 'slam';
-                  a.flankA = (a.flankA ?? an) + (a.strafeDir || 1) * rnd(0.24, 0.44);
-                  a.jumpCd = rnd(5.0, 8.0);
-                  const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
-                  if (showMonster && !this.FAR) {
-                    this.world.fx.jumpWind(p.x, o[1] + 0.04, p.z, col, 0.56, 'takeoff');
-                    this.cb.sfx('jump', p.x, p.z, { vol: 0.68 });
-                  }
-                }
-                if (isEnd || sk) {
-                  a.cd = a.swt;
-                  a.comboPause = a.swt + rnd(1.8, 2.5) * atkSpd.intervalScale;
-                } else {
-                  a.cd = a.swt + rnd(0.45, 0.72) * atkSpd.intervalScale;
-                }
-                a.drawn = 0;
-                if (!onSect && showMonster && sk?.slot === 'ult') {
-                  const auraCol =
-                    a.wFxColor ?? getWeaponFxColor(d) ?? (ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-                  if (!this.FAR) {
-                    const auraDur = Math.max(1.28, a.swt + 0.55);
-                    this.world.fx.ultimateAura(
-                      p.x,
-                      o[1],
-                      p.z,
-                      auraCol,
-                      'ult',
-                      aimTargetYaw,
-                      auraDur,
-                      `u:${i}`
-                    );
-                    this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.78, pitch: 1.08 });
-                  }
-                }
-                const moveName = sk ? sk.name : wProfCombat.moves[id] || (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี';
-                v.atkMove = {
-                  name: moveName,
-                  t: Math.max(a.swt + 0.25, 0.82),
-                  hv: sk ? sk.slot === 'ult' : id === 2 || id === 4 || id === 5,
-                  skillSlot: sk?.slot,
-                };
-              }
-            }
-          }
+          const atkSpdRaw = getDiscipleAttackSpeed(d);
+          const hasteMul = 1 / (1 + this.getRuntimeHasteBonus(d.ln, v.hasteT, v.hastePct, v.combatStacks));
+          const atkSpd = {
+            animScale: atkSpdRaw.animScale * hasteMul,
+            intervalScale: atkSpdRaw.intervalScale * hasteMul,
+            skillCdScale: atkSpdRaw.skillCdScale,
+            chargeStacks: atkSpdRaw.chargeStacks,
+          };
+
+          stepAiCombatBrain({
+            dt,
+            actor: a,
+            v,
+            d,
+            vsIdx: i,
+            posX: p.x,
+            surfaceY: o[1],
+            posZ: p.z,
+            yaw: v.m.rotation.y,
+            aimTargetYaw,
+            wProf: wProfCombat,
+            atkSpd,
+            defProf: defProfRaid,
+            chargeHoldDuration: this.getChargeHoldDuration(d),
+            facingTarget,
+            threatWindup,
+            allowGuard: !onSect,
+            allowJumpHop: !onSect,
+            comboPauseRange: [1.8, 2.5],
+            interHitRange: [0.45, 0.72],
+            chargeEndPauseRange: [1.15, 1.55],
+            chargeAnimMul: 1.15,
+            fallbackAuraColor: ti ? TC[ti] : undefined,
+            env: raidBrainEnv,
+            pickReadySkill: () => {
+              const selfHpPctRaid = maxHpRaid > 0 ? d.hp / maxHpRaid : 1;
+              const islMult = this.st.m[d.isl] || 1;
+              const curEnemyHpPct = tm
+                ? (() => {
+                    const md = this.MN[d.isl]?.[tm.userData.k];
+                    return md ? Math.min(1, md.hp / Math.max(1, md.mh * islMult)) : 1;
+                  })()
+                : tb
+                ? (() => {
+                    const bd = this.bossHP[d.isl]?.[tb.userData.k];
+                    const bossMax = Math.max(1, (this.IS[d.isl]?.hp || 1) * islMult);
+                    return bd ? Math.min(1, bd.hp / bossMax) : 1;
+                  })()
+                : 1;
+              const sk = this.pickReadySkill((v.skCds ||= [0, 0, 0]), d.lv, d.ln, atkSpd.skillCdScale, true, {
+                selfHpPct: selfHpPctRaid,
+                minTeamHpPct: team ? Math.min(selfHpPctRaid, team.minHpRatio) : selfHpPctRaid,
+                hasTeamAtkBuff: Boolean(team?.hasAtkBuff || (v.teamAtkBuffT || 0) > 0),
+                hasSelfShield: (v.shieldT || 0) > 0,
+                hasBoss: curTarget === tb && !!tb,
+                enemyCount: al.length + (tb ? 1 : 0),
+                targetHpPct: curEnemyHpPct,
+              });
+              if (!sk) return null;
+              const slotIdx = sk.slot === 'ult' ? 2 : sk.slot === 's2' ? 1 : 0;
+              return { skill: sk, slotIdx };
+            },
+            onGuardStarted: () => {
+              v.lastCombatAt = this.frTime;
+            },
+            onChargeChannelTick: (pChg) => {
+              raidChannelP = pChg;
+            },
+            onChargeStepHop: () => {
+              a.flankA = (a.flankA ?? an) + (a.strafeDir || 1) * rnd(0.18, 0.34);
+              a.jumpCd = rnd(5.0, 8.0);
+            },
+            onUltJump: () => {
+              a.flankA = (a.flankA ?? an) + (a.strafeDir || 1) * rnd(0.24, 0.44);
+              a.jumpCd = rnd(5.0, 8.0);
+            },
+          });
         } else if (a.chargeHold && v.atkMove?.isCharging) {
           v.atkMove.t = Math.max(v.atkMove.t, 0.35);
         }

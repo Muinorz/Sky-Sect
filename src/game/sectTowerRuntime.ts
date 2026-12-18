@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { getWeaponCategoryPerk, LINEAGE_KITS, LN, LN_MOVES, MV } from './constants';
+import { getWeaponCategoryPerk, LINEAGE_KITS, LN, MV } from './constants';
+import {
+  stepAiCombatBrain,
+  stepManualCombatBrain,
+  type CombatBrainEnv,
+} from './discipleCombatBrain';
 import {
   evalManualDashSpeedMul,
   GEAR_RARITY_NAME,
@@ -11,7 +16,6 @@ import {
   getManualWalkSpeed,
   getWeaponAnimGroup,
   getWeaponCombatProfile,
-  getWeaponFxColor,
   MANUAL_AIR_SPEED_MUL,
   MANUAL_ATTACK_WALK_MUL,
   MANUAL_DASH_DURATION,
@@ -21,18 +25,16 @@ import {
   MANUAL_JUMP_DURATION,
   MANUAL_JUMP_HEIGHT,
   MANUAL_SKILL_WALK_MUL,
-  pickWeaponCombo,
   rollMonsterDropGear,
   type MonsterDropRank,
   type WeaponSpecialAttack,
 } from './gear';
 import {
   COMBAT_PHYSICS_CONFIG,
-  clearManualBuffer,
   evalCombatPhaseFromProgress,
-  resolveAttackPhaseSpec,
   stepWeightedIsometricMovement,
   triggerManualHitstop,
+  type AttackPhaseSpec,
 } from './manualCombatPhysics';
 import {
   applyMonsterSlainStep,
@@ -61,7 +63,6 @@ import { evalQinggongJump, lerp, rnd, stepManualGlideVelocity, turn, WorldState,
 import {
   applyRigPose,
   hitPeakOf,
-  pickChargedComboChain,
   stepCombatAvatarAnimation,
   stepHulkRigVisual,
   syncTacticianTurret,
@@ -76,6 +77,7 @@ import type {
   LineageSkillDef,
   SectSkinState,
   SectState,
+  SkillSlotKey,
   VillagerEntity,
 } from '../types/game';
 import type { EternalArenaIslandHandle } from './models/islands';
@@ -119,6 +121,8 @@ export interface TowerArenaPartyVisual {
   chargeDur: number;
   chargeFxCd: number;
   pendingSkill?: LineageSkillDef | null;
+  pendingSkillIdx?: number;
+  pendingSkillSlot?: SkillSlotKey | null;
   pendingCharge?: boolean;
   chargeSeq?: ChargedComboStep[] | null;
   chargeStepIdx?: number;
@@ -133,6 +137,9 @@ export interface TowerArenaPartyVisual {
   guardCdMax: number;
   guardDeflectT: number;
   guardFxCd: number;
+  sectCombatHoldT?: number;
+  wFxColor?: number;
+  postCombatPauseT?: number;
   dodgeT: number;
   dodgeDur: number;
   dodgeDir: number;
@@ -146,13 +153,7 @@ export interface TowerArenaPartyVisual {
   waitingRespawn?: boolean;
   turnLagT?: number;
   lungeDone?: boolean;
-  phaseSpec?: {
-    hitAt: number;
-    activeEndAt: number;
-    lungeSpeed: number;
-    hitstopFrames: number;
-    shakeAmt: number;
-  } | null;
+  phaseSpec?: AttackPhaseSpec | null;
 }
 
 export interface TowerArenaEnemyVisual {
@@ -2682,193 +2683,50 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       pv.phaseSpec = null;
       pv.lungeDone = false;
     }
+    const towerBrainEnv: CombatBrainEnv = {
+      fx: ctx.world.fx,
+      sfx: (key, x, z, opts) => ctx.cb.sfx(key, x, z, opts),
+      pop: (x, z, text) => ctx.cb.pop(x, z, text),
+      visible: isArenaVisible,
+      far: Boolean(ctx.FAR),
+    };
+    pv.wFxColor = rig.wFxColor;
+    pv.sectCombatHoldT = rig.sectCombatHoldT;
+    pv.guardT = p.guardT;
+    pv.guardDur = p.guardDur;
+    pv.guardCd = p.guardCd;
+    pv.guardCdMax = p.guardCdMax;
+
     if (isManualTower) {
       if (primaryEnemy.hp > 0) {
         ctx.addCombatTime(d, dt);
       }
       pv.needReady = 0;
-      pv.readyT = 0;
-      pv.chargeHold = false;
-      pv.comboPause = 0;
-      pv.cd = Math.max(0, pv.cd - towerHeroDt);
-      const defProfTower = ctx.getDiscipleDefenseProfile(d);
-      if (
-        mcTower.reqGuardT > 0 &&
-        p.guardT <= 0 &&
-        p.guardCd <= 0 &&
-        pv.swt <= 0 &&
-        !pv.chargeSeq
-      ) {
-        clearManualBuffer(mcTower);
-        rig.sectCombatHoldT = 3.0;
-        p.guardDur = defProfTower.guardDur;
-        p.guardT = defProfTower.guardDur;
-        p.guardCdMax = defProfTower.guardCd;
-        p.guardCd = defProfTower.guardCd;
-        pv.guardDur = defProfTower.guardDur;
-        pv.guardT = defProfTower.guardDur;
-        pv.guardCdMax = defProfTower.guardCd;
-        pv.guardCd = defProfTower.guardCd;
-        pv.guardFxCd = 0;
-        pv.cd = Math.max(pv.cd, 0.14);
-        v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: defProfTower.guardDur, hv: false };
-        if (isArenaVisible && !ctx.FAR) {
-          const gCol = p.ln === 1 ? 0xffd24c : 0x6ce8ff;
-          const gKey = `g:${pv.vsIdx}`;
-          ctx.world.fx.guardBarrier(pv.x, surfY, pv.z, gCol, rig.grp.rotation.y, defProfTower.guardDur, gKey);
-          ctx.world.fx.flash(pv.x, surfY + 0.48, pv.z, gCol, 0.42, 0.16);
-          ctx.cb.sfx('guard_cast', pv.x, pv.z, { vol: 0.72, pitch: 1.05 });
-          ctx.cb.pop(pv.x, pv.z, '🛡️ ตั้งท่าป้องกัน!');
-        }
-      }
-      if (pv.guardT > 0 && pv.swt <= 0) {
-        v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: Math.max(0.25, pv.guardT), hv: false };
-        const gKey = `g:${pv.vsIdx}`;
-        if (isArenaVisible && !ctx.FAR) {
-          ctx.world.fx.syncGuardBarrier(gKey, pv.x, surfY, pv.z);
-        } else {
-          ctx.world.fx.cancelGuardBarrier(gKey);
-        }
-      } else if (pv.chargeSeq && pv.swt <= 0) {
-        const spec = wProf.specialAttack;
-        const nextIdx = (pv.chargeStepIdx ?? 0) + 1;
-        if (nextIdx < pv.chargeSeq.length) {
-          const step = pv.chargeSeq[nextIdx];
-          const phaseSpec = resolveAttackPhaseSpec(
-            step.moveId,
-            undefined,
-            true,
-            nextIdx === pv.chargeSeq.length - 1,
-            atkSpd.animScale * 1.12 * step.durMul
-          );
-          pv.chargeStepIdx = nextIdx;
-          pv.combo = step.moveId;
-          pv.pendingSkill = null;
-          pv.pendingCharge = true;
-          rig.sectCombatHoldT = 3.0;
-          pv.swD = pv.swt = phaseSpec.totalDur;
-          pv.cd = phaseSpec.totalDur;
-          pv.phaseSpec = phaseSpec;
-          pv.lungeDone = false;
-          pv.drawn = 0;
-          mcTower.combatPhase = 'startup';
-          mcTower.lateRecoveryCancel = false;
-          const tag = nextIdx === pv.chargeSeq.length - 1 ? `${nextIdx + 1}/${pv.chargeSeq.length} ปิดฉาก` : `${nextIdx + 1}/${pv.chargeSeq.length}`;
-          v.atkMove = { name: `${spec.icon} [${tag}] ${spec.name}`, t: Math.max(pv.swD + 0.35, 0.9), hv: true, isCharged: true };
-        } else {
-          pv.chargeSeq = null;
-          pv.chargeStepIdx = 0;
-          pv.pendingCharge = false;
-          mcTower.combatPhase = 'idle';
-          mcTower.lateRecoveryCancel = false;
-          pv.phaseSpec = null;
-        }
-      } else if (mcTower.reqSkillT > 0 && pv.swt <= 0 && !pv.chargeSeq) {
-        const skillSlotIdx = mcTower.reqSkillIdx;
-        clearManualBuffer(mcTower);
-        const kit = d.ln >= 0 ? LINEAGE_KITS[d.ln] : null;
-        const sk = kit?.actives[skillSlotIdx];
-        if (sk && d.ln >= 0 && d.lv >= sk.unlockLv && (p.skCds[skillSlotIdx] || 0) <= 0) {
-          p.skCds[skillSlotIdx] = sk.cd * Math.max(0.52, Math.min(1.25, atkSpd.skillCdScale));
-          const phaseSpec = resolveAttackPhaseSpec(
-            sk.moveId,
-            sk.slot,
-            false,
-            sk.slot === 'ult',
-            atkSpd.animScale * ctx.skillDurationMul(d.ln, sk)
-          );
-          pv.combo = sk.moveId;
-          pv.pendingSkill = sk;
-          pv.pendingCharge = false;
-          pv.isSkill = true;
-          rig.sectCombatHoldT = 3.0;
-          pv.swD = pv.swt = phaseSpec.totalDur;
-          pv.cd = phaseSpec.totalDur;
-          pv.phaseSpec = phaseSpec;
-          pv.lungeDone = false;
-          pv.drawn = 0;
-          mcTower.combatPhase = 'startup';
-          mcTower.lateRecoveryCancel = false;
-          mcTower.aimYaw = distToEnemy <= towerAimAssistMax ? aimYaw : pv.yaw;
-          if (isArenaVisible && !ctx.FAR) {
-            const auraCol = rig.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-            ctx.world.fx.flash(pv.x, surfY + 0.52, pv.z, auraCol, sk.slot === 'ult' ? 0.85 : 0.52, 0.2);
-            ctx.cb.sfx(ctx.getLineageSkillSfx(d.ln), pv.x, pv.z, { vol: 0.78, pitch: sk.slot === 'ult' ? 0.92 : 1.08 });
-            if (sk.slot === 'ult') {
-              const auraDur = Math.max(1.28, pv.swt + 0.55);
-              ctx.world.fx.ultimateAura(pv.x, surfY, pv.z, auraCol, 'ult', mcTower.aimYaw, auraDur, `u:${pv.vsIdx}`);
-              ctx.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.72, pitch: 1.08 });
-            }
-          }
-          v.atkMove = { name: sk.name, t: Math.max(pv.swD + 0.25, 0.72), hv: sk.slot === 'ult', skillSlot: sk.slot };
-        }
-      } else if (mcTower.reqAtkT > 0 && pv.swt <= 0 && pv.cd <= 0 && !pv.chargeSeq) {
-        clearManualBuffer(mcTower);
-        mcTower.aimYaw = distToEnemy <= towerAimAssistMax ? aimYaw : pv.yaw;
-        if (pv.chg >= atkSpd.chargeStacks && wProf.specialAttack) {
-          pv.chg = 0;
+      stepManualCombatBrain({
+        dt,
+        actor: pv,
+        v,
+        d,
+        mc: mcTower,
+        vsIdx: pv.vsIdx,
+        posX: pv.x,
+        surfaceY: surfY,
+        posZ: pv.z,
+        yaw: rig.grp.rotation.y,
+        aimTargetYaw: distToEnemy <= towerAimAssistMax ? aimYaw : pv.yaw,
+        wProf,
+        atkSpd,
+        defProf: ctx.getDiscipleDefenseProfile(d),
+        skCds: p.skCds,
+        env: towerBrainEnv,
+        isAirborne: mcTower.jumpY > 0.005 || mcTower.jumpT > 0,
+        allowJumpHop: false,
+        allowGuardPulse: false,
+        syncGuardTargets: [p],
+        onChargeConsumed: () => {
           p.chargeCur = 0;
-          const spec = wProf.specialAttack;
-          const chain = pickChargedComboChain(spec.choreo);
-          const first = chain[0];
-          const phaseSpec = resolveAttackPhaseSpec(
-            first.moveId,
-            undefined,
-            true,
-            chain.length <= 1,
-            atkSpd.animScale * 1.12 * first.durMul
-          );
-          pv.chargeSeq = chain;
-          pv.chargeStepIdx = 0;
-          pv.combo = first.moveId;
-          pv.pendingSkill = null;
-          pv.pendingCharge = true;
-          rig.sectCombatHoldT = 3.0;
-          pv.swD = pv.swt = phaseSpec.totalDur;
-          pv.cd = phaseSpec.totalDur;
-          pv.phaseSpec = phaseSpec;
-          pv.lungeDone = false;
-          pv.drawn = 0;
-          mcTower.combatPhase = 'startup';
-          mcTower.lateRecoveryCancel = false;
-          v.atkMove = { name: `${spec.icon} [1/${chain.length}] ${spec.name}`, t: Math.max(pv.swD + 0.35, 0.9), hv: true, isCharged: true };
-          if (isArenaVisible && !ctx.FAR) {
-            const auraCol = rig.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
-            ctx.world.fx.ultimateAura(pv.x, surfY, pv.z, auraCol, 'charge', mcTower.aimYaw, 1.1, `u:${pv.vsIdx}`);
-            ctx.world.fx.flash(pv.x, surfY + 0.56, pv.z, auraCol, 0.78, 0.22);
-            ctx.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.8, pitch: 1.06 });
-            ctx.cb.pop(pv.x, pv.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
-          }
-        } else {
-          if (!pv.ch || pv.ci >= pv.ch.length) {
-            pv.ch = pickWeaponCombo(d);
-            pv.ci = 0;
-          }
-          const id = pv.ch[pv.ci++];
-          const isFinisherT = pv.ci >= pv.ch.length;
-          const phaseSpec = resolveAttackPhaseSpec(
-            id,
-            undefined,
-            false,
-            isFinisherT,
-            atkSpd.animScale * 0.94
-          );
-          pv.combo = id;
-          pv.pendingSkill = null;
-          pv.pendingCharge = false;
-          pv.isSkill = false;
-          rig.sectCombatHoldT = 3.0;
-          pv.swD = pv.swt = phaseSpec.totalDur;
-          pv.cd = phaseSpec.totalDur;
-          pv.phaseSpec = phaseSpec;
-          pv.lungeDone = false;
-          pv.drawn = 0;
-          mcTower.combatPhase = 'startup';
-          mcTower.lateRecoveryCancel = false;
-          const moveName = wProf.moves[id] || (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี';
-          v.atkMove = { name: moveName, t: Math.max(pv.swD + 0.25, 0.72), hv: id === 2 || id === 4 || id === 5 || isFinisherT };
-        }
-      }
+        },
+      });
     } else if (inStrikeReach) {
       if (!inEntryStandoff && primaryEnemy.hp > 0) {
         ctx.addCombatTime(d, dt);
@@ -2891,152 +2749,28 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         if (!enVis) return false;
         return Math.hypot(enVis.x - pv.x, enVis.z - pv.z) <= (en.pendingAtk.spec.range || 1.7) + 0.5;
       });
-      if (
-        !inEntryStandoff &&
-        p.guardT <= 0 &&
-        p.guardCd <= 0 &&
-        pv.swt <= 0 &&
-        !pv.chargeHold &&
-        !pv.chargeSeq &&
-        pv.jumpT <= 0 &&
-        enemyThreat
-      ) {
-        p.guardDur = defProfTower.guardDur;
-        p.guardT = defProfTower.guardDur;
-        p.guardCdMax = defProfTower.guardCd;
-        p.guardCd = defProfTower.guardCd;
-        pv.guardDur = defProfTower.guardDur;
-        pv.guardT = defProfTower.guardDur;
-        pv.guardCdMax = defProfTower.guardCd;
-        pv.guardCd = defProfTower.guardCd;
-        pv.guardFxCd = 0;
-        pv.readyT = 0;
-        pv.cd = Math.max(pv.cd, 0.14);
-        v.atkMove = {
-          name: '🛡️ ตั้งท่าป้องกัน',
-          t: defProfTower.guardDur,
-          hv: false,
-        };
-        if (isArenaVisible && !ctx.FAR) {
-          const gCol = p.ln === 1 ? 0xffd24c : 0x6ce8ff;
-          const gKey = `g:${pv.vsIdx}`;
-          ctx.world.fx.guardBarrier(pv.x, surfY, pv.z, gCol, rig.grp.rotation.y, defProfTower.guardDur, gKey);
-          ctx.world.fx.flash(pv.x, surfY + 0.48, pv.z, gCol, 0.42, 0.16);
-          ctx.cb.sfx('guard_cast', pv.x, pv.z, { vol: 0.72, pitch: 1.05 });
-          ctx.cb.pop(pv.x, pv.z, '🛡️ ตั้งท่าป้องกัน!');
-        }
-      }
-
-      if (pv.readyT > 0 && !pv.chargeHold && pv.guardT <= 0) {
-        pv.readyT = Math.max(0, pv.readyT - dt);
-      } else if (pv.guardT > 0 && pv.swt <= 0 && !pv.chargeHold) {
-        pv.readyT = 0;
-        pv.cd = Math.max(pv.cd, 0.12);
-        v.atkMove = {
-          name: '🛡️ ตั้งท่าป้องกัน',
-          t: Math.max(0.25, pv.guardT),
-          hv: false,
-        };
-        const gKey = `g:${pv.vsIdx}`;
-        if (isArenaVisible && !ctx.FAR) {
-          ctx.world.fx.syncGuardBarrier(gKey, pv.x, surfY, pv.z);
-          pv.guardFxCd = (pv.guardFxCd || 0) - dt;
-          if (pv.guardFxCd <= 0) {
-            pv.guardFxCd = 0.46;
-            const gCol = p.ln === 1 ? 0xffd24c : 0x6ce8ff;
-            ctx.world.fx.guardPulseShard(pv.x, surfY, pv.z, gCol, rig.grp.rotation.y);
-          }
-        } else {
-          ctx.world.fx.cancelGuardBarrier(gKey);
-        }
-      } else if (pv.chargeSeq && pv.swt <= 0) {
-        const spec = wProf.specialAttack;
-        const nextIdx = (pv.chargeStepIdx ?? 0) + 1;
-        if (nextIdx < pv.chargeSeq.length) {
-          const step = pv.chargeSeq[nextIdx];
-          const M = MV[step.moveId];
-          pv.chargeStepIdx = nextIdx;
-          pv.combo = step.moveId;
-          pv.pendingSkill = null;
-          pv.pendingCharge = true;
-          pv.swD = pv.swt = M.d * atkSpd.animScale * 1.12 * step.durMul;
-          if (pv.jumpT <= 0.06 && step.hop) {
-            const jDur = Math.max(0.74, Math.min(1.02, pv.swt * 1.08));
-            pv.jumpDur = jDur;
-            pv.jumpT = jDur;
-            pv.jumpH = nextIdx === pv.chargeSeq.length - 1 ? 0.68 : 0.48;
-            pv.jumpType = step.choreo === 'cleave' ? 'slam' : 'leap';
-          }
-          pv.cd = pv.swt;
-          pv.comboPause = 0;
-          pv.drawn = 0;
-          const tag = nextIdx === pv.chargeSeq.length - 1 ? `${nextIdx + 1}/${pv.chargeSeq.length} ปิดฉาก` : `${nextIdx + 1}/${pv.chargeSeq.length}`;
-          v.atkMove = { name: `${spec.icon} [${tag}] ${spec.name}`, t: Math.max(pv.swD + 0.35, 0.9), hv: true, isCharged: true };
-        } else {
-          pv.chargeSeq = null;
-          pv.chargeStepIdx = 0;
-          pv.pendingCharge = false;
-          pv.comboPause = rnd(0.78, 1.15) * atkSpd.intervalScale;
-        }
-      } else if (pv.chargeHold && pv.swt <= 0) {
-        const spec = wProf.specialAttack;
-        const dur = pv.chargeDur || ctx.getChargeHoldDuration(d) * 0.82;
-        pv.chargeDur = dur;
-        pv.chargeT = Math.min(dur, pv.chargeT + dt);
-        const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, dur)));
-        v.atkMove = { name: `${spec.icon} ${spec.name}`, t: 0.35, hv: false, isCharging: true };
-        pv.chargeFxCd -= dt;
-        if (pv.chargeFxCd <= 0) {
-          pv.chargeFxCd = pChg >= 0.72 ? 0.28 : 0.42;
-          if (isArenaVisible) {
-            ctx.emitChargeChannelFx(d, rig, pv.x, pv.y, pv.z, pChg, true);
-          }
-        }
-        if (pv.chargeT >= dur) {
-          pv.chargeHold = false;
-          pv.chargeT = 0;
-          pv.chargeDur = 0;
-          pv.chargeFxCd = 0;
-          pv.chg = 0;
-          p.chargeCur = 0;
-          const chain = pickChargedComboChain(spec.choreo);
-          const first = chain[0];
-          const M = MV[first.moveId];
-          pv.chargeSeq = chain;
-          pv.chargeStepIdx = 0;
-          pv.combo = first.moveId;
-          pv.pendingSkill = null;
-          pv.pendingCharge = true;
-          pv.swD = pv.swt = M.d * atkSpd.animScale * 1.12 * first.durMul;
-          if (pv.jumpT <= 0.06 && first.hop) {
-            const jDur = Math.max(0.74, Math.min(1.0, pv.swt * 1.06));
-            pv.jumpDur = jDur;
-            pv.jumpT = jDur;
-            pv.jumpH = 0.5;
-            pv.jumpType = first.choreo === 'cleave' ? 'slam' : 'leap';
-          }
-          pv.cd = pv.swt;
-          pv.comboPause = 0;
-          pv.drawn = 0;
-          v.atkMove = { name: `${spec.icon} [1/${chain.length}] ${spec.name}`, t: Math.max(pv.swD + 0.35, 0.9), hv: true, isCharged: true };
-        }
-      } else if (pv.chg >= atkSpd.chargeStacks && pv.swt <= 0 && !pv.pendingCharge && !pv.chargeSeq && wProf.specialAttack) {
-        pv.chargeHold = true;
-        pv.chargeT = 0.001;
-        pv.chargeDur = ctx.getChargeHoldDuration(d) * 0.82;
-        pv.chargeFxCd = 0;
-        pv.cd = 0;
-        v.atkMove = {
-          name: `${wProf.specialAttack.icon} ${wProf.specialAttack.name}`,
-          t: pv.chargeDur + 0.35,
-          hv: false,
-          isCharging: true,
-        };
-      } else if (pv.comboPause > 0) {
-        pv.comboPause = Math.max(0, pv.comboPause - dt);
-      } else {
-        pv.cd = Math.max(0, pv.cd - dt);
-        if (pv.cd <= 0 && pv.swt <= 0) {
+      stepAiCombatBrain({
+        dt,
+        actor: pv,
+        v,
+        d,
+        vsIdx: pv.vsIdx,
+        posX: pv.x,
+        surfaceY: surfY,
+        posZ: pv.z,
+        yaw: rig.grp.rotation.y,
+        aimTargetYaw: pv.yaw,
+        wProf,
+        atkSpd,
+        defProf: defProfTower,
+        chargeHoldDuration: ctx.getChargeHoldDuration(d) * 0.82,
+        facingTarget: true,
+        threatWindup: enemyThreat,
+        allowGuard: !inEntryStandoff,
+        allowJumpHop: true,
+        env: towerBrainEnv,
+        syncGuardTargets: [p],
+        pickReadySkill: () => {
           const activeSkill = ctx.pickReadySkill(p.skCds, p.lv, p.ln, atkSpd.skillCdScale, true, {
             selfHpPct: p.maxHp > 0 ? p.hp / p.maxHp : 1,
             minTeamHpPct: p.maxHp > 0 ? p.hp / p.maxHp : 1,
@@ -3046,50 +2780,17 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
             enemyCount: 1,
             targetHpPct: primaryEnemy.maxHp > 0 ? primaryEnemy.hp / primaryEnemy.maxHp : 1,
           });
-          if (!pv.ch || pv.ci >= pv.ch.length) {
-            pv.ch = pickWeaponCombo(d);
-            pv.ci = 0;
-          }
-          const id = activeSkill ? activeSkill.moveId : pv.ch[pv.ci++];
-          const M = MV[id];
-          const isEnd = pv.ci >= pv.ch.length;
-          pv.combo = id;
-          pv.pendingSkill = activeSkill;
-          pv.pendingCharge = false;
-          pv.isSkill = Boolean(activeSkill);
-          pv.swD = pv.swt = M.d * atkSpd.animScale * ctx.skillDurationMul(d.ln, activeSkill);
-          if (pv.jumpT <= 0.06 && activeSkill?.slot === 'ult') {
-            const jDur = Math.max(0.84, Math.min(1.18, pv.swt * 1.15));
-            pv.jumpDur = jDur;
-            pv.jumpT = jDur;
-            pv.jumpH = 0.84;
-            pv.jumpType = 'slam';
-          }
-          if (isEnd || activeSkill) {
-            pv.cd = pv.swt;
-            pv.comboPause = pv.swt + rnd(1.05, 1.55) * atkSpd.intervalScale;
-          } else {
-            pv.cd = pv.swt + rnd(0.28, 0.48) * atkSpd.intervalScale;
-          }
-          pv.drawn = 0;
-          if (isArenaVisible && !ctx.FAR && activeSkill?.slot === 'ult') {
-            const auraCol = rig.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-            const auraDur = Math.max(1.28, pv.swt + 0.55);
-            ctx.world.fx.ultimateAura(pv.x, surfY, pv.z, auraCol, 'ult', pv.yaw, auraDur, `u:${pv.vsIdx}`);
-            ctx.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.72, pitch: 1.08 });
-          }
-          const moveName = activeSkill
-            ? activeSkill.name
-            : wProf.moves[id] || (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี';
-          v.atkMove = {
-            name: moveName,
-            t: Math.max(pv.swD + 0.25, 0.72),
-            hv: activeSkill ? activeSkill.slot === 'ult' : id === 2 || id === 4 || id === 5,
-            skillSlot: activeSkill?.slot,
-          };
-        }
-      }
+          return activeSkill ? { skill: activeSkill, slotIdx: -1 } : null;
+        },
+        onChargeChannelTick: (pChg) => {
+          ctx.emitChargeChannelFx(d, rig, pv.x, pv.y, pv.z, pChg, true);
+        },
+        onChargeConsumed: () => {
+          p.chargeCur = 0;
+        },
+      });
     }
+    rig.sectCombatHoldT = pv.sectCombatHoldT ?? rig.sectCombatHoldT;
 
     p.atkTimer = Math.max(0, pv.comboPause || pv.cd || pv.swt);
     if (pv.swt > 0) {
