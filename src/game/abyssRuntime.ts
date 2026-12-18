@@ -1071,6 +1071,7 @@ export class AbyssRuntime {
     v.vx = 0;
     v.vz = 0;
     v.towerOnSect = false;
+    v.skCds ||= [0, 0, 0];
 
     const rig = this.host.ensureAvatar(v);
     rig.grp.position.set(clamped.x, this.surfaceY, clamped.z);
@@ -1245,6 +1246,37 @@ export class AbyssRuntime {
     const m = this.squad.get(vsIdx);
     if (!m) return null;
     return { x: m.x, y: this.surfaceY, z: m.z };
+  }
+
+  public getSquadMember(vsIdx: number): AbyssSquadMember | undefined {
+    return this.squad.get(vsIdx);
+  }
+
+  public resetMemberCombatState(vsIdx: number): void {
+    const m = this.squad.get(vsIdx);
+    if (!m) return;
+    m.vx = 0;
+    m.vz = 0;
+    m.swt = 0;
+    m.cd = 0;
+    m.readyT = 0;
+    m.comboPause = 0;
+    m.deployWaitT = 0;
+    m.needReady = 0;
+    m.chargeHold = false;
+    m.chargeT = 0;
+    m.chargeDur = 0;
+    m.chargeSeq = null;
+    m.chargeStepIdx = 0;
+    m.pendingCharge = false;
+    m.pendingSkill = null;
+    m.pendingSkillIdx = -1;
+    m.pendingSkillSlot = null;
+    m.isSkill = false;
+    m.phaseSpec = null;
+    m.lungeDone = false;
+    m.swingT = 0;
+    m.jumpT = 0;
   }
 
   public setSquadMemberPos(vsIdx: number, x: number, z: number): void {
@@ -2043,7 +2075,19 @@ export class AbyssRuntime {
         this.chestSpawnCd = this.getPhaseId() === 'void' ? 22 : 38;
       }
 
-      // 3. Step Squad (Manual Hero + Auto-Farm Disciples)
+      // 3. Auto-attach any orphaned disciple whose state is already 'abyss'
+      if (this.squad.size < ABYSS_MAX_SQUAD) {
+        for (let idx = 0; idx < vs.length; idx++) {
+          const ov = vs[idx];
+          if (!ov || ov.wk || !ov.sx || ov.sx.st !== 'abyss' || ov.sx.ko || !ov.hold) continue;
+          if (!this.squad.has(idx) && !this.host.isRitualLocked(ov)) {
+            this.deployDisciple(idx, undefined, undefined, true, 0);
+            if (this.squad.size >= ABYSS_MAX_SQUAD) break;
+          }
+        }
+      }
+
+      // 3b. Step Squad (Manual Hero + Auto-Farm Disciples)
       const squadIds = this._squadIdsScratch;
       squadIds.length = 0;
       for (const vsIdx of this.squad.keys()) {
@@ -2515,6 +2559,15 @@ export class AbyssRuntime {
         v.av2.readyT = m.readyT || 0;
         v.av2.chg = m.chg || 0;
         v.av2.pendingCharge = !!m.pendingCharge;
+        v.av2.chargeHold = !!m.chargeHold;
+        v.av2.chargeT = m.chargeT || 0;
+        v.av2.chargeDur = m.chargeDur || 0;
+        v.av2.pendingSkill = m.pendingSkill ?? null;
+        v.av2.combo = m.combo || 0;
+        v.av2.guardT = v.guardT || 0;
+        v.av2.guardDur = v.guardDur || 1;
+        v.av2.guardCd = v.guardCd || 0;
+        v.av2.guardCdMax = v.guardCdMax || 8;
       }
     };
     m.wFxColor = v.av2?.wFxColor;
@@ -2530,6 +2583,7 @@ export class AbyssRuntime {
         mc.turnLagT = 0;
         mc.combatPhase = 'idle';
         mc.lateRecoveryCancel = false;
+        syncAv2Hud();
         return;
       }
 
@@ -2804,6 +2858,7 @@ export class AbyssRuntime {
           ? Math.atan2(nearestImmediate.enemy.x - m.x, nearestImmediate.enemy.z - m.z)
           : Math.atan2(this.cx - m.x, this.cz - m.z);
         m.yaw += clampAngleDiff(m.yaw, lookAng) * Math.min(1, dt * 6);
+        syncAv2Hud();
         return;
       }
     }
@@ -3911,19 +3966,17 @@ export class AbyssRuntime {
       berserkS.crit;
     const targets = this._skillTargetsScratch;
     targets.length = 0;
-    if (aimEnemy) {
-      for (let i = 0; i < this.enemies.length; i++) {
-        const e = this.enemies[i];
-        if (e.hp <= 0) continue;
-        const fromCaster = Math.hypot(e.x - m.x, e.z - m.z);
-        const strikeMax = getSharedStrikeMaxReach(rangeInfoSkill, true, e.isBoss);
-        const directMax = isManual
-          ? strikeMax
-          : Math.max(strikeMax, getSharedEngageReach(getSharedCombatOrbitRadius(wProf, e.isBoss)));
-        const fromImpact = Math.hypot(e.x - cx, e.z - cz);
-        if (fromCaster <= directMax || fromImpact <= aoeR) {
-          targets.push(e);
-        }
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) continue;
+      const fromCaster = Math.hypot(e.x - m.x, e.z - m.z);
+      const strikeMax = getSharedStrikeMaxReach(rangeInfoSkill, true, e.isBoss);
+      const directMax = isManual
+        ? strikeMax
+        : Math.max(strikeMax, getSharedEngageReach(getSharedCombatOrbitRadius(wProf, e.isBoss)));
+      const fromImpact = Math.hypot(e.x - cx, e.z - cz);
+      if ((aimEnemy && fromCaster <= directMax) || fromImpact <= aoeR) {
+        targets.push(e);
       }
     }
     if (d.ln === 0) {

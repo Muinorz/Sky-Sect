@@ -1170,9 +1170,8 @@ export function syncTowerMemberToDiscipleHelper(
   if (!v || !d) return;
   const sectMax = Math.max(1, ctx.maxHpOf(d));
   d.hp = p.ko || p.hp <= 0 ? 0 : Math.max(0.5, (p.hp / Math.max(1, p.maxHp)) * sectMax);
-  if (v.skCds) {
-    for (let si = 0; si < 3; si++) v.skCds[si] = p.skCds[si] || 0;
-  }
+  const vCds = (v.skCds ||= [0, 0, 0]);
+  for (let si = 0; si < 3; si++) vCds[si] = p.skCds[si] || 0;
   v.shieldT = p.shieldT;
   v.teamAtkBuffT = p.teamAtkBuffT;
   v.hasteT = p.hasteT;
@@ -2733,11 +2732,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           p.chargeCur = 0;
         },
       });
-    } else if (inStrikeReach) {
+    } else if (inStrikeReach || pv.chargeHold || !!pv.chargeSeq || p.guardT > 0) {
       if (!inEntryStandoff && primaryEnemy.hp > 0) {
         ctx.addCombatTime(d, dt);
       }
-      if (pv.needReady) {
+      if (inStrikeReach && pv.needReady && !pv.chargeHold && !pv.chargeSeq && p.guardT <= 0) {
         pv.readyT = rnd(0.22, 0.44);
         pv.needReady = 0;
       }

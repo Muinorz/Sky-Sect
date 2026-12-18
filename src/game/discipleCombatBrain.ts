@@ -555,14 +555,29 @@ export function stepManualCombatBrain(params: ManualCombatBrainParams): void {
     actor.sectCombatHoldT = Math.max(0, (actor.sectCombatHoldT || 0) - dt);
   }
 
-  // 1. Guard Request
+  const canCancelBasicRecovery =
+    (actor.swt || 0) > 0 &&
+    !actor.isSkill &&
+    !actor.pendingCharge &&
+    !actor.chargeSeq &&
+    actor.drawn === 1;
+
+  // 1. Guard Request (also allowed to cancel basic-attack recovery after hit lands)
   if (
     mc.reqGuardT > 0 &&
     (actor.guardT || 0) <= 0 &&
     (actor.guardCd || 0) <= 0.05 &&
-    (actor.swt || 0) <= 0 &&
+    ((actor.swt || 0) <= 0 || canCancelBasicRecovery) &&
     !actor.chargeSeq
   ) {
+    if (canCancelBasicRecovery) {
+      actor.swt = 0;
+      actor.cd = 0;
+      actor.phaseSpec = null;
+      actor.lungeDone = false;
+      mc.combatPhase = 'idle';
+      mc.lateRecoveryCancel = false;
+    }
     clearManualBuffer(mc);
     activateDiscipleGuard(
       actor,
@@ -660,8 +675,12 @@ export function stepManualCombatBrain(params: ManualCombatBrainParams): void {
     return;
   }
 
-  // 4. Skill Request
-  if (mc.reqSkillT > 0 && (actor.swt || 0) <= 0 && !actor.chargeSeq) {
+  // 4. Skill Request (also allowed to cancel basic-attack recovery after hit lands)
+  if (
+    mc.reqSkillT > 0 &&
+    ((actor.swt || 0) <= 0 || canCancelBasicRecovery) &&
+    !actor.chargeSeq
+  ) {
     const skillSlotIdx = mc.reqSkillIdx;
     clearManualBuffer(mc);
     const kit = d.ln >= 0 ? LINEAGE_KITS[d.ln] : null;

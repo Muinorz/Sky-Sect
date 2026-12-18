@@ -12206,10 +12206,17 @@ export class SectSystem {
         if (v.sx?.st !== 'tower') {
           const prevGuardT = v.guardT || 0;
           if (v.av2) {
-            if ((v.av2.guardT || 0) > 0) {
-              v.av2.guardT = Math.max(0, (v.av2.guardT || 0) - dt);
-            } else if ((v.av2.guardCd || 0) > 0) {
-              v.av2.guardCd = Math.max(0, (v.av2.guardCd || 0) - dt);
+            const curGuardT = Math.max(v.guardT || 0, v.av2.guardT || 0);
+            const curGuardCd = Math.max(v.guardCd || 0, v.av2.guardCd || 0);
+            if (curGuardT > 0) {
+              v.av2.guardT = Math.max(0, curGuardT - dt);
+              v.av2.guardCd = curGuardCd;
+            } else if (curGuardCd > 0) {
+              v.av2.guardT = 0;
+              v.av2.guardCd = Math.max(0, curGuardCd - dt);
+            } else {
+              v.av2.guardT = 0;
+              v.av2.guardCd = 0;
             }
             if ((v.av2.guardDeflectT || 0) > 0) v.av2.guardDeflectT = Math.max(0, (v.av2.guardDeflectT || 0) - dt);
             if ((v.av2.dodgeT || 0) > 0) v.av2.dodgeT = Math.max(0, (v.av2.dodgeT || 0) - dt);
@@ -13491,6 +13498,17 @@ export class SectSystem {
         continue;
       }
       const mhp = this.maxHpOf(d);
+      if (d.st === 'abyss' && v.hold && (v.drop || 0) <= 0) {
+        const homeIdx = this.world.vs.indexOf(v);
+        const mcAbyss = this.world.manualControl;
+        if (mcAbyss.active && mcAbyss.vsIdx === homeIdx && mcAbyss.warpCast) {
+          this.world.fx.cancelUltimateAura(`u:${homeIdx}`);
+          this.world.fx.cancelGuardBarrier(`g:${homeIdx}`);
+          v.m.visible = false;
+          this.stepManualWarpPose(v, d, a, dt, k, homeIdx, this.v === 3 && !this.FAR, mcAbyss.warpCast);
+        }
+        continue;
+      }
       if ((d.st !== 'raid' && !(d.st === 'tower' && !v.towerOnSect)) || !v.hold || (v.drop || 0) > 0) {
         const homeIdx = this.world.vs.indexOf(v);
         const mcSect = this.world.manualControl;
@@ -13596,15 +13614,26 @@ export class SectSystem {
               this.clearManualSectWork(a);
             }
 
+            const canCancelSectBasic =
+              (a.swt || 0) > 0 && !a.pendingSkill && !a.pendingCharge && !a.chargeSeq && a.drawn === 1;
+
             if (
               !a.sectWorkActive &&
               !v.carry &&
               mcSect.reqGuardT > 0 &&
               (a.guardT || 0) <= 0 &&
-              (a.guardCd || 0) <= 0 &&
-              (a.swt || 0) <= 0 &&
+              (a.guardCd || 0) <= 0.05 &&
+              ((a.swt || 0) <= 0 || canCancelSectBasic) &&
               !a.chargeSeq
             ) {
+              if (canCancelSectBasic) {
+                a.swt = 0;
+                a.cd = 0;
+                a.phaseSpec = null;
+                a.lungeDone = false;
+                mcSect.combatPhase = 'idle';
+                mcSect.lateRecoveryCancel = false;
+              }
               clearManualBuffer(mcSect);
               this.clearManualSectWork(a);
               a.sectCombatHoldT = 3.0;
@@ -13663,13 +13692,19 @@ export class SectSystem {
                 mcSect.lateRecoveryCancel = false;
                 a.phaseSpec = null;
               }
-            } else if (!a.sectWorkActive && !v.carry && mcSect.reqSkillT > 0 && (a.swt || 0) <= 0 && !a.chargeSeq) {
+            } else if (
+              !a.sectWorkActive &&
+              !v.carry &&
+              mcSect.reqSkillT > 0 &&
+              ((a.swt || 0) <= 0 || canCancelSectBasic) &&
+              !a.chargeSeq
+            ) {
               const skillSlotIdx = mcSect.reqSkillIdx;
               clearManualBuffer(mcSect);
               const kit = d.ln >= 0 ? LINEAGE_KITS[d.ln] : null;
               const sk = kit?.actives[skillSlotIdx];
               const cds = (v.skCds ||= [0, 0, 0]);
-              if (sk && d.ln >= 0 && d.lv >= sk.unlockLv && (cds[skillSlotIdx] || 0) <= 0) {
+              if (sk && d.ln >= 0 && d.lv >= sk.unlockLv && (cds[skillSlotIdx] || 0) <= 0.05) {
                 cds[skillSlotIdx] = sk.cd * Math.max(0.52, Math.min(1.25, atkSpdM.skillCdScale));
                 const phaseSpec = resolveAttackPhaseSpec(
                   sk.moveId,
@@ -14981,7 +15016,7 @@ export class SectSystem {
         continue;
       }
 
-      if (d.st === 'tower') {
+      if (d.st === 'tower' || d.st === 'abyss') {
         continue;
       }
       if (a.carryGrp) a.carryGrp.visible = false;
@@ -15689,11 +15724,14 @@ export class SectSystem {
 
       // Arrival readiness & combo-burst combat timing (runs regardless of FAR zoom level)
       const curTarget = tt || null;
-      const isCombatJumping = (a.jumpT || 0) > 0;
       const distToTarget = curTarget ? Math.hypot(curTarget.position.x - p.x, curTarget.position.z - p.z) : Infinity;
+      const raidEngageReach = getSharedEngageReach(combatR);
       const inStrikeReach =
         isManualHero ||
-        (!a.lp && !!curTarget && (!far || (distToTarget <= getSharedEngageReach(combatR) && (isCombatJumping || dd < 0.78))));
+        (!onSect &&
+          !a.lp &&
+          !!curTarget &&
+          (distToTarget <= raidEngageReach || (!far && distToTarget <= raidEngageReach + 0.25)));
       if (a.needReady == null) a.needReady = 1;
       if (!isManualHero) {
         if (a.lp || (!inStrikeReach && far && dd > 0.95)) {
@@ -15732,7 +15770,7 @@ export class SectSystem {
       let yawDiff = aimTargetYaw - currentFacingYaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      const facingTarget = isManualHero || !curTarget || Math.abs(yawDiff) <= 0.24;
+      const facingTarget = isManualHero || !curTarget || Math.abs(yawDiff) <= 0.48;
 
       let raidChannelP: number | null = null;
       let raidHitFx: {
@@ -15746,9 +15784,11 @@ export class SectSystem {
         tz: number;
         airSwing?: boolean;
       } | null = null;
+      const activeLockedRaidCombat =
+        !!a.chargeHold || !!a.chargeSeq || (a.guardT || 0) > 0;
       if (!pz) {
-        if (!isManualHero && inStrikeReach && a.needReady) {
-          a.readyT = rnd(0.45, 0.75);
+        if (!isManualHero && inStrikeReach && a.needReady && !activeLockedRaidCombat) {
+          a.readyT = rnd(0.22, 0.44);
           a.needReady = 0;
           a.ch = undefined;
           a.ci = 0;
@@ -15816,7 +15856,7 @@ export class SectSystem {
               v.lastCombatAt = this.frTime;
             },
           });
-        } else if (inStrikeReach) {
+        } else if (inStrikeReach || activeLockedRaidCombat) {
           const defProfRaid = this.getDiscipleDefenseProfile(d);
           const maxHpRaid = Math.max(1, this.maxHpOf(d));
           const bossThreat =
@@ -15865,20 +15905,16 @@ export class SectSystem {
             posX: p.x,
             surfaceY: o[1],
             posZ: p.z,
-            yaw: v.m.rotation.y,
+            yaw: a.grp.rotation.y,
             aimTargetYaw,
             wProf: wProfCombat,
             atkSpd,
             defProf: defProfRaid,
-            chargeHoldDuration: this.getChargeHoldDuration(d),
+            chargeHoldDuration: this.getChargeHoldDuration(d) * COMBAT_BRAIN_TUNING.AI_CHARGE_HOLD_MUL,
             facingTarget,
             threatWindup,
             allowGuard: !onSect,
             allowJumpHop: !onSect,
-            comboPauseRange: [1.8, 2.5],
-            interHitRange: [0.45, 0.72],
-            chargeEndPauseRange: [1.15, 1.55],
-            chargeAnimMul: 1.15,
             fallbackAuraColor: ti ? TC[ti] : undefined,
             env: raidBrainEnv,
             pickReadySkill: () => {

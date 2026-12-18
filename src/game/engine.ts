@@ -3879,6 +3879,7 @@ export class SkySectEngine {
     if (prevIdx != null) {
       this.sect.cancelManualWarp(prevIdx, true);
       this.sect.releaseDiscipleFromManualControl(prevIdx);
+      this.abyss?.resetMemberCombatState(prevIdx);
     }
     if (restoreCamera && this.preManualCam) {
       this.elT = this.preManualCam.elT;
@@ -3925,6 +3926,7 @@ export class SkySectEngine {
     if (prevIdx != null && prevIdx !== chosenIdx) {
       this.sect.cancelManualWarp(prevIdx, true);
       this.sect.releaseDiscipleFromManualControl(prevIdx);
+      this.abyss?.resetMemberCombatState(prevIdx);
     }
 
     mc.active = true;
@@ -3982,6 +3984,7 @@ export class SkySectEngine {
     mc.warpCast = null;
 
     this.sect.clearDiscipleForManualControl(chosenIdx);
+    this.abyss?.resetMemberCombatState(chosenIdx);
 
     if (this.pz) this.pz = false;
     this.audio.sfx('ui');
@@ -4075,7 +4078,12 @@ export class SkySectEngine {
       this.toast(`🔒 ${sk.name} ปลดล็อกที่ Lv.${sk.unlockLv}`);
       return;
     }
-    if ((v.skCds?.[slotIdx] || 0) > 0.05) return;
+    const twManualParty =
+      d.st === 'tower'
+        ? this.sect.towerRun.party.find((m) => m.vsIdx === mc.vsIdx)
+        : undefined;
+    const liveSkCds = twManualParty ? twManualParty.skCds : v.skCds;
+    if ((liveSkCds?.[slotIdx] || 0) > 0.05) return;
     queueManualBuffer(mc, 'skill', slotIdx);
   }
 
@@ -4108,6 +4116,21 @@ export class SkySectEngine {
         towerPv.pendingSkill = null;
         towerPv.chargeSeq = null;
         towerPv.pendingCharge = false;
+      }
+      const abMem = this.abyss?.getSquadMember(mc.vsIdx);
+      if (abMem) {
+        abMem.swt = 0;
+        abMem.cd = 0;
+        abMem.phaseSpec = null;
+        abMem.lungeDone = false;
+        abMem.pendingSkill = null;
+        abMem.pendingSkillIdx = -1;
+        abMem.pendingSkillSlot = null;
+        abMem.chargeSeq = null;
+        abMem.pendingCharge = false;
+        abMem.isSkill = false;
+        abMem.swingT = 0;
+      }
       }
       this.abyss?.cancelManualAttack?.(mc.vsIdx);
     }
@@ -7821,11 +7844,26 @@ export class SkySectEngine {
             const atkSpd = getDiscipleAttackSpeed(d);
             const wProf = getWeaponCombatProfile(d);
             const chargeMax = atkSpd.chargeStacks;
+            const followedVsIdx = this.followedActor.vsIdx;
+            const twFollowParty =
+              d.st === 'tower'
+                ? this.sect.towerRun.party.find((m) => m.vsIdx === followedVsIdx)
+                : undefined;
+            const twFollowVis =
+              d.st === 'tower' && !v.towerOnSect
+                ? this.sect.towerArenaParties.find((x) => x.vsIdx === followedVsIdx)
+                : undefined;
+            const abFollowMem =
+              d.st === 'abyss' ? this.abyss.getSquadMember(followedVsIdx) : undefined;
             const isManualActor =
-              this.world.manualControl.active && this.world.manualControl.vsIdx === this.followedActor.vsIdx;
+              this.world.manualControl.active && this.world.manualControl.vsIdx === followedVsIdx;
             const srcTiming =
-              !(v.towerJumpRet || v.towerJumpIn) &&
-              (isManualActor || d.st === 'raid' || d.st === 'abyss' || (d.st === 'tower' && !v.towerOnSect))
+              d.st === 'abyss' && abFollowMem
+                ? abFollowMem
+                : d.st === 'tower' && !v.towerOnSect && !(v.towerJumpRet || v.towerJumpIn) && twFollowVis
+                ? twFollowVis
+                : !(v.towerJumpRet || v.towerJumpIn) &&
+                  (isManualActor || d.st === 'raid' || d.st === 'abyss' || (d.st === 'tower' && !v.towerOnSect))
                 ? v.av2
                 : v.tr;
             const chargeCur = Math.max(
@@ -7868,9 +7906,10 @@ export class SkySectEngine {
             const activeSkills = getLineageSkills(d.ln).slice(1);
             const skScaling = getLineageSkillScaling(d.ln);
             const skPower = this.sect.getSkillPowerStat(d);
+            const liveFollowSkCds = twFollowParty ? twFollowParty.skCds : v.skCds;
             const skills: FollowedSkillCd[] = activeSkills.map((sk, sIdx) => {
               const unlocked = hasLineage(d.ln) && d.lv >= sk.unlockLv;
-              const cdRem = v.skCds ? Math.max(0, v.skCds[sIdx] || 0) : 0;
+              const cdRem = liveFollowSkCds ? Math.max(0, liveFollowSkCds[sIdx] || 0) : 0;
               const cdMax = Math.max(sk.cd * atkSpd.skillCdScale, cdRem);
               return {
                 slot: sk.slot,
@@ -7940,10 +7979,10 @@ export class SkySectEngine {
             const healRemSec =
               d.st === 'heal' && !d.ko ? this.sect.getHealRemainingSec(v) : null;
             const defProf = this.sect.getDiscipleDefenseProfile(d);
-            const guardActiveRem = Math.max(0, v.guardT || 0);
-            const guardCdRem = Math.max(0, v.guardCd || 0);
-            const guardCdMax = v.guardCdMax || defProf.guardCd;
-            const guardDur = v.guardDur || defProf.guardDur;
+            const guardActiveRem = Math.max(0, twFollowParty?.guardT ?? v.guardT ?? 0);
+            const guardCdRem = Math.max(0, twFollowParty?.guardCd ?? v.guardCd ?? 0);
+            const guardCdMax = twFollowParty?.guardCdMax || v.guardCdMax || defProf.guardCd;
+            const guardDur = twFollowParty?.guardDur || v.guardDur || defProf.guardDur;
             const enh = this.getEnhanceState();
             const wpnEnhLbl =
               enh.weaponStars > 0
@@ -7957,11 +7996,6 @@ export class SkySectEngine {
                 : enh.armorLv > 0
                 ? `+${enh.armorLv}`
                 : '';
-            const followedVsIdx = this.followedActor.vsIdx;
-            const twFollowParty =
-              d.st === 'tower'
-                ? this.sect.towerRun.party.find((m) => m.vsIdx === followedVsIdx)
-                : undefined;
             const hulkFormT = Math.max(0, twFollowParty?.hulkFormT ?? v.hulkFormT ?? 0);
             const hulkScale = twFollowParty?.hulkScale ?? v.hulkScale ?? 1;
             followedActorHud = {
@@ -8160,12 +8194,13 @@ export class SkySectEngine {
           (d.st === 'raid' &&
             d.isl >= 0 &&
             this.world.vs.some((r) => !r.wk && r.sx?.st === 'raid' && r.sx.isl === d.isl && (r.teamAtkBuffT || 0) > 0));
+        const liveRowUltCd = twParty ? twParty.skCds?.[2] || 0 : v.skCds?.[2] || 0;
         const ultReady =
           !isKo &&
           (d.st === 'raid' || d.st === 'tower' || d.st === 'abyss') &&
           hasLineage(d.ln) &&
           d.lv >= SKILL_UNLOCK_LVS.ult &&
-          Math.max(0, v.skCds?.[2] || 0) <= 0.1;
+          Math.max(0, liveRowUltCd) <= 0.1;
         const isFollowed =
           this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === idx;
         combatRows.push({
