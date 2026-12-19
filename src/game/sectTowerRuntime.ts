@@ -1,12 +1,6 @@
 import * as THREE from 'three';
 import { getWeaponCategoryPerk, LINEAGE_KITS, LN, MV } from './constants';
 import {
-  SHARED_COMBAT_DIST,
-  getSharedAimAssistRange,
-  getSharedCombatOrbitRadius,
-  getSharedEffectiveOrbitRadius,
-  getSharedEngageReach,
-  getSharedStrikeMaxReach,
   stepAiCombatBrain,
   stepManualCombatBrain,
   type CombatBrainEnv,
@@ -356,19 +350,6 @@ export interface TowerRuntimeContext {
   skillDurationMul: (ln: number, sk: LineageSkillDef | null | undefined) => number;
 }
 
-function clampToSquarePt(
-  x: number,
-  z: number,
-  cx: number,
-  cz: number,
-  halfSpan: number
-): { x: number; z: number } {
-  return {
-    x: Math.max(cx - halfSpan, Math.min(cx + halfSpan, x)),
-    z: Math.max(cz - halfSpan, Math.min(cz + halfSpan, z)),
-  };
-}
-
 export function pickEternalArenaSpotHelper(
   cx: number,
   cz: number,
@@ -377,17 +358,16 @@ export function pickEternalArenaSpotHelper(
   avoidX?: number,
   avoidZ?: number
 ): { x: number; z: number } {
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const ox = (Math.random() * 2 - 1) * maxR;
-    const oz = (Math.random() * 2 - 1) * maxR;
-    if (Math.max(Math.abs(ox), Math.abs(oz)) < minR) continue;
-    const px = cx + ox;
-    const pz = cz + oz;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const ang = Math.random() * Math.PI * 2;
+    const r = minR + Math.random() * Math.max(0.2, maxR - minR);
+    const px = cx + Math.cos(ang) * r;
+    const pz = cz + Math.sin(ang) * r;
     if (avoidX !== undefined && avoidZ !== undefined && Math.hypot(px - avoidX, pz - avoidZ) < 0.85) continue;
     return { x: px, z: pz };
   }
-  const mid = (minR + maxR) * 0.5;
-  return { x: cx + (Math.random() < 0.5 ? mid : -mid), z: cz + (Math.random() * 2 - 1) * mid };
+  const ang = Math.random() * Math.PI * 2;
+  return { x: cx + Math.cos(ang) * ((minR + maxR) * 0.5), z: cz + Math.sin(ang) * ((minR + maxR) * 0.5) };
 }
 
 export function getEternalDuelAnchorHelper(
@@ -429,8 +409,15 @@ export function getEternalWalkInPointHelper(
   const fwdX = Math.sin(landYaw);
   const fwdZ = Math.cos(landYaw);
   const walkDist = 1.38;
-  const maxHalf = 2.15;
-  return clampToSquarePt(tx + fwdX * walkDist, tz + fwdZ * walkDist, cx, cz, maxHalf);
+  let wx = tx + fwdX * walkDist;
+  let wz = tz + fwdZ * walkDist;
+  const maxR = 2.08;
+  const r = Math.hypot(wx - cx, wz - cz);
+  if (r > maxR) {
+    wx = cx + ((wx - cx) / r) * maxR;
+    wz = cz + ((wz - cz) / r) * maxR;
+  }
+  return { x: wx, z: wz };
 }
 
 export function getEternalMonsterSpawnPointHelper(
@@ -446,8 +433,14 @@ export function getEternalMonsterSpawnPointHelper(
   const fwdX = Math.sin(faceYaw);
   const fwdZ = Math.cos(faceYaw);
   const spawnDist = 1.24;
-  const arenaHalf = 3.1;
-  let { x: ex, z: ez } = clampToSquarePt(px + fwdX * spawnDist, pz + fwdZ * spawnDist, cx, cz, arenaHalf);
+  let ex = px + fwdX * spawnDist;
+  let ez = pz + fwdZ * spawnDist;
+  const arenaMaxR = 2.86;
+  const r0 = Math.hypot(ex - cx, ez - cz);
+  if (r0 > arenaMaxR) {
+    ex = cx + ((ex - cx) / r0) * arenaMaxR;
+    ez = cz + ((ez - cz) / r0) * arenaMaxR;
+  }
   for (let pass = 0; pass < 3; pass++) {
     for (const pv of parties) {
       const dx = ex - pv.x;
@@ -480,9 +473,11 @@ export function getEternalMonsterSpawnPointHelper(
         }
       }
     }
-    const clamped = clampToSquarePt(ex, ez, cx, cz, arenaHalf);
-    ex = clamped.x;
-    ez = clamped.z;
+    const rC = Math.hypot(ex - cx, ez - cz);
+    if (rC > arenaMaxR) {
+      ex = cx + ((ex - cx) / rC) * arenaMaxR;
+      ez = cz + ((ez - cz) / rC) * arenaMaxR;
+    }
   }
   return { x: ex, z: ez };
 }
@@ -1124,7 +1119,7 @@ export function buildTowerPartyMemberHelper(
     atkTimer: 0.15 + Math.random() * 0.25,
     chargeCur: 0,
     chargeMax: atkSpd.chargeStacks,
-    skCds: (v.skCds ||= [0, 0, 0]),
+    skCds: [0, 0, 0],
     shieldT: 0,
     teamAtkBuffT: 0,
     hasteT: 0,
@@ -1169,10 +1164,8 @@ export function syncTowerMemberToDiscipleHelper(
   if (!v || !d) return;
   const sectMax = Math.max(1, ctx.maxHpOf(d));
   d.hp = p.ko || p.hp <= 0 ? 0 : Math.max(0.5, (p.hp / Math.max(1, p.maxHp)) * sectMax);
-  const vCds = (v.skCds ||= [0, 0, 0]);
-  if (vCds !== p.skCds) {
-    for (let si = 0; si < 3; si++) vCds[si] = p.skCds[si] || 0;
-  }
+  const vSkCds = (v.skCds ||= [0, 0, 0]);
+  for (let si = 0; si < 3; si++) vSkCds[si] = p.skCds[si] || 0;
   v.shieldT = p.shieldT;
   v.teamAtkBuffT = p.teamAtkBuffT;
   v.hasteT = p.hasteT;
@@ -1301,9 +1294,11 @@ export function resolveTowerArenaCollisionsHelper(
         }
       }
       if (!a.isKo) {
-        const clamped = clampToSquarePt(a.x, a.z, cx, cz, arenaMaxR);
-        a.x = clamped.x;
-        a.z = clamped.z;
+        const rC = Math.hypot(a.x - cx, a.z - cz);
+        if (rC > arenaMaxR) {
+          a.x = cx + ((a.x - cx) / rC) * arenaMaxR;
+          a.z = cz + ((a.z - cz) / rC) * arenaMaxR;
+        }
       }
     }
   }
@@ -1834,7 +1829,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
   const cx = ctx.towerPagoda.position[0];
   const cz = ctx.towerPagoda.position[2];
   const surfY = ctx.towerPagoda.getSurfaceY();
-  const arenaMaxR = 3.4;
+  const arenaMaxR = 3.05;
   const isArenaVisible = ctx.v !== 1 && ctx.cb.isTowerCloseVisible();
 
   // Tick individual duel-slot respawns so each duelist waits briefly then gets a new random level-matched challenger
@@ -1997,6 +1992,12 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
 
     if (pv.hurtT > 0) pv.hurtT = Math.max(0, pv.hurtT - dt);
     if (pv.landT > 0) pv.landT = Math.max(0, pv.landT - dt);
+    const towerHasteCdRate = 1 + ctx.getRuntimeHasteBonus(p.ln, p.hasteT, p.hastePct, p.combatStacks) * 0.35;
+    for (let sIdx = 0; sIdx < 3; sIdx++) {
+      if (p.skCds[sIdx] > 0) {
+        p.skCds[sIdx] = Math.max(0, p.skCds[sIdx] - dt * towerHasteCdRate);
+      }
+    }
     const prevTowerGuardT = p.guardT;
     if (p.guardT > 0) {
       p.guardT = Math.max(0, p.guardT - dt);
@@ -2077,9 +2078,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         pv.vz += (uz * walkSpd - pv.vz) * kv;
         pv.x += pv.vx * dt;
         pv.z += pv.vz * dt;
-        const pWalkClamp = clampToSquarePt(pv.x, pv.z, cx, cz, arenaMaxR);
-        pv.x = pWalkClamp.x;
-        pv.z = pWalkClamp.z;
+        const pFromC = Math.hypot(pv.x - cx, pv.z - cz);
+        if (pFromC > arenaMaxR) {
+          pv.x = cx + ((pv.x - cx) / pFromC) * arenaMaxR;
+          pv.z = cz + ((pv.z - cz) / pFromC) * arenaMaxR;
+        }
         if (Math.hypot(pv.vx, pv.vz) > 0.08) {
           pv.yaw = Math.atan2(pv.vx, pv.vz);
         } else {
@@ -2183,39 +2186,21 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       pv.waitingRespawn = true;
       pv.chargeHold = false;
       pv.chargeT = 0;
-      if (!isManualTower) {
-        pv.pendingCharge = false;
-        pv.chargeSeq = null;
-        pv.chargeStepIdx = 0;
-        pv.pendingSkill = null;
-        pv.pendingSkillIdx = -1;
-        pv.pendingSkillSlot = null;
-        pv.isSkill = false;
-        pv.swt = Math.max(0, pv.swt - dt);
-      }
+      pv.pendingCharge = false;
+      pv.chargeSeq = null;
+      pv.chargeStepIdx = 0;
+      pv.pendingSkill = null;
+      pv.swt = Math.max(0, pv.swt - dt);
       if (p.hp > 0 && p.hp < p.maxHp) {
         p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.015 * dt);
       }
-      if (!isManualTower || ((pv.swt || 0) <= 0 && !pv.chargeSeq && pv.guardT <= 0)) {
-        v.atkMove = {
-          name: `⏳ รอคู่ดวนใหม่ (${Math.max(1, Math.ceil(slotEnemy?.respawnT || 1))}วิ)`,
-          t: 0.4,
-          hv: false,
-        };
-      }
+      v.atkMove = {
+        name: `⏳ รอคู่ดวนใหม่ (${Math.max(1, Math.ceil(slotEnemy?.respawnT || 1))}วิ)`,
+        t: 0.4,
+        hv: false,
+      };
       // Gentle arena-side pacing near duelAnchor while anticipating next opponent (or free manual control)
       if (isManualTower) {
-        const waitSkins = ctx.getSkinState();
-        const wProfWait = getWeaponCombatProfile(d, waitSkins);
-        const animGroupWait = getWeaponAnimGroup(d);
-        const atkSpdRawWait = getDiscipleAttackSpeed(d);
-        const waitHasteMul = 1 / (1 + ctx.getRuntimeHasteBonus(p.ln, p.hasteT, p.hastePct, p.combatStacks));
-        const atkSpdWait = {
-          ...atkSpdRawWait,
-          animScale: atkSpdRawWait.animScale * waitHasteMul,
-          intervalScale: atkSpdRawWait.intervalScale * waitHasteMul,
-        };
-        const waitRangeInfo = getDiscipleAttackRange(d, waitSkins);
         const jMag = Math.hypot(mcTower.moveX, mcTower.moveZ);
         const isSwingingWait = pv.swt > 0.01;
         const isSkillCastWait = !!pv.pendingSkill && isSwingingWait;
@@ -2233,14 +2218,22 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           : isAirborneWait
           ? MANUAL_AIR_SPEED_MUL
           : 1;
-        const walkSpdWait = getManualWalkSpeed(d) * (isSwingingWait ? 1 : swingSlowWait) * guardSlowWait * glideSpeedMul;
+        const walkSpdWait = getManualWalkSpeed(d) * swingSlowWait * guardSlowWait * glideSpeedMul;
+        const tgtVx = dashActive
+          ? mcTower.dashVx * dashSpeedMul
+          : jMag > 0.04
+          ? mcTower.moveX * walkSpdWait
+          : 0;
+        const tgtVz = dashActive
+          ? mcTower.dashVz * dashSpeedMul
+          : jMag > 0.04
+          ? mcTower.moveZ * walkSpdWait
+          : 0;
         if (mcTower.crossLeap) {
           pv.vx = 0;
           pv.vz = 0;
-          mcTower.turnLagT = 0;
         } else {
           if (mcTower.gliding && !dashActive) {
-            mcTower.turnLagT = 0;
             const baseTwSpd = getManualWalkSpeed(d) * swingSlowWait * guardSlowWait;
             const gOut = { vx: pv.vx, vz: pv.vz, yaw: pv.yaw };
             stepManualGlideVelocity(
@@ -2259,47 +2252,25 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
             pv.vx = gOut.vx;
             pv.vz = gOut.vz;
             pv.yaw = gOut.yaw;
-          } else if (dashActive) {
-            mcTower.turnLagT = 0;
-            mcTower.glideBank *= Math.exp(-9 * dt);
-            const kvDash = 1 - Math.exp(-34 * dt);
-            pv.vx += (mcTower.dashVx * dashSpeedMul - pv.vx) * kvDash;
-            pv.vz += (mcTower.dashVz * dashSpeedMul - pv.vz) * kvDash;
           } else {
             mcTower.glideBank *= Math.exp(-9 * dt);
-            const combatPhaseNow = isSwingingWait ? mcTower.combatPhase : 'idle';
-            const inActiveLunge = isSwingingWait && combatPhaseNow === 'active';
-            const isCombatLocked = isSwingingWait && combatPhaseNow !== 'active';
-            const moved = stepWeightedIsometricMovement({
-              vx: pv.vx,
-              vz: pv.vz,
-              inputX: inActiveLunge ? 0 : mcTower.moveX,
-              inputZ: inActiveLunge ? 0 : mcTower.moveZ,
-              maxSpeed: walkSpdWait,
-              isAirborne: isAirborneWait,
-              isCombatLocked,
-              turnLagT: mcTower.turnLagT,
-              dt,
-            });
-            pv.vx = moved.vx;
-            pv.vz = moved.vz;
-            mcTower.turnLagT = moved.turnLagT;
-          }
-          if (dashActive && Math.hypot(pv.vx, pv.vz) > 0.1) {
-            pv.yaw = Math.atan2(pv.vx, pv.vz);
-          } else if (pv.swt > 0.01) {
-            pv.yaw = mcTower.aimYaw ?? pv.yaw;
-          } else if (jMag > 0.06) {
-            pv.yaw = Math.atan2(mcTower.moveX, mcTower.moveZ);
+            const kv = 1 - Math.exp(-(dashActive ? 30 : jMag > 0.04 ? 20 : 24) * dt);
+            pv.vx += (tgtVx - pv.vx) * kv;
+            pv.vz += (tgtVz - pv.vz) * kv;
+            if (jMag > 0.06 || dashActive) {
+              pv.yaw = Math.atan2(pv.vx, pv.vz);
+            }
           }
           pv.x += pv.vx * dt;
           pv.z += pv.vz * dt;
           if (isAirborneWait) {
             ctx.clampManualFlightBounds(pv, pv);
           } else {
-            const clampedWait = clampToSquarePt(pv.x, pv.z, cx, cz, 4.82);
-            pv.x = clampedWait.x;
-            pv.z = clampedWait.z;
+            const pWaitC = Math.hypot(pv.x - cx, pv.z - cz);
+            if (pWaitC > 4.8) {
+              pv.x = cx + ((pv.x - cx) / pWaitC) * 4.8;
+              pv.z = cz + ((pv.z - cz) / pWaitC) * 4.8;
+            }
           }
           if (dashActive && isArenaVisible && !ctx.FAR && Math.random() < dt * 16) {
             ctx.world.fx.jumpSideWind(pv.x, (isAirborneWait ? mcTower.worldY : surfY) + 0.08, pv.z, pv.vx, pv.vz, 0x9ef6ff, 0.46);
@@ -2314,168 +2285,6 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         } else {
           pv.jumpT = 0;
           pv.y += (surfY - pv.y) * Math.min(1, dt * 12);
-        }
-
-        const waitAimYaw = jMag > 0.06 ? Math.atan2(mcTower.moveX, mcTower.moveZ) : pv.yaw;
-        const waitHeroDt = mcTower.hitstopT > 0 && pv.swt > 0 ? 0 : dt;
-        pv.swt = Math.max(0, pv.swt - waitHeroDt);
-        if (pv.swt <= 0 && !pv.chargeSeq) {
-          mcTower.combatPhase = 'idle';
-          mcTower.lateRecoveryCancel = false;
-          pv.phaseSpec = null;
-          pv.lungeDone = false;
-        }
-        const waitBrainEnv: CombatBrainEnv = {
-          fx: ctx.world.fx,
-          sfx: (key, x, z, opts) => ctx.cb.sfx(key, x, z, opts),
-          pop: (x, z, text) => ctx.cb.pop(x, z, text),
-          visible: isArenaVisible,
-          far: Boolean(ctx.FAR),
-        };
-        pv.wFxColor = rig.wFxColor;
-        pv.sectCombatHoldT = rig.sectCombatHoldT;
-        pv.guardT = p.guardT;
-        pv.guardDur = p.guardDur;
-        pv.guardCd = p.guardCd;
-        pv.guardCdMax = p.guardCdMax;
-        stepManualCombatBrain({
-          dt,
-          actor: pv,
-          v,
-          d,
-          mc: mcTower,
-          vsIdx: pv.vsIdx,
-          posX: pv.x,
-          surfaceY: surfY,
-          posZ: pv.z,
-          yaw: rig.grp.rotation.y,
-          aimTargetYaw: waitAimYaw,
-          wProf: wProfWait,
-          atkSpd: atkSpdWait,
-          defProf: ctx.getDiscipleDefenseProfile(d),
-          skCds: p.skCds,
-          env: waitBrainEnv,
-          isAirborne: isAirborneWait,
-          allowJumpHop: false,
-          allowGuardPulse: false,
-          syncGuardTargets: [p],
-          onChargeConsumed: () => {
-            p.chargeCur = 0;
-          },
-        });
-        rig.sectCombatHoldT = pv.sectCombatHoldT ?? rig.sectCombatHoldT;
-        if (pv.swt > 0) {
-          const ppWait = 1 - pv.swt / Math.max(0.08, pv.swD);
-          const pvWaitStep = pv.pendingCharge && pv.chargeSeq ? pv.chargeSeq[pv.chargeStepIdx ?? 0] : undefined;
-          const pvWaitChoreo = pvWaitStep ? pvWaitStep.choreo : wProfWait.specialAttack.choreo;
-          const hitAtWait =
-            pv.phaseSpec?.hitAt ??
-            hitPeakOf(pv.combo, animGroupWait, d.ln, pv.pendingSkill?.slot, !!pv.pendingCharge, pvWaitChoreo);
-          const activeEndAtWait = pv.phaseSpec?.activeEndAt ?? Math.min(0.9, hitAtWait + 0.16);
-          const phaseNowWait = evalCombatPhaseFromProgress(ppWait, hitAtWait, activeEndAtWait);
-          mcTower.combatPhase = phaseNowWait;
-          mcTower.lateRecoveryCancel =
-            phaseNowWait === 'recovery' &&
-            (ppWait - activeEndAtWait) / Math.max(0.01, 1 - activeEndAtWait) >=
-              COMBAT_PHYSICS_CONFIG.LATE_RECOVERY_DASH_CANCEL_FRAC;
-          if (phaseNowWait === 'active' && !pv.lungeDone) {
-            pv.lungeDone = true;
-            const yawLungeWait = mcTower.aimYaw ?? pv.yaw;
-            const lungeSpdWait = (pv.phaseSpec?.lungeSpeed ?? 2.35) * (isAirborneWait ? 0.55 : 1);
-            pv.vx = Math.sin(yawLungeWait) * lungeSpdWait;
-            pv.vz = Math.cos(yawLungeWait) * lungeSpdWait;
-          }
-          if (ppWait >= hitAtWait && !pv.drawn) {
-            pv.drawn = 1;
-            const catPerkWait = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
-            const activeSkillWait = pv.pendingSkill || null;
-            const isChargeFinisherWait = !!(
-              pv.pendingCharge &&
-              (!pv.chargeSeq || (pv.chargeStepIdx ?? 0) >= pv.chargeSeq.length - 1)
-            );
-            const chargedSpecWait = pv.pendingCharge
-              ? { ...wProfWait.specialAttack, choreo: pvWaitChoreo }
-              : null;
-            if (pv.pendingCharge) {
-              if (!pv.chargeSeq) {
-                pv.chg = 0;
-                pv.pendingCharge = false;
-              }
-            } else if (!activeSkillWait) {
-              pv.chg = Math.min(atkSpdWait.chargeStacks, pv.chg + 1);
-              if (pv.chg >= atkSpdWait.chargeStacks && isArenaVisible && !ctx.FAR) {
-                ctx.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.56, pitch: 1.24 });
-                ctx.cb.pop(pv.x, pv.z, `🔮 สแตกครบ (${pv.chg}/${atkSpdWait.chargeStacks})`);
-              }
-            }
-            p.chargeCur = pv.chg;
-            const utilWait = activeSkillWait || (isChargeFinisherWait ? chargedSpecWait : null);
-            if (utilWait) {
-              if (utilWait.selfHealPct) {
-                const actual = Math.min(Math.max(0, p.maxHp - p.hp), p.maxHp * utilWait.selfHealPct * catPerkWait.healMul);
-                p.hp += actual;
-                p.healDone += actual;
-                if (actual > 0) ctx.addCombatHeal(d, actual);
-              }
-              if (utilWait.teamHealPct) {
-                const actual = Math.min(Math.max(0, p.maxHp - p.hp), p.maxHp * utilWait.teamHealPct * catPerkWait.healMul);
-                p.hp += actual;
-                p.healDone += actual;
-                if (actual > 0) ctx.addCombatHeal(d, actual);
-              }
-              if (utilWait.shieldSec) p.shieldT = Math.max(p.shieldT, utilWait.shieldSec);
-              if (utilWait.teamAtkBuffSec) p.teamAtkBuffT = Math.max(p.teamAtkBuffT, utilWait.teamAtkBuffSec);
-              if (activeSkillWait) {
-                if (activeSkillWait.regenPct && activeSkillWait.regenSec) {
-                  p.regenT = Math.max(p.regenT || 0, activeSkillWait.regenSec);
-                  p.regenPerSec = Math.max(p.regenPerSec || 0, p.maxHp * activeSkillWait.regenPct * catPerkWait.healMul);
-                }
-                if (activeSkillWait.dodgeBonusPct && activeSkillWait.dodgeBonusSec) {
-                  p.dodgeBuffT = Math.max(p.dodgeBuffT || 0, activeSkillWait.dodgeBonusSec);
-                  p.dodgeBuffPct = Math.max(p.dodgeBuffPct || 0, activeSkillWait.dodgeBonusPct);
-                }
-                if (activeSkillWait.reflectPct && activeSkillWait.reflectSec) {
-                  p.reflectT = Math.max(p.reflectT || 0, activeSkillWait.reflectSec);
-                  p.reflectPct = Math.max(p.reflectPct || 0, activeSkillWait.reflectPct);
-                }
-                if (activeSkillWait.berserkImmuneSec) {
-                  p.berserkImmuneT = Math.max(p.berserkImmuneT || 0, activeSkillWait.berserkImmuneSec);
-                }
-                if (activeSkillWait.turretOverdriveSec) {
-                  p.turretOverdriveT = Math.max(p.turretOverdriveT || 0, activeSkillWait.turretOverdriveSec);
-                  p.turretFireCd = 0.05;
-                }
-                if (activeSkillWait.cdRefundAllPct) {
-                  for (let si = 0; si < 3; si++) {
-                    if (p.skCds[si] > 0) p.skCds[si] = Math.max(0, p.skCds[si] * (1 - activeSkillWait.cdRefundAllPct));
-                  }
-                }
-                if (activeSkillWait.transformSec) {
-                  p.hulkFormT = Math.max(p.hulkFormT || 0, activeSkillWait.transformSec);
-                  p.hulkScale = activeSkillWait.transformScale || 1.52;
-                  v.hulkFormT = p.hulkFormT;
-                  v.hulkScale = p.hulkScale;
-                  if (isArenaVisible && !ctx.FAR) {
-                    ctx.cb.pop(pv.x, pv.z, '💚 แปลงร่างยักษ์มรกต!');
-                    ctx.world.fx.statusProcFx('hulkTransform', pv.x, surfY + 0.5, pv.z, 1.15);
-                    ctx.cb.sfx('proc_hulk', pv.x, pv.z, { vol: 0.92 });
-                  }
-                }
-              }
-            }
-            const fxColWait = p.ln >= 0 && LN[p.ln] ? LN[p.ln].c : 0xffdf80;
-            const ringRWait = activeSkillWait || chargedSpecWait ? waitRangeInfo.chargedRange : waitRangeInfo.effectiveRange;
-            const missDistWait = waitRangeInfo.isRanged ? 1.45 : Math.max(0.45, ringRWait * 0.62);
-            const fxTxWait = pv.x + Math.sin(pv.yaw) * missDistWait;
-            const fxTzWait = pv.z + Math.cos(pv.yaw) * missDistWait;
-            if (isArenaVisible) {
-              if (chargedSpecWait) {
-                ctx.emitChargedWeaponFx(d, rig, pv.x, pv.y, pv.z, fxTxWait, surfY, fxTzWait, pv.yaw, chargedSpecWait, true, true);
-              } else {
-                ctx.emitCombatFx(d, rig, pv.x, pv.y, pv.z, fxTxWait, surfY, fxTzWait, pv.yaw, pv.combo, fxColWait, activeSkillWait, true, true);
-              }
-            }
-          }
         }
       } else {
         const paceYaw = Math.atan2(cx - duelAnchorX, cz - duelAnchorZ);
@@ -2508,17 +2317,6 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           pv.y += (surfY - pv.y) * Math.min(1, dt * 10);
         }
       }
-      rig.chg = pv.chg;
-      rig.chargeHold = pv.chargeHold;
-      rig.chargeT = pv.chargeT;
-      rig.chargeDur = pv.chargeDur;
-      rig.pendingCharge = pv.pendingCharge;
-      rig.chargeSeq = pv.chargeSeq;
-      rig.chargeStepIdx = pv.chargeStepIdx;
-      rig.pendingSkill = pv.pendingSkill;
-      rig.pendingSkillIdx = pv.pendingSkillIdx;
-      rig.pendingSkillSlot = pv.pendingSkillSlot;
-      rig.isSkill = pv.isSkill;
       rig.guardT = pv.guardT;
       rig.guardDur = pv.guardDur;
       rig.guardCd = pv.guardCd;
@@ -2528,9 +2326,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       rig.dodgeDur = pv.dodgeDur;
       rig.dodgeDir = pv.dodgeDir;
       rig.swt = pv.swt;
-      rig.swD = pv.swD;
-      rig.cd = pv.cd;
-      rig.combo = pv.combo;
+      rig.chargeHold = false;
       syncTowerMemberToDiscipleHelper(ctx, p);
       continue;
     }
@@ -2605,7 +2401,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
     };
     const moveMul = getDiscipleMoveSpeed(d).totalMul;
     const isRanged = wProf.isRanged;
-    const baseRange = getSharedCombatOrbitRadius(wProf, primaryEnemy.isBoss);
+    const baseRange = primaryEnemy.isBoss ? wProf.rangeBoss : wProf.rangeMinion;
     const inEntryStandoff = (pv.entryWaitT || 0) > 0;
     const inComboBurst =
       pv.swt > 0 || pv.readyT > 0 || pv.chargeHold || (!!pv.ch && pv.ci > 0 && pv.ci < pv.ch.length);
@@ -2703,9 +2499,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         if (isAirborne) {
           ctx.clampManualFlightBounds(pv, pv);
         } else {
-          const clampedManual = clampToSquarePt(pv.x, pv.z, cx, cz, 4.82);
-          pv.x = clampedManual.x;
-          pv.z = clampedManual.z;
+          const pFromC = Math.hypot(pv.x - cx, pv.z - cz);
+          if (pFromC > 4.8) {
+            pv.x = cx + ((pv.x - cx) / pFromC) * 4.8;
+            pv.z = cz + ((pv.z - cz) / pFromC) * 4.8;
+          }
         }
       }
       if (isAirborne) {
@@ -2736,7 +2534,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
 
       if (pv.jumpT <= 0) {
         pv.jumpCd -= dt;
-        const enemyClose = Math.hypot(pv.x - targetEv.x, pv.z - targetEv.z) < wProf.comfortDist * SHARED_COMBAT_DIST.CROWD_JUMP_FACTOR;
+        const enemyClose = Math.hypot(pv.x - targetEv.x, pv.z - targetEv.z) < Math.min(1.15, wProf.comfortDist * 0.85);
         if (!inEntryStandoff && pv.jumpCd <= 0 && !pv.chargeHold && pv.swt <= 0 && pv.readyT <= 0 && (enemyClose || !inComboBurst)) {
           pv.jumpCd = p.ln === 0 || p.ln === 4 || p.ln === 8 || p.ln === 10 || p.ln === 11 ? rnd(4.0, 6.5) : rnd(5.2, 8.2);
           pv.strafeDir = -(pv.strafeDir || 1);
@@ -2753,7 +2551,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       }
 
       const radPulse = !holdFooting ? Math.sin(ctx.frTime * 1.15 + pi * 1.8) * (isRanged ? 0.1 : 0.07) : 0;
-      const combatR = getSharedEffectiveOrbitRadius(baseRange, radPulse, primaryEnemy.isBoss, arenaMaxR - 0.32);
+      const combatR = Math.max(primaryEnemy.isBoss ? 0.9 : 0.62, Math.min(arenaMaxR - 0.32, baseRange + radPulse));
       let gx = targetEv.x + Math.cos(pv.flankA) * combatR;
       let gz = targetEv.z + Math.sin(pv.flankA) * combatR;
 
@@ -2771,7 +2569,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         const edx = pv.x - evC.x;
         const edz = pv.z - evC.z;
         const edist = Math.hypot(edx, edz);
-        const minC = wProf.comfortDist;
+        const minC = Math.min(1.1, wProf.comfortDist);
         if (edist > 1e-4 && edist < minC) {
           const push = (minC - edist) * 1.05;
           gx += (edx / edist) * push;
@@ -2779,9 +2577,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         }
       }
 
-      const gClamped = clampToSquarePt(gx, gz, cx, cz, arenaMaxR);
-      gx = gClamped.x;
-      gz = gClamped.z;
+      const gFromC = Math.hypot(gx - cx, gz - cz);
+      if (gFromC > arenaMaxR) {
+        gx = cx + ((gx - cx) / gFromC) * arenaMaxR;
+        gz = cz + ((gz - cz) / gFromC) * arenaMaxR;
+      }
 
       const dx = gx - pv.x;
       const dz = gz - pv.z;
@@ -2798,8 +2598,8 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           const pdx = pv.x - peer.x;
           const pdz = pv.z - peer.z;
           const pd = Math.hypot(pdx, pdz);
-          if (pd > 1e-4 && pd < SHARED_COMBAT_DIST.PEER_SEP_MIN) {
-            const w = ((SHARED_COMBAT_DIST.PEER_SEP_MIN - pd) / SHARED_COMBAT_DIST.PEER_SEP_MIN) * 0.95;
+          if (pd > 1e-4 && pd < 0.45) {
+            const w = ((0.45 - pd) / 0.45) * 0.95;
             ux += (pdx / pd) * w;
             uz += (pdz / pd) * w;
           }
@@ -2827,9 +2627,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         }
       }
 
-      const pClamped = clampToSquarePt(pv.x, pv.z, cx, cz, arenaMaxR);
-      pv.x = pClamped.x;
-      pv.z = pClamped.z;
+      const pFromC = Math.hypot(pv.x - cx, pv.z - cz);
+      if (pFromC > arenaMaxR) {
+        pv.x = cx + ((pv.x - cx) / pFromC) * arenaMaxR;
+        pv.z = cz + ((pv.z - cz) / pFromC) * arenaMaxR;
+      }
 
       if (pv.jumpT > 0) {
         pv.jumpT = Math.max(0, pv.jumpT - dt);
@@ -2848,8 +2650,8 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
     const aimYaw = Math.atan2(targetEv.x - pv.x, targetEv.z - pv.z);
     const distToEnemy = Math.hypot(targetEv.x - pv.x, targetEv.z - pv.z);
     const towerOrbitReach = Math.min(arenaMaxR - 0.1, baseRange);
-    const inStrikeReach = isManualTower || !moving || distToEnemy <= getSharedEngageReach(towerOrbitReach);
-    const towerAimAssistMax = getSharedAimAssistRange(rangeInfoTower);
+    const inStrikeReach = isManualTower || !moving || distToEnemy <= towerOrbitReach + 0.78;
+    const towerAimAssistMax = Math.max(rangeInfoTower.chargedRange + 0.65, 2.5);
     pv.tx = targetEv.x;
     pv.tz = targetEv.z;
     if (isManualTower) {
@@ -2924,11 +2726,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           p.chargeCur = 0;
         },
       });
-    } else if (inStrikeReach || pv.chargeHold || !!pv.chargeSeq || p.guardT > 0) {
+    } else if (inStrikeReach) {
       if (!inEntryStandoff && primaryEnemy.hp > 0) {
         ctx.addCombatTime(d, dt);
       }
-      if (inStrikeReach && pv.needReady && !pv.chargeHold && !pv.chargeSeq && p.guardT <= 0) {
+      if (pv.needReady) {
         pv.readyT = rnd(0.22, 0.44);
         pv.needReady = 0;
       }
@@ -2977,12 +2779,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
             enemyCount: 1,
             targetHpPct: primaryEnemy.maxHp > 0 ? primaryEnemy.hp / primaryEnemy.maxHp : 1,
           });
-          return activeSkill
-            ? {
-                skill: activeSkill,
-                slotIdx: activeSkill.slot === 'ult' ? 2 : activeSkill.slot === 's2' ? 1 : 0,
-              }
-            : null;
+          return activeSkill ? { skill: activeSkill, slotIdx: -1 } : null;
         },
         onChargeChannelTick: (pChg) => {
           ctx.emitChargeChannelFx(d, rig, pv.x, pv.y, pv.z, pChg, true);
@@ -3186,11 +2983,9 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         const aoeRatio = 1;
         const targets = [primaryEnemy];
 
-        const strikeMaxReachTower = getSharedStrikeMaxReach(
-          rangeInfoTower,
-          !!(activeSkill || chargedSpec),
-          primaryEnemy.isBoss
-        );
+        const strikeMaxReachTower =
+          (activeSkill || chargedSpec ? rangeInfoTower.chargedRange : rangeInfoTower.effectiveRange) +
+          (primaryEnemy.isBoss ? rangeInfoTower.bossBonus : 0.12);
         const towerHitInReach = !isManualTower || distToEnemy <= strikeMaxReachTower;
 
         const fxCol = p.ln >= 0 && LN[p.ln] ? LN[p.ln].c : 0xffdf80;
@@ -3428,9 +3223,6 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
     rig.chargeSeq = pv.chargeSeq;
     rig.chargeStepIdx = pv.chargeStepIdx;
     rig.pendingSkill = pv.pendingSkill;
-    rig.pendingSkillIdx = pv.pendingSkillIdx;
-    rig.pendingSkillSlot = pv.pendingSkillSlot;
-    rig.isSkill = pv.isSkill;
     rig.swt = pv.swt;
     rig.swD = pv.swD;
     rig.cd = pv.cd;
@@ -3633,9 +3425,11 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           ev.z += ev.vz * dt;
         }
       }
-      const eClamped = clampToSquarePt(ev.x, ev.z, cx, cz, arenaMaxR);
-      ev.x = eClamped.x;
-      ev.z = eClamped.z;
+      const eFromC = Math.hypot(ev.x - cx, ev.z - cz);
+      if (eFromC > arenaMaxR) {
+        ev.x = cx + ((ev.x - cx) / eFromC) * arenaMaxR;
+        ev.z = cz + ((ev.z - cz) / eFromC) * arenaMaxR;
+      }
       if (ev.swt <= 0) {
         ev.yaw = Math.atan2(edx, edz);
       }

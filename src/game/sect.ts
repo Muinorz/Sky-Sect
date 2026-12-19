@@ -146,14 +146,6 @@ import {
   type RaidMinionTierMeta,
 } from './sectCombatHelpers';
 import {
-  COMBAT_BRAIN_TUNING,
-  SHARED_COMBAT_DIST,
-  computeSkillCooldown,
-  getSharedAimAssistRange,
-  getSharedCombatOrbitRadius,
-  getSharedEffectiveOrbitRadius,
-  getSharedEngageReach,
-  getSharedStrikeMaxReach,
   getSkillDurationMul,
   stepAiCombatBrain,
   stepManualCombatBrain,
@@ -420,6 +412,7 @@ export interface SectCallbacks {
   onDetachAbyssDisciple?: (vsIdx: number) => void;
   onManualWarpToAbyss?: (vsIdx: number) => { ok: boolean; msg?: string };
   onRescueAbyssHero?: (vsIdx: number, x: number, z: number) => void;
+  getAbyssHeroVel?: (vsIdx: number) => { vx: number; vz: number } | null;
 }
 
 export class SectSystem {
@@ -6752,7 +6745,7 @@ export class SectSystem {
     };
 
     const arenaB = candidateArenas[0];
-    if (candidateArenas.length && (d.ln === 5 || d.rt?.workMode === 'train' || Math.random() < 0.86)) {
+    if (candidateArenas.length && (d.ln === 5 || d.rt?.workMode === 'train' || Math.random() < 0.92)) {
       for (const b of candidateArenas) {
         if (countTraineesAt(b) >= 3 && candidateArenas.some((alt) => countTraineesAt(alt) < 2)) continue;
         const chosen = pickTrainSlot(b);
@@ -6876,7 +6869,7 @@ export class SectSystem {
         z: q.z,
         t: 0,
         d: 999,
-        to: 12,
+        to: 6,
         p: q.p,
         hubX: q.hubX,
         hubZ: q.hubZ,
@@ -6990,7 +6983,7 @@ export class SectSystem {
               v.tr = null;
               v.zt = null;
               v.zp = null;
-              v.postCombatPauseT = Math.max(v.postCombatPauseT || 0, 1.85);
+              v.postCombatPauseT = Math.max(v.postCombatPauseT || 0, 0.35);
               v.st = 0;
               v._arrived = true;
             }
@@ -8311,7 +8304,7 @@ export class SectSystem {
           v.tr = null;
           v.zt = null;
           v.zp = null;
-          v.postCombatPauseT = 1.85;
+          v.postCombatPauseT = 0.35;
           v.st = 0;
           v._arrived = true;
           if (d.rt) d.rt.dst = null;
@@ -10376,8 +10369,8 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
-  private getRuntimeHasteBonus(_ln: number, _hasteT?: number, _hastePct?: number, _combatStacks?: number): number {
-    return 0;
+  private getRuntimeHasteBonus(_ln: number, hasteT?: number, hastePct?: number, _combatStacks?: number): number {
+    return (hasteT || 0) > 0 ? Math.max(0, hastePct || 0) : 0;
   }
 
   private getCombatStackBonuses(ln: number, combatStacks?: number): { crit: number; armorPen: number } {
@@ -11929,7 +11922,9 @@ export class SectSystem {
           if (!jv) return { vx: 0, vz: 0 };
           if (jv.sx?.st === 'tower' && !jv.towerOnSect && jPv) return { vx: jPv.vx, vz: jPv.vz };
           if (jv.sx?.st === 'raid' && jv.av2) return { vx: jv.av2.rvx || 0, vz: jv.av2.rvz || 0 };
-          if (jv.sx?.st === 'abyss') return { vx: 0, vz: 0 };
+          if (jv.sx?.st === 'abyss') {
+            return this.cb.getAbyssHeroVel?.(mcStep.vsIdx ?? -1) ?? { vx: 0, vz: 0 };
+          }
           return { vx: jv.vx || 0, vz: jv.vz || 0 };
         };
         const airborne = mcStep.jumpY > 0 || mcStep.jumpVy > 0 || mcStep.jumpT > 0;
@@ -12191,24 +12186,16 @@ export class SectSystem {
       }
       if (mcStep.sectSwingT > 0) mcStep.sectSwingT = Math.max(0, mcStep.sectSwingT - dt);
     }
-    for (let vIdx = 0; vIdx < this.world.vs.length; vIdx++) {
-      const v = this.world.vs[vIdx];
+    for (const v of this.world.vs) {
       if (!pz) {
         if (v.atkMove) {
           v.atkMove.t -= dt;
           if (v.atkMove.t <= 0) v.atkMove = null;
         }
-        if (v.skCds) {
-          const twP = v.sx?.st === 'tower' ? this.towerRun.party.find((m) => m.vsIdx === vIdx) : undefined;
+        if (v.skCds && !(v.sx?.st === 'tower' && !v.towerOnSect)) {
           const hasteCdRate =
             1 +
-            this.getRuntimeHasteBonus(
-              twP?.ln ?? v.sx?.ln ?? -1,
-              twP ? twP.hasteT : v.hasteT,
-              twP ? twP.hastePct : v.hastePct,
-              twP ? twP.combatStacks : v.combatStacks
-            ) *
-              0.35;
+            this.getRuntimeHasteBonus(v.sx?.ln ?? -1, v.hasteT, v.hastePct, v.combatStacks) * 0.35;
           for (let si = 0; si < 3; si++) {
             if (v.skCds[si] > 0) v.skCds[si] = Math.max(0, v.skCds[si] - dt * hasteCdRate);
           }
@@ -12216,17 +12203,10 @@ export class SectSystem {
         if (v.sx?.st !== 'tower') {
           const prevGuardT = v.guardT || 0;
           if (v.av2) {
-            const curGuardT = Math.max(v.guardT || 0, v.av2.guardT || 0);
-            const curGuardCd = Math.max(v.guardCd || 0, v.av2.guardCd || 0);
-            if (curGuardT > 0) {
-              v.av2.guardT = Math.max(0, curGuardT - dt);
-              v.av2.guardCd = curGuardCd;
-            } else if (curGuardCd > 0) {
-              v.av2.guardT = 0;
-              v.av2.guardCd = Math.max(0, curGuardCd - dt);
-            } else {
-              v.av2.guardT = 0;
-              v.av2.guardCd = 0;
+            if ((v.av2.guardT || 0) > 0) {
+              v.av2.guardT = Math.max(0, (v.av2.guardT || 0) - dt);
+            } else if ((v.av2.guardCd || 0) > 0) {
+              v.av2.guardCd = Math.max(0, (v.av2.guardCd || 0) - dt);
             }
             if ((v.av2.guardDeflectT || 0) > 0) v.av2.guardDeflectT = Math.max(0, (v.av2.guardDeflectT || 0) - dt);
             if ((v.av2.dodgeT || 0) > 0) v.av2.dodgeT = Math.max(0, (v.av2.dodgeT || 0) - dt);
@@ -13477,7 +13457,7 @@ export class SectSystem {
               d.rt = { ph: 3, t: 0, w: 0, cam: 0 };
             }
           } else if (jr.destSt === 'home') {
-            v.postCombatPauseT = 1.75;
+            v.postCombatPauseT = 0.35;
           }
           v.ps = {
             a0: 0,
@@ -13508,18 +13488,9 @@ export class SectSystem {
         continue;
       }
       const mhp = this.maxHpOf(d);
-      if (d.st === 'abyss' && v.hold && (v.drop || 0) <= 0) {
-        const homeIdx = this.world.vs.indexOf(v);
-        const mcAbyss = this.world.manualControl;
-        if (mcAbyss.active && mcAbyss.vsIdx === homeIdx && mcAbyss.warpCast) {
-          this.world.fx.cancelUltimateAura(`u:${homeIdx}`);
-          this.world.fx.cancelGuardBarrier(`g:${homeIdx}`);
-          v.m.visible = false;
-          this.stepManualWarpPose(v, d, a, dt, k, homeIdx, this.v === 3 && !this.FAR, mcAbyss.warpCast);
-        }
-        continue;
-      }
-      if ((d.st !== 'raid' && !(d.st === 'tower' && !v.towerOnSect)) || !v.hold || (v.drop || 0) > 0) {
+      // Abyss Runtime owns all deployed Abyss disciples (manual inputs, rigs, auras, and barriers).
+      if (d.st === 'abyss' && v.hold) continue;
+      if ((d.st !== 'raid' && d.st !== 'abyss' && !(d.st === 'tower' && !v.towerOnSect)) || !v.hold || (v.drop || 0) > 0) {
         const homeIdx = this.world.vs.indexOf(v);
         const mcSect = this.world.manualControl;
         const manualWakeSect =
@@ -13599,11 +13570,21 @@ export class SectSystem {
             const heroCombatDt = sectInHitstop ? 0 : dt;
             a.swt = Math.max(0, (a.swt || 0) - heroCombatDt);
             a.cd = Math.max(0, (a.cd || 0) - heroCombatDt);
+            if ((a.jumpT || 0) > 0) {
+              a.jumpT = Math.max(0, (a.jumpT || 0) - dt);
+              if (a.jumpT <= 0) {
+                a.jumpDur = 0;
+                a.jumpH = 0;
+              }
+            }
             if ((a.swt || 0) <= 0 && !a.chargeSeq && !a.sectWorkActive) {
               mcSect.combatPhase = 'idle';
               mcSect.lateRecoveryCancel = false;
               a.phaseSpec = null;
               a.lungeDone = false;
+              a.pendingSkill = null;
+              a.pendingCharge = false;
+              a.drawn = 0;
             }
             if ((a.swt || 0) <= 0 && (a.guardT || 0) <= 0 && !a.chargeSeq) {
               a.sectCombatHoldT = Math.max(0, (a.sectCombatHoldT || 0) - dt);
@@ -13624,25 +13605,15 @@ export class SectSystem {
               this.clearManualSectWork(a);
             }
 
-            const canCancelSectBasic =
-              (a.swt || 0) > 0 && !a.isSkill && !a.pendingSkill && !a.pendingCharge && !a.chargeSeq;
-
             if (
+              !a.sectWorkActive &&
               !v.carry &&
               mcSect.reqGuardT > 0 &&
               (a.guardT || 0) <= 0 &&
-              (a.guardCd || 0) <= 0.05 &&
-              ((a.swt || 0) <= 0 || canCancelSectBasic) &&
+              (a.guardCd || 0) <= 0 &&
+              (a.swt || 0) <= 0 &&
               !a.chargeSeq
             ) {
-              if (canCancelSectBasic) {
-                a.swt = 0;
-                a.cd = 0;
-                a.phaseSpec = null;
-                a.lungeDone = false;
-                mcSect.combatPhase = 'idle';
-                mcSect.lateRecoveryCancel = false;
-              }
               clearManualBuffer(mcSect);
               this.clearManualSectWork(a);
               a.sectCombatHoldT = 3.0;
@@ -13677,10 +13648,7 @@ export class SectSystem {
                 a.chargeStepIdx = nextIdx;
                 a.combo = step.moveId;
                 a.pendingSkill = null;
-                a.pendingSkillIdx = -1;
-                a.pendingSkillSlot = null;
                 a.pendingCharge = true;
-                a.isSkill = false;
                 this.clearManualSectWork(a);
                 a.sectCombatHoldT = 3.0;
                 a.swD = a.swt = phaseSpec.totalDur;
@@ -13704,19 +13672,14 @@ export class SectSystem {
                 mcSect.lateRecoveryCancel = false;
                 a.phaseSpec = null;
               }
-            } else if (
-              !v.carry &&
-              mcSect.reqSkillT > 0 &&
-              ((a.swt || 0) <= 0 || canCancelSectBasic) &&
-              !a.chargeSeq
-            ) {
+            } else if (!a.sectWorkActive && !v.carry && mcSect.reqSkillT > 0 && (a.swt || 0) <= 0 && !a.chargeSeq) {
               const skillSlotIdx = mcSect.reqSkillIdx;
+              clearManualBuffer(mcSect);
               const kit = d.ln >= 0 ? LINEAGE_KITS[d.ln] : null;
               const sk = kit?.actives[skillSlotIdx];
               const cds = (v.skCds ||= [0, 0, 0]);
               if (sk && d.ln >= 0 && d.lv >= sk.unlockLv && (cds[skillSlotIdx] || 0) <= 0.05) {
-                clearManualBuffer(mcSect);
-                cds[skillSlotIdx] = computeSkillCooldown(sk, atkSpdM.skillCdScale);
+                cds[skillSlotIdx] = sk.cd * Math.max(0.52, Math.min(1.25, atkSpdM.skillCdScale));
                 const phaseSpec = resolveAttackPhaseSpec(
                   sk.moveId,
                   sk.slot,
@@ -13726,10 +13689,7 @@ export class SectSystem {
                 );
                 a.combo = sk.moveId;
                 a.pendingSkill = sk;
-                a.pendingSkillIdx = skillSlotIdx;
-                a.pendingSkillSlot = sk.slot;
                 a.pendingCharge = false;
-                a.isSkill = true;
                 this.clearManualSectWork(a);
                 a.sectCombatHoldT = 3.0;
                 a.swD = a.swt = phaseSpec.totalDur;
@@ -13768,12 +13728,6 @@ export class SectSystem {
                     );
                     this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.72, pitch: 1.08 });
                   }
-                }
-              } else if (!sk || d.ln < 0 || d.lv < sk.unlockLv) {
-                mcSect.reqSkillT = 0;
-                if (mcSect.bufferedAction === 'skill') {
-                  mcSect.bufferedAction = null;
-                  mcSect.bufferedSkillIdx = -1;
                 }
               }
             } else if (
@@ -14298,11 +14252,8 @@ export class SectSystem {
                   a.pendingCharge = false;
                 }
                 const yawHit = mcSect.aimYaw ?? v.m.rotation.y;
-                const sectStrikeReach = getSharedStrikeMaxReach(
-                  rangeInfoM,
-                  !!(a.pendingCharge || a.pendingSkill),
-                  false
-                );
+                const sectStrikeReach =
+                  (a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange) + 0.35;
                 const hitDummy = dummyDist <= sectStrikeReach && nearDummy ? nearDummy : null;
                 if (hitDummy?.in?.userData) hitDummy.in.userData.hit = 0.28;
                 const sectRingR = a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange;
@@ -14327,55 +14278,13 @@ export class SectSystem {
                     }
                   }
                 }
-                if (a.pendingSkill) {
-                  const skM = a.pendingSkill;
-                  const catPM = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
-                  if (skM.selfHealPct) {
-                    const gain = mhp * skM.selfHealPct * catPM.healMul;
-                    d.hp = Math.min(mhp, d.hp + gain);
-                    if (renderSectRig && gain >= 1) this.cb.pop(pm.x, pm.z, `💚+${Math.round(gain)}`);
-                  }
-                  if (skM.teamHealPct) {
-                    const gain = mhp * skM.teamHealPct * catPM.healMul;
-                    d.hp = Math.min(mhp, d.hp + gain);
-                    if (renderSectRig && gain >= 1) this.cb.pop(pm.x, pm.z, `💚+${Math.round(gain)}`);
-                  }
-                  if (skM.shieldSec) v.shieldT = Math.max(v.shieldT || 0, skM.shieldSec);
-                  if (skM.teamAtkBuffSec) v.teamAtkBuffT = Math.max(v.teamAtkBuffT || 0, skM.teamAtkBuffSec);
-                  if (skM.regenPct && skM.regenSec) {
-                    v.regenT = Math.max(v.regenT || 0, skM.regenSec);
-                    v.regenPerSec = Math.max(v.regenPerSec || 0, mhp * skM.regenPct * catPM.healMul);
-                  }
-                  if (skM.hastePct && skM.hasteSec) {
-                    v.hasteT = Math.max(v.hasteT || 0, skM.hasteSec);
-                    v.hastePct = Math.max(v.hastePct || 0, skM.hastePct);
-                  }
-                  if (skM.dodgeBonusPct && skM.dodgeBonusSec) {
-                    v.dodgeBuffT = Math.max(v.dodgeBuffT || 0, skM.dodgeBonusSec);
-                    v.dodgeBuffPct = Math.max(v.dodgeBuffPct || 0, skM.dodgeBonusPct);
-                  }
-                  if (skM.reflectPct && skM.reflectSec) {
-                    v.reflectT = Math.max(v.reflectT || 0, skM.reflectSec);
-                    v.reflectPct = Math.max(v.reflectPct || 0, skM.reflectPct);
-                  }
-                  if (skM.berserkImmuneSec) v.berserkImmuneT = Math.max(v.berserkImmuneT || 0, skM.berserkImmuneSec);
-                  if (skM.turretOverdriveSec) {
-                    v.turretOverdriveT = Math.max(v.turretOverdriveT || 0, skM.turretOverdriveSec);
-                    v.turretFireCd = 0.05;
-                  }
-                  if (skM.cdRefundAllPct && v.skCds) {
-                    for (let si = 0; si < 3; si++) {
-                      if (v.skCds[si] > 0) v.skCds[si] = Math.max(0, v.skCds[si] * (1 - skM.cdRefundAllPct));
-                    }
-                  }
-                  if (skM.transformSec) {
-                    v.hulkFormT = Math.max(v.hulkFormT || 0, skM.transformSec);
-                    v.hulkScale = skM.transformScale || 1.52;
-                    if (renderSectRig) {
-                      this.cb.pop(pm.x, pm.z, '💚 แปลงร่างยักษ์มรกต!');
-                      this.world.fx.statusProcFx('hulkTransform', pm.x, pm.y + 0.5, pm.z, 1.12);
-                      this.cb.sfx('proc_hulk', pm.x, pm.z, { vol: 0.9 });
-                    }
+                if (a.pendingSkill?.transformSec) {
+                  v.hulkFormT = Math.max(v.hulkFormT || 0, a.pendingSkill.transformSec);
+                  v.hulkScale = a.pendingSkill.transformScale || 1.52;
+                  if (renderSectRig) {
+                    this.cb.pop(pm.x, pm.z, '💚 แปลงร่างยักษ์มรกต!');
+                    this.world.fx.statusProcFx('hulkTransform', pm.x, pm.y + 0.5, pm.z, 1.12);
+                    this.cb.sfx('proc_hulk', pm.x, pm.z, { vol: 0.9 });
                   }
                 }
                 if (hitDummy) {
@@ -14425,8 +14334,32 @@ export class SectSystem {
                 ? (a.chargeSeq[a.chargeStepIdx ?? 0] as ChargedComboStep | undefined)
                 : undefined;
             const sectSurf = this.resolveManualSurfaceAt(pm.x, pm.z);
-            const sectAirH = sectSurf && sectSurf.kind !== 'raid_locked' ? Math.max(0, pm.y - sectSurf.y) : null;
+            const sectUltJumpY =
+              (a.jumpT || 0) > 0 && mcSect.jumpT <= 0
+                ? evalQinggongJump(
+                    Math.max(0, Math.min(1, 1 - (a.jumpT || 0) / Math.max(0.1, a.jumpDur || 0.76))),
+                    1.22
+                  ).arc * (a.jumpH || 0.68)
+                : 0;
+            if (sectUltJumpY > 0) {
+              a.grp.position.y = pm.y + sectUltJumpY;
+            }
+            const sectAirH =
+              sectSurf && sectSurf.kind !== 'raid_locked'
+                ? Math.max(0, pm.y + sectUltJumpY - sectSurf.y)
+                : sectUltJumpY > 0
+                ? sectUltJumpY
+                : null;
             const mSpd = Math.hypot(v.vx || 0, v.vz || 0);
+            const sectMoving = !!v._mv && mSpd > 0.06 && mcSect.jumpT <= 0 && (a.jumpT || 0) <= 0;
+            a.rwb =
+              (a.rwb || 0) +
+              ((sectMoving ? Math.min(1, mSpd / 0.56) : 0) - (a.rwb || 0)) * (1 - Math.exp(-12 * dt));
+            if (sectMoving) {
+              a.rph =
+                (a.rph == null ? homeIdx : a.rph) +
+                dt * (6.8 * Math.max(0.5, mSpd)) * (0.55 + 0.45 * (a.rwb || 0));
+            }
             stepCombatAvatarAnimation({
               rig: a,
               d,
@@ -14439,9 +14372,9 @@ export class SectSystem {
               baseScale: 0.37,
               hulkMul: hMulSect,
               speed: mSpd,
-              moving: !!v._mv,
-              walkBlend: (u.rwb as number) || 0,
-              walkPhase: (u.rph as number) || 0,
+              moving: sectMoving,
+              walkBlend: a.rwb || 0,
+              walkPhase: a.rph || 0,
               animGroup: animGroupM,
               weaponStyle: a.wStyle ?? wProfM.style,
               defaultChoreo: wProfM.specialAttack.choreo,
@@ -14449,8 +14382,8 @@ export class SectSystem {
               airHeight: sectAirH,
               idleMode: 'guard',
               landT: a.landT || 0,
-              jumpT: mcSect.jumpT > 0 ? mcSect.jumpT : 0,
-              jumpDur: 0.56,
+              jumpT: mcSect.jumpT > 0 ? mcSect.jumpT : a.jumpT || 0,
+              jumpDur: mcSect.jumpT > 0 ? 0.56 : a.jumpDur || 0.76,
               isManual: true,
               mc: mcSect,
               swt: a.swt || 0,
@@ -15135,7 +15068,7 @@ export class SectSystem {
       const rangeInfoRaid = getDiscipleAttackRange(d, raidSkins);
       const wProfCombat = getWeaponCombatProfile(d, raidSkins);
       const isRanged = wProfCombat.isRanged;
-      const combatR = tt ? getSharedCombatOrbitRadius(wProfCombat, tt !== tm) : 1.3 + (slot % 3) * 0.42;
+      const combatR = tt ? (tt === tm ? wProfCombat.rangeMinion : wProfCombat.rangeBoss) : 1.3 + (slot % 3) * 0.42;
       if (a.flankA == null) a.flankA = an;
       if (!a.strafeDir) a.strafeDir = i & 1 ? 1 : -1;
       if (a.strafeT == null) a.strafeT = rnd(2.8, 4.6);
@@ -15167,7 +15100,7 @@ export class SectSystem {
 
         if ((a.jumpT || 0) <= 0) {
           a.jumpCd -= dt;
-          const enemyCrowd = al.some((mnM) => Math.hypot(p.x - mnM.position.x, p.z - mnM.position.z) < wProfCombat.comfortDist * SHARED_COMBAT_DIST.CROWD_JUMP_FACTOR);
+          const enemyCrowd = al.some((mnM) => Math.hypot(p.x - mnM.position.x, p.z - mnM.position.z) < wProfCombat.comfortDist * 0.85);
           if (a.jumpCd <= 0 && !a.chargeHold && (a.swt || 0) <= 0 && (a.readyT || 0) <= 0 && (enemyCrowd || !inComboBurst)) {
             a.jumpCd =
               d.ln === 0 || d.ln === 4 || d.ln === 8 || d.ln === 10 || d.ln === 11
@@ -15200,7 +15133,7 @@ export class SectSystem {
           radPulse += a.jumpType === 'dodge' ? 0.2 : -0.14;
         }
       }
-      const effCombatR = tt ? getSharedEffectiveOrbitRadius(combatR, radPulse, tt !== tm, 4.05) : combatR;
+      const effCombatR = tt ? Math.max(tm ? 0.68 : 1.05, Math.min(4.05, combatR + radPulse)) : combatR;
       const useA = tt ? a.flankA : an;
       let gx = (tt ? tt.position.x - o[0] : 0) + Math.cos(useA) * effCombatR;
       let gz = (tt ? tt.position.z - o[2] : 0) + Math.sin(useA) * effCombatR;
@@ -15241,9 +15174,9 @@ export class SectSystem {
       }
 
       const gr = Math.hypot(gx, gz);
-      if (gr > 4.6) {
-        gx *= 4.6 / gr;
-        gz *= 4.6 / gr;
+      if (gr > 4.2) {
+        gx *= 4.2 / gr;
+        gz *= 4.2 / gr;
       }
       let tgx = o[0] + gx;
       let tgz = o[2] + gz;
@@ -15282,15 +15215,6 @@ export class SectSystem {
         if (bd < minB && bd > 1e-4) {
           tgx = tb.position.x + (bdx / bd) * minB;
           tgz = tb.position.z + (bdz / bd) * minB;
-        }
-      }
-      if (!isManualHero && tt && !rr && !onSect) {
-        const maxPlanReach = getSharedEngageReach(combatR) * 0.88;
-        const dGoalTgt = Math.hypot(tgx - tt.position.x, tgz - tt.position.z);
-        if (dGoalTgt > maxPlanReach && dGoalTgt > 1e-4) {
-          const pullAng = Math.atan2(tgz - tt.position.z, tgx - tt.position.x);
-          tgx = tt.position.x + Math.cos(pullAng) * maxPlanReach;
-          tgz = tt.position.z + Math.sin(pullAng) * maxPlanReach;
         }
       }
 
@@ -15582,15 +15506,6 @@ export class SectSystem {
           far = dd > 0.78;
         } else {
           far = dd > (a.mvg ? 0.14 : 0.34);
-          if (!far && tt && !onSect && !a.lp) {
-            const curToTgt = Math.hypot(tt.position.x - p.x, tt.position.z - p.z);
-            if (curToTgt > getSharedEngageReach(combatR)) {
-              dx = tt.position.x - p.x;
-              dz = tt.position.z - p.z;
-              dd = curToTgt;
-              far = true;
-            }
-          }
         }
         a.mvg = far;
         if (runningOnSect) {
@@ -15720,8 +15635,8 @@ export class SectSystem {
               const pdx = p.x - peer.m.position.x;
               const pdz = p.z - peer.m.position.z;
               const pd = Math.hypot(pdx, pdz);
-              if (pd > 1e-4 && pd < SHARED_COMBAT_DIST.PEER_SEP_MIN) {
-                const w = ((SHARED_COMBAT_DIST.PEER_SEP_MIN - pd) / SHARED_COMBAT_DIST.PEER_SEP_MIN) * 0.9;
+              if (pd > 1e-4 && pd < 0.44) {
+                const w = ((0.44 - pd) / 0.44) * 0.9;
                 ux += (pdx / pd) * w;
                 uz += (pdz / pd) * w;
               }
@@ -15779,7 +15694,7 @@ export class SectSystem {
             const bdx = p.x - tb.position.x;
             const bdz = p.z - tb.position.z;
             const bd = Math.hypot(bdx, bdz);
-            const minB = SHARED_COMBAT_DIST.BOSS_BODY_MIN;
+            const minB = 0.95;
             if (bd < minB && bd > 1e-4) {
               p.x = tb.position.x + (bdx / bd) * minB;
               p.z = tb.position.z + (bdz / bd) * minB;
@@ -15804,14 +15719,11 @@ export class SectSystem {
 
       // Arrival readiness & combo-burst combat timing (runs regardless of FAR zoom level)
       const curTarget = tt || null;
+      const isCombatJumping = (a.jumpT || 0) > 0;
       const distToTarget = curTarget ? Math.hypot(curTarget.position.x - p.x, curTarget.position.z - p.z) : Infinity;
-      const raidEngageReach = getSharedEngageReach(combatR);
       const inStrikeReach =
         isManualHero ||
-        (!onSect &&
-          !a.lp &&
-          !!curTarget &&
-          (distToTarget <= raidEngageReach || (!far && distToTarget <= raidEngageReach + 0.25)));
+        (!a.lp && !!curTarget && (!far || (distToTarget <= combatR + 0.72 && (isCombatJumping || dd < 0.78))));
       if (a.needReady == null) a.needReady = 1;
       if (!isManualHero) {
         if (a.lp || (!inStrikeReach && far && dd > 0.95)) {
@@ -15840,7 +15752,7 @@ export class SectSystem {
       const tz = tt === bp && bp ? bp.position.z : tm ? tm.position.z : mt ? mt.position.z : bp ? bp.position.z : o[2];
       const manualFaceFallback = a.grp.rotation.y;
       const aimTargetYaw = isManualHero
-        ? curTarget && distToTarget <= getSharedAimAssistRange(rangeInfoRaid)
+        ? curTarget && distToTarget <= Math.max(rangeInfoRaid.chargedRange + 0.65, 2.5)
           ? Math.atan2(tx - p.x, tz - p.z)
           : Math.hypot(mcRaid.moveX, mcRaid.moveZ) > 0.08
           ? Math.atan2(mcRaid.moveX, mcRaid.moveZ)
@@ -15850,7 +15762,7 @@ export class SectSystem {
       let yawDiff = aimTargetYaw - currentFacingYaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      const facingTarget = isManualHero || !curTarget || Math.abs(yawDiff) <= 1.05;
+      const facingTarget = isManualHero || !curTarget || Math.abs(yawDiff) <= 0.24;
 
       let raidChannelP: number | null = null;
       let raidHitFx: {
@@ -15864,11 +15776,9 @@ export class SectSystem {
         tz: number;
         airSwing?: boolean;
       } | null = null;
-      const activeLockedRaidCombat =
-        !!a.chargeHold || !!a.chargeSeq || (a.guardT || 0) > 0;
       if (!pz) {
-        if (!isManualHero && inStrikeReach && a.needReady && !activeLockedRaidCombat) {
-          a.readyT = rnd(0.22, 0.44);
+        if (!isManualHero && inStrikeReach && a.needReady) {
+          a.readyT = rnd(0.45, 0.75);
           a.needReady = 0;
           a.ch = undefined;
           a.ci = 0;
@@ -15886,6 +15796,8 @@ export class SectSystem {
           mcRaid.lateRecoveryCancel = false;
           a.phaseSpec = null;
           a.lungeDone = false;
+          a.pendingSkill = null;
+          a.pendingCharge = false;
         }
         if ((a.postCombatPauseT || 0) > 0 && a.swt <= 0) {
           a.postCombatPauseT = Math.max(0, (a.postCombatPauseT || 0) - dt);
@@ -15936,7 +15848,7 @@ export class SectSystem {
               v.lastCombatAt = this.frTime;
             },
           });
-        } else if (inStrikeReach || activeLockedRaidCombat) {
+        } else if (inStrikeReach) {
           const defProfRaid = this.getDiscipleDefenseProfile(d);
           const maxHpRaid = Math.max(1, this.maxHpOf(d));
           const bossThreat =
@@ -15985,16 +15897,20 @@ export class SectSystem {
             posX: p.x,
             surfaceY: o[1],
             posZ: p.z,
-            yaw: a.grp.rotation.y,
+            yaw: v.m.rotation.y,
             aimTargetYaw,
             wProf: wProfCombat,
             atkSpd,
             defProf: defProfRaid,
-            chargeHoldDuration: this.getChargeHoldDuration(d) * COMBAT_BRAIN_TUNING.AI_CHARGE_HOLD_MUL,
+            chargeHoldDuration: this.getChargeHoldDuration(d),
             facingTarget,
             threatWindup,
             allowGuard: !onSect,
             allowJumpHop: !onSect,
+            comboPauseRange: [1.8, 2.5],
+            interHitRange: [0.45, 0.72],
+            chargeEndPauseRange: [1.15, 1.55],
+            chargeAnimMul: 1.15,
             fallbackAuraColor: ti ? TC[ti] : undefined,
             env: raidBrainEnv,
             pickReadySkill: () => {
@@ -16085,11 +16001,9 @@ export class SectSystem {
               a.chg = Math.min(atkSpdHit.chargeStacks, (a.chg || 0) + 1);
             }
             const isRaidBossTarget = curTarget === tb;
-            const strikeMaxReach = getSharedStrikeMaxReach(
-              rangeInfoRaid,
-              !!(activeSk || chargedSpec),
-              isRaidBossTarget
-            );
+            const strikeMaxReach =
+              (activeSk || chargedSpec ? rangeInfoRaid.chargedRange : rangeInfoRaid.effectiveRange) +
+              (isRaidBossTarget ? rangeInfoRaid.bossBonus : 0.12);
             const hitInReach = !isManualHero || (!!curTarget && distToTarget <= strikeMaxReach);
             if (hitInReach) {
               if (isManualHero) {
@@ -16112,73 +16026,12 @@ export class SectSystem {
               );
             } else if (activeSk) {
               const catP = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
-              const teamRaiders = zoneAllRaiders[zi] || [];
               if (activeSk.selfHealPct) {
                 const gain = mhp * activeSk.selfHealPct * catP.healMul;
                 d.hp = Math.min(mhp, d.hp + gain);
                 if (gain >= 1) this.cb.pop(p.x, p.z, `💚+${Math.round(gain)}`);
               }
-              if (activeSk.teamHealPct) {
-                for (const r of teamRaiders) {
-                  if (!r.sx || r.sx.ko) continue;
-                  const rMhp = this.maxHpOf(r.sx);
-                  r.sx.hp = Math.min(rMhp, r.sx.hp + rMhp * activeSk.teamHealPct * catP.healMul);
-                }
-                this.cb.pop(p.x, p.z, `💚 ฮีลทีม +${Math.round(activeSk.teamHealPct * catP.healMul * 100)}%`);
-              }
-              if (activeSk.shieldSec) {
-                if (activeSk.teamShield) {
-                  for (const r of teamRaiders) {
-                    if (r.sx && !r.sx.ko) r.shieldT = Math.max(r.shieldT || 0, activeSk.shieldSec);
-                  }
-                }
-                v.shieldT = Math.max(v.shieldT || 0, activeSk.shieldSec);
-              }
-              if (activeSk.teamAtkBuffSec) {
-                for (const r of teamRaiders) {
-                  if (r.sx && !r.sx.ko) r.teamAtkBuffT = Math.max(r.teamAtkBuffT || 0, activeSk.teamAtkBuffSec);
-                }
-                v.teamAtkBuffT = Math.max(v.teamAtkBuffT || 0, activeSk.teamAtkBuffSec);
-              }
-              if (activeSk.regenPct && activeSk.regenSec) {
-                const regTargets = activeSk.teamRegen ? teamRaiders : [v];
-                for (const r of regTargets) {
-                  if (!r.sx || r.sx.ko) continue;
-                  r.regenT = Math.max(r.regenT || 0, activeSk.regenSec);
-                  r.regenPerSec = Math.max(r.regenPerSec || 0, this.maxHpOf(r.sx) * activeSk.regenPct * catP.healMul);
-                }
-              }
-              if (activeSk.hastePct && activeSk.hasteSec) {
-                const hasteTargets = activeSk.teamHaste ? teamRaiders : [v];
-                for (const r of hasteTargets) {
-                  if (!r.sx || r.sx.ko) continue;
-                  r.hasteT = Math.max(r.hasteT || 0, activeSk.hasteSec);
-                  r.hastePct = Math.max(r.hastePct || 0, activeSk.hastePct);
-                }
-              }
-              if (activeSk.dodgeBonusPct && activeSk.dodgeBonusSec) {
-                v.dodgeBuffT = Math.max(v.dodgeBuffT || 0, activeSk.dodgeBonusSec);
-                v.dodgeBuffPct = Math.max(v.dodgeBuffPct || 0, activeSk.dodgeBonusPct);
-              }
-              if (activeSk.reflectPct && activeSk.reflectSec) {
-                v.reflectT = Math.max(v.reflectT || 0, activeSk.reflectSec);
-                v.reflectPct = Math.max(v.reflectPct || 0, activeSk.reflectPct);
-              }
-              if (activeSk.berserkImmuneSec) {
-                v.berserkImmuneT = Math.max(v.berserkImmuneT || 0, activeSk.berserkImmuneSec);
-              }
-              if (activeSk.turretOverdriveSec) {
-                v.turretOverdriveT = Math.max(v.turretOverdriveT || 0, activeSk.turretOverdriveSec);
-                v.turretFireCd = 0.05;
-              }
-              if (activeSk.cdRefundAllPct) {
-                for (const r of teamRaiders) {
-                  if (!r.sx || r.sx.ko || !r.skCds) continue;
-                  for (let si = 0; si < 3; si++) {
-                    if (r.skCds[si] > 0) r.skCds[si] = Math.max(0, r.skCds[si] * (1 - activeSk.cdRefundAllPct));
-                  }
-                }
-              }
+              if (activeSk.shieldSec) v.shieldT = Math.max(v.shieldT || 0, activeSk.shieldSec);
               if (activeSk.transformSec) {
                 v.hulkFormT = Math.max(v.hulkFormT || 0, activeSk.transformSec);
                 v.hulkScale = activeSk.transformScale || 1.52;
@@ -16266,7 +16119,7 @@ export class SectSystem {
         : !curTarget && !far
         ? waitScanYaw
         : aimTargetYaw;
-      turn(a.grp, desiredRotY, 1 - Math.exp(-(isManualHero && mcRaid.turnLagT > 0 ? 20 : inStrikeReach && !facingTarget ? 18 : 10) * dt));
+      turn(a.grp, desiredRotY, 1 - Math.exp(-(isManualHero && mcRaid.turnLagT > 0 ? 20 : inStrikeReach && !facingTarget ? 14 : 10) * dt));
       const hMulRaid = stepHulkRigVisual(v, a, dt, 0.37);
       if (this.FAR) {
         a.grp.visible = false;
@@ -16692,7 +16545,7 @@ export class SectSystem {
     const cx = this.towerPagoda.position[0];
     const cz = this.towerPagoda.position[2];
     const surfY = this.towerPagoda.getSurfaceY();
-    const arenaHalf = 3.4;
+    const arenaMaxR = 3.05;
     const mesh = buildMonsterGroupMesh(e.group, e.colorHex, e.isElite, e.isBoss, e.powerTier);
     const fadeMats = this.prepareEternalEnemyMaterials(mesh);
     const baseScale = (e.isBoss ? 0.54 : e.isElite ? 0.45 : 0.37) * (1 + e.scaleBonus);
@@ -16743,8 +16596,11 @@ export class SectSystem {
             }
           }
         }
-        ex = Math.max(cx - arenaHalf, Math.min(cx + arenaHalf, ex));
-        ez = Math.max(cz - arenaHalf, Math.min(cz + arenaHalf, ez));
+        const rFromC = Math.hypot(ex - cx, ez - cz);
+        if (rFromC > arenaMaxR) {
+          ex = cx + ((ex - cx) / rFromC) * arenaMaxR;
+          ez = cz + ((ez - cz) / rFromC) * arenaMaxR;
+        }
       }
       patrolTgt = pairedPv ? { x: pairedPv.x, z: pairedPv.z } : this.pickEternalArenaSpot(cx, cz, 0.35, 2.2, ex, ez);
       initYaw = Math.atan2(patrolTgt.x - ex, patrolTgt.z - ez);

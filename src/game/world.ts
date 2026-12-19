@@ -4646,13 +4646,13 @@ export class WorldState {
         const miss = prioDef?.[nType] ?? 0;
         return miss > 0 ? -500 - Math.min(200, miss * 2) : 0;
       };
-      const list = this.nodes
+      const allLiveNodes = this.nodes
         .concat(this.bl.filter((b) => b.node && !b.dead).map((b) => b.node!))
-        .filter(
-          (n) =>
-            n.hp > 0 &&
-            (n.t === 2 || n.t === questNeedType || (prioDef?.[n.t] ?? 0) > 0 || have[n.t] < this.capR)
-        )
+        .filter((n) => n.hp > 0);
+      const preferredNodes = allLiveNodes.filter(
+        (n) => n.t === 2 || n.t === questNeedType || (prioDef?.[n.t] ?? 0) > 0 || have[n.t] < this.capR
+      );
+      const list = (preferredNodes.length ? preferredNodes : allLiveNodes)
         .sort((a, b) => {
           const ba = busyOnNode(a);
           const bb = busyOnNode(b);
@@ -5319,7 +5319,7 @@ export class WorldState {
             adt * (6.8 * Math.max(0.45, moveSpd)) * (0.55 + 0.45 * (v.wb || 0));
           const ws = Math.sin(v.wph);
           sw = ws * (isGuarding ? 0.62 : 0.84) * (v.wb || 0);
-          wb = ws * ws * (isGuarding ? 0.025 : 0.05) * (v.wb || 0);
+          wb = 0;
         } else {
           v.wb = (v.wb || 0) * Math.exp(-14 * adt);
         }
@@ -5452,7 +5452,7 @@ export class WorldState {
           );
         }
         if (!warpCasting) {
-          p.y = (P_.wb || 0) + (jumping ? mc.worldY : this.jy(p) + (v.daoFloatY || 0));
+          p.y = jumping ? mc.worldY : this.jy(p) + (v.daoFloatY || 0);
         }
         continue;
       }
@@ -6011,7 +6011,7 @@ export class WorldState {
         a0 = -sw;
         a1 = sw;
         ln = 0.1 * (v.wb || 0);
-        wb = ws * ws * 0.048 * (v.wb || 0);
+        wb = 0;
         if (v.carry || v.zc) {
           const carrySpan = v.carry?.t === 0 ? 0.175 : 0.15;
           const carryPose = computeTwoHandCarryPose(wb * 0.35, carrySpan);
@@ -6297,11 +6297,12 @@ export class WorldState {
               const dropPz = dtDrop.pz;
               if (c) {
                 const qty = c.t === 2 ? (c.q ?? 0) : (c.y ?? 0);
-                if (c.t === 2) this.food += c.q ?? 0;
-                else if (c.t === 1) this.stone += c.y ?? 0;
-                else if (c.t === 3) this.dirt += c.y ?? 0;
-                else if (c.t === 4) this.water += c.y ?? 0;
-                else this.wood += c.y ?? 0;
+                const maxCap = this.capR || 100;
+                if (c.t === 2) this.food = Math.min(maxCap, this.food + (c.q ?? 0));
+                else if (c.t === 1) this.stone = Math.min(maxCap, this.stone + (c.y ?? 0));
+                else if (c.t === 3) this.dirt = Math.min(maxCap, this.dirt + (c.y ?? 0));
+                else if (c.t === 4) this.water = Math.min(maxCap, this.water + (c.y ?? 0));
+                else this.wood = Math.min(maxCap, this.wood + (c.y ?? 0));
                 if (v.sx || v.wk === 1) {
                   this.cb.onDiscipleChore?.(v, 'deliver', qty || 1, c.t);
                 }
@@ -6675,7 +6676,7 @@ export class WorldState {
           const qj = evalQinggongJump(uProg, 1.32);
           p.y = qj.arc * gH + baseGroundY + hop * (1 - qj.env);
         } else {
-          p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
+          p.y = sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
         }
         continue;
       }
@@ -6838,9 +6839,9 @@ export class WorldState {
           by - 0.048 * ld,
           computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
         );
-        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
+        p.y = sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
       } else {
-        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
+        p.y = sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
       }
     }
 

@@ -3666,7 +3666,7 @@ export class FxSystem {
     if (this.fx.length >= this.maxFx + (isUlt ? 28 : 15)) return;
 
     const life = Math.max(0.45, Math.min(2.4, dur));
-    const pw = isUlt ? 1.48 : tier === 's2' ? 0.92 : 0.88;
+    const pw = isUlt ? 1.14 : tier === 's2' ? 0.92 : 0.88;
 
     const root = new THREE.Group();
     root.position.set(x, y, z);
@@ -3681,12 +3681,12 @@ export class FxSystem {
     const outerSheathMat = new THREE.MeshBasicMaterial({
       color: c,
       transparent: true,
-      opacity: isUlt ? 0.42 : 0.24,
+      opacity: isUlt ? 0.34 : 0.24,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    outerSheathMat.userData.baseOp = isUlt ? 0.42 : 0.24;
+    outerSheathMat.userData.baseOp = isUlt ? 0.34 : 0.24;
     const outerSheath = new THREE.Mesh(outerSheathCyl.geo, outerSheathMat);
     outerSheath.scale.set(outerSheathCyl.radiusScale, outerSheathH, outerSheathCyl.radiusScale);
     outerSheath.position.y = (isUlt ? 0.86 : 0.66) * pw;
@@ -3698,12 +3698,12 @@ export class FxSystem {
     const innerSheathMat = new THREE.MeshBasicMaterial({
       color: 0xfff8dc,
       transparent: true,
-      opacity: isUlt ? 0.5 : 0.28,
+      opacity: isUlt ? 0.4 : 0.28,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    innerSheathMat.userData.baseOp = isUlt ? 0.5 : 0.28;
+    innerSheathMat.userData.baseOp = isUlt ? 0.4 : 0.28;
     const innerSheath = new THREE.Mesh(innerSheathCyl.geo, innerSheathMat);
     innerSheath.scale.set(innerSheathCyl.radiusScale, innerSheathH, innerSheathCyl.radiusScale);
     innerSheath.position.y = (isUlt ? 0.97 : 0.74) * pw;
@@ -3902,7 +3902,7 @@ export class FxSystem {
     scale = 1
   ): void {
     if (this.fx.length >= this.maxFx + 35) return;
-    const sc = Math.max(0.95, Math.min(2.35, scale));
+    const sc = Math.max(0.75, Math.min(1.5, scale));
     const root = new THREE.Group();
     root.position.set(x, y, z);
     root.rotation.y = yaw;
@@ -4030,11 +4030,11 @@ export class FxSystem {
 
     // Shared grand ground 8-point martial seal + towering open-ended sky pillar
     const addGroundSeal = (outerCol: number, innerCol: number, radMul = 1): void => {
-      const rOutRad = 1.34 * sc * radMul;
+      const rOutRad = 1.22 * sc * radMul;
       const rOut = mkAdd(
         this.getSharedRingGeo(1.06 / 1.34, 8),
         outerCol,
-        0.84,
+        0.8,
         0,
         0,
         0,
@@ -4045,11 +4045,11 @@ export class FxSystem {
         rOutRad
       );
       rOut.rotation.x = -Math.PI / 2;
-      const rInRad = 0.78 * sc * radMul;
+      const rInRad = 0.71 * sc * radMul;
       const rIn = mkAdd(
         this.getSharedRingGeo(0.6 / 0.78, 8),
         innerCol,
-        0.88,
+        0.84,
         0,
         0.02,
         0,
@@ -4063,12 +4063,12 @@ export class FxSystem {
       for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
         const major = i % 2 === 0;
-        const bLen = (major ? 1.36 : 0.96) * sc * radMul;
-        const bW = (major ? 0.19 : 0.12) * sc * radMul;
+        const bLen = (major ? 1.24 : 0.88) * sc * radMul;
+        const bW = (major ? 0.17 : 0.11) * sc * radMul;
         const star = mkAdd(
           bladeGeo,
           major ? outerCol : whiteCol,
-          major ? 0.84 : 0.72,
+          major ? 0.8 : 0.68,
           0,
           0.03,
           0,
@@ -4083,17 +4083,19 @@ export class FxSystem {
     };
 
     const addSkyPillar = (col: number, coreCol = whiteCol, height = 4.6, rad = 0.62): void => {
-      mkCyl(rad * 0.28 * sc, rad * sc, height * sc, 8, true, col, 0.46, 0, height * 0.5 * sc, 0, pillar, 5);
+      const pH = height * 0.78 * sc;
+      const pR = rad * 0.8 * sc;
+      mkCyl(pR * 0.28, pR, pH, 8, true, col, 0.36, 0, pH * 0.5, 0, pillar, 5);
       const core = mkCyl(
-        rad * 0.11 * sc,
-        rad * 0.42 * sc,
-        (height + 0.55) * sc,
+        pR * 0.11,
+        pR * 0.42,
+        pH + 0.42 * sc,
         6,
         true,
         coreCol,
-        0.66,
+        0.54,
         0,
-        (height + 0.55) * 0.5 * sc,
+        (pH + 0.42 * sc) * 0.5,
         0,
         pillar,
         6
@@ -6173,13 +6175,13 @@ export class FxSystem {
 
         if (swf.halo) {
           swf.halo.rotation.y += 2.6 * dt;
-          const hSc = 0.56 + ease * 0.82;
+          const hSc = 0.56 + ease * 0.64;
           swf.halo.scale.set(hSc, 1, hSc);
         }
 
         if (swf.pillar) {
-          const thin = Math.max(0.24, 1.05 - ease * 0.78);
-          swf.pillar.scale.set(thin, 0.75 + ease * 0.5, thin);
+          const thin = Math.max(0.24, 0.96 - ease * 0.72);
+          swf.pillar.scale.set(thin, 0.72 + ease * 0.42, thin);
           swf.pillar.rotation.y -= 1.8 * dt;
         }
 

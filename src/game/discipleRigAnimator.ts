@@ -2717,7 +2717,7 @@ export function stepCombatAvatarAnimation(inp: CombatAvatarAnimInput): CombatAva
   q.wr = 1.15;
   q.tw = 0;
   q.ln = 0.2 * walkBlend;
-  q.y = lerp(Math.max(0, br * 0.012), Math.abs(Math.cos(walkPhase)) * 0.055, walkBlend);
+  q.y = lerp(Math.max(0, br * 0.008), -Math.abs(Math.sin(walkPhase)) * 0.014, walkBlend);
   q.az0 = -0.12;
   q.az1 = 0.12;
   q.ay0 = 0;

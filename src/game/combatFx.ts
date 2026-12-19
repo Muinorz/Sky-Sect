@@ -224,7 +224,7 @@ export function emitLineageSkillFx(
     uy = ln === 3 || ln === 8 || (isMeleeCap && airSwing) ? py : ty;
     uz = ln === 3 ? pz : ln === 1 ? lerp(pz, tz, 0.42) : ln === 8 ? lerp(pz, tz, 0.36) : isMeleeCap && airSwing ? pz : tz;
     const ultCol = col || (ln >= 0 && LN[ln] ? LN[ln].c : 0xffe07a);
-    fx.summonedWeaponUlt(ln, ux, uy, uz, yaw, ultCol, isRaid ? 1.85 : 1.52);
+    fx.summonedWeaponUlt(ln, ux, uy, uz, yaw, ultCol, isRaid ? 1.15 : 0.96);
   }
   const ultTx = showMeleeHit ? tx : ux;
   const ultTy = showMeleeHit ? ty : uy;

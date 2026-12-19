@@ -1290,6 +1290,7 @@ export class SkySectEngine {
       onRescueAbyssHero: (vsIdx, x, z) => {
         this.abyss?.setSquadMemberPos(vsIdx, x, z);
       },
+      getAbyssHeroVel: (vsIdx) => this.abyss?.getHeroVel(vsIdx) ?? null,
     });
 
     const selfEngine = this;
