@@ -1488,6 +1488,12 @@ main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
   color: #fda4af;
   font-variant-numeric: tabular-nums;
 }
+.alhSealText {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
 .hb.isAbyssBoss {
   border-color: rgba(244, 63, 94, 0.65);
 }
@@ -1495,8 +1501,8 @@ main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
   background: linear-gradient(90deg, #be123c 0%, #f43f5e 60%, #fbbf24 100%);
 }
 .alhActRow {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .alhActBtn {
@@ -1512,6 +1518,7 @@ main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
   white-space: nowrap;
 }
 .alhActBtn.isPri {
+  flex: 1 1 auto;
   background: linear-gradient(180deg, rgba(109, 40, 217, 0.92) 0%, rgba(76, 29, 149, 0.96) 100%);
   border-color: rgba(216, 180, 254, 0.62);
 }
@@ -1584,6 +1591,17 @@ main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
   align-items: flex-end;
   gap: 4px;
   flex-shrink: 0;
+}
+.abyssSimpleCtrl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.abyssBestiaryToggleRow {
+  margin-top: 8px;
 }
 .abyssDepthRow {
   display: inline-flex;
@@ -1905,10 +1923,11 @@ main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
     flex-direction: column;
     align-items: stretch;
   }
-  .abyssDepthCtrl {
+  .abyssDepthCtrl,
+  .abyssSimpleCtrl {
     flex-direction: row;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
   }
   .abyssRosterGrid,
   .abyssRelicGrid,

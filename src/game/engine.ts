@@ -3659,6 +3659,10 @@ export class SkySectEngine {
     this.abyss.toggleAutoDepth();
   }
 
+  public toggleAbyssAutoPlay(): void {
+    this.abyss.toggleAutoPlay();
+  }
+
   public interactAbyssObelisk(id: number): boolean {
     return this.abyss.interactObelisk(id);
   }

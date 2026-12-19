@@ -372,6 +372,9 @@ export class AbyssRuntime {
   private mobSpawnCd = 1.2;
   private chestSpawnCd = 24;
   private bossCooldown = 0;
+  private autoSealCd = 6.5;
+  private autoChestCd = 5.5;
+  private autoRefillCd = 4.0;
   private enemyGroup: THREE.Group;
   private dyingEnemies: AbyssDyingEnemy[] = [];
   private lastVisible = false;
@@ -1155,13 +1158,42 @@ export class AbyssRuntime {
     for (let i = 0; i < ids.length; i++) {
       this.recallDisciple(ids[i], true);
     }
+    this.state.autoPlay = false;
     this.syncSavedSquadIndices();
     this.host.toast('⛩️ เรียกทีมสำรวจเกาะสุริยคราสกลับสำนักแล้ว');
     this.host.onUiSync();
     this.host.onSaveSoon();
   }
 
+  private autoRefillOne(): boolean {
+    if (this.squad.size >= ABYSS_MAX_SQUAD) return false;
+    const vs = this.host.getVillagers();
+    let bestIdx = -1;
+    let bestScore = -Infinity;
+    for (let i = 0; i < vs.length; i++) {
+      const v = vs[i];
+      const d = v?.sx;
+      if (!v || v.wk || !d || d.ko || this.squad.has(i) || this.host.isRitualLocked(v)) continue;
+      if (d.st === 'raid' || d.st === 'tower' || d.st === 'heal') continue;
+      if (d.ln === 5) continue;
+      const eff = this.host.getEffectiveStats(d);
+      const score = eff[0] * 0.25 + eff[1] * 2.2 + eff[2] * 1.4 + eff[4] * 1.3;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) return false;
+    const res = this.deployDisciple(bestIdx, undefined, undefined, true, 0.12);
+    if (res.ok) {
+      this.host.onUiSync();
+      this.host.onSaveSoon();
+    }
+    return res.ok;
+  }
+
   public deployBest(): number {
+    const wasEmpty = this.squad.size === 0;
     const vs = this.host.getVillagers();
     const candidates: { idx: number; score: number }[] = [];
     for (let i = 0; i < vs.length; i++) {
@@ -1182,6 +1214,11 @@ export class AbyssRuntime {
       if (res.ok) added++;
     }
     if (added > 0) {
+      if (wasEmpty) {
+        this.state.autoPlay = true;
+        this.autoSealCd = 5.5;
+        this.autoChestCd = 4.5;
+      }
       this.host.toast(`🌑 ส่งยอดฝีมือ ${added} คนออกสำรวจเกาะสุริยคราส!`);
       this.host.onUiSync();
       this.host.onSaveSoon();
@@ -1274,6 +1311,17 @@ export class AbyssRuntime {
 
   public toggleAutoDepth(): void {
     this.state.autoDepth = !this.state.autoDepth;
+    this.host.onUiSync();
+    this.host.onSaveSoon();
+  }
+
+  public toggleAutoPlay(): void {
+    const next = !(this.state.autoPlay !== false);
+    this.state.autoPlay = next;
+    this.autoSealCd = 5.0;
+    this.autoChestCd = 4.0;
+    this.autoRefillCd = 2.0;
+    this.host.toast(next ? '🤖 เปิดโหมดออโต้เกาะคราสแล้ว' : '⏸️ ปิดโหมดออโต้เกาะคราสแล้ว');
     this.host.onUiSync();
     this.host.onSaveSoon();
   }
@@ -1954,7 +2002,7 @@ export class AbyssRuntime {
     if (en.isBoss) {
       this.state.bossKills += 1;
       this.obeliskLit = [false, false, false];
-      this.bossCooldown = 14;
+      this.bossCooldown = this.state.autoPlay !== false ? 8 : 14;
       // Guaranteed Sovereign triumph Rift Chest at central terrace
       this.activeChests.add(5);
       // Drop guaranteed high-tier gear
@@ -2046,6 +2094,64 @@ export class AbyssRuntime {
       if (this.chestSpawnCd <= 0) {
         this.spawnRandomOuterChest();
         this.chestSpawnCd = this.getPhaseId() === 'void' ? 22 : 38;
+      }
+
+      // 2b. Effortless Auto-Play loop (refill fallen slots, open chests, light obelisks & summon boss)
+      if (this.state.autoPlay !== false) {
+        if ((visible || this.squad.size > 0) && this.squad.size < ABYSS_MAX_SQUAD) {
+          this.autoRefillCd -= safeDt;
+          if (this.autoRefillCd <= 0) {
+            this.autoRefillOne();
+            this.autoRefillCd = 5.5;
+          }
+        }
+        if (this.squad.size > 0) {
+          let firstAliveV: VillagerEntity | null = null;
+          let firstAliveName: string | undefined;
+          for (const [vsIdx, mem] of this.squad.entries()) {
+            if (mem.downT > 0) continue;
+            const cand = vs[vsIdx];
+            if (cand && cand.sx && cand.sx.hp > 0) {
+              firstAliveV = cand;
+              firstAliveName = this.host.getHeroName(cand, vsIdx);
+              break;
+            }
+          }
+          if (this.activeChests.size > 0) {
+            this.autoChestCd -= safeDt;
+            if (this.autoChestCd <= 0) {
+              let chestSlot = -1;
+              if (this.activeChests.has(5)) {
+                chestSlot = 5;
+              } else {
+                for (const sIdx of this.activeChests) {
+                  chestSlot = sIdx;
+                  break;
+                }
+              }
+              if (chestSlot >= 0) {
+                this.openChest(chestSlot, firstAliveV);
+              }
+              this.autoChestCd = 5.5;
+            }
+          }
+          if (!bossAlive && this.bossCooldown <= 0.1) {
+            this.autoSealCd -= safeDt;
+            if (this.autoSealCd <= 0) {
+              let unlitId = -1;
+              for (let oi = 0; oi < ABYSS_OBELISK_COUNT; oi++) {
+                if (!this.obeliskLit[oi]) {
+                  unlitId = oi;
+                  break;
+                }
+              }
+              if (unlitId >= 0) {
+                this.interactObelisk(unlitId, firstAliveName);
+              }
+              this.autoSealCd = 6.5;
+            }
+          }
+        }
       }
 
       // 3. Step Squad (Manual Hero + Auto-Farm Disciples)
@@ -2446,6 +2552,9 @@ export class AbyssRuntime {
     // Gentle passive regen from active regen buff or out-of-combat
     if ((v.regenT || 0) > 0 && (v.regenPerSec || 0) > 0) {
       d.hp = Math.min(maxHp, d.hp + (v.regenPerSec || 0) * dt);
+    }
+    if (this.state.autoPlay !== false && d.hp < maxHp) {
+      d.hp = Math.min(maxHp, d.hp + maxHp * 0.01 * dt);
     }
 
     // สายค่ายกล (ln === 4): ป้อมกลยิงรัวเสริมระหว่างติด Overdrive
@@ -4295,6 +4404,7 @@ export class AbyssRuntime {
       depth: st.depth,
       maxDepth: st.maxDepth,
       autoDepth: st.autoDepth,
+      autoPlay: st.autoPlay !== false,
       shards: st.shards,
       totalShards: st.totalShards,
       phaseId: ph.id,

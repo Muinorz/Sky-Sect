@@ -3,7 +3,6 @@ import {
   ABYSS_EXCHANGES,
   ABYSS_MAX_SQUAD,
   ABYSS_MONSTERS,
-  ABYSS_OBELISK_LOCAL,
   ABYSS_PHASES,
   ABYSS_RELICS,
   computeAbyssEnemyStats,
@@ -34,6 +33,7 @@ const BESTIARY_ORDER: readonly AbyssMonsterKind[] = [
 
 export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
   const [tab, setTab] = useState<AbyssTab>('squad');
+  const [showBestiary, setShowBestiary] = useState(false);
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -102,13 +102,13 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
         <div className="smHead abyssHead">
           <div className="smHeadRow">
             <div className="smHeadLeft">
-              <h2 className="smTitle">🌑 เกาะสุริยคราส</h2>
+              <h2 className="smTitle">🌑 เกาะคราส</h2>
               <span className="smMeta abyssMetaRow">
                 <span className="abyssPhasePill" style={{ color: phaseInk, borderColor: phaseInk }}>
-                  {phaseDef.icon} {phaseDef.name} ({Math.max(1, Math.ceil(snap.phaseRemSec))}วิ)
+                  {phaseDef.icon} {phaseDef.name}
                 </span>
                 <span>
-                  ชั้นลึก {snap.depth}/{snap.maxDepth} · 💎 {shards.toLocaleString('en')} · 👑 ล้ม {snap.bossKills}
+                  ชั้น {snap.depth}/{snap.maxDepth} · 💎 {shards.toLocaleString('en')}
                 </span>
               </span>
             </div>
@@ -130,7 +130,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
             </div>
           </div>
 
-          <div className="smTabs" role="tablist" aria-label="แท็บเกาะสุริยคราส">
+          <div className="smTabs" role="tablist" aria-label="แท็บเกาะคราส">
             <button
               type="button"
               role="tab"
@@ -138,7 +138,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
               className={`smTab${tab === 'squad' ? ' on' : ''}`}
               onClick={() => setTab('squad')}
             >
-              <span>⚔️ ทีม & แท่นคราส</span>
+              <span>⚔️ ทีม</span>
               <span className="smTabCount isSoft">
                 {snap.squadCount}/{ABYSS_MAX_SQUAD}
               </span>
@@ -150,7 +150,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
               className={`smTab${tab === 'relics' ? ' on' : ''}`}
               onClick={() => setTab('relics')}
             >
-              <span>🪨 ศิลาจารึก</span>
+              <span>🪨 อัปเกรด</span>
               {upgradeableRelicCount > 0 && <span className="smTabCount">{upgradeableRelicCount}</span>}
             </button>
             <button
@@ -160,7 +160,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
               className={`smTab${tab === 'exchange' ? ' on' : ''}`}
               onClick={() => setTab('exchange')}
             >
-              <span>💎 แลกสมบัติ & อสูร</span>
+              <span>💎 แลกของ</span>
               {affordableExchangeCount > 0 && (
                 <span className="smTabCount isSoft">{affordableExchangeCount}</span>
               )}
@@ -171,38 +171,33 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
         <div className="smBody">
           {tab === 'squad' && (
             <>
-              {/* Eclipse Phase & Depth Bar */}
+              {/* Compact Depth & Auto Controls */}
               <div className="abyssBannerCard">
                 <div className="abyssBannerMain">
-                  <div className="abyssBannerTitle" style={{ color: phaseInk }}>
-                    {phaseDef.icon} ช่วงเวลา: {phaseDef.name}{' '}
-                    <span className="abyssBannerSub">
-                      (ดรอป ×{phaseDef.lootMul.toFixed(2).replace(/\.?0+$/, '')} · ผลึก ×
-                      {phaseDef.shardMul.toFixed(1).replace(/\.0$/, '')} · EXP ×
-                      {phaseDef.expMul.toFixed(1).replace(/\.0$/, '')})
-                    </span>
+                  <div className="abyssBannerTitle">
+                    ชั้น {snap.depth}/{snap.maxDepth}
                   </div>
-                  <div className="abyssBannerDesc">{phaseDef.desc}</div>
+                  <div className="abyssBannerDesc">
+                    ออโต้จะเติมทีม เปิดหีบ จุดผนึก และปลุกบอสให้เอง
+                  </div>
                 </div>
-                <div className="abyssDepthCtrl">
+                <div className="abyssSimpleCtrl">
                   <div className="abyssDepthRow">
                     <button
                       type="button"
                       className="smBtn isXs"
                       disabled={snap.depth <= 1}
-                      aria-label="ลดชั้นความลึก"
+                      aria-label="ลดชั้น"
                       onClick={() => trigger(() => engine.setAbyssDepth(snap.depth - 1))}
                     >
                       −
                     </button>
-                    <span className="abyssDepthVal" title={`ปลดล็อกสูงสุดชั้น ${snap.maxDepth}`}>
-                      ชั้น {snap.depth}/{snap.maxDepth}
-                    </span>
+                    <span className="abyssDepthVal">ชั้น {snap.depth}</span>
                     <button
                       type="button"
                       className="smBtn isXs"
                       disabled={snap.depth >= snap.maxDepth}
-                      aria-label="เพิ่มชั้นความลึก"
+                      aria-label="เพิ่มชั้น"
                       onClick={() => trigger(() => engine.setAbyssDepth(snap.depth + 1))}
                     >
                       +
@@ -210,47 +205,47 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                   </div>
                   <button
                     type="button"
+                    className={`smBtn isXs${snap.autoPlay ? ' isOk' : ''}`}
+                    onClick={() => trigger(() => engine.toggleAbyssAutoPlay())}
+                  >
+                    {snap.autoPlay ? '🤖 ออโต้: เปิด' : '⏸️ ออโต้: ปิด'}
+                  </button>
+                  <button
+                    type="button"
                     className={`smBtn isXs${snap.autoDepth ? ' isOk' : ''}`}
-                    title="เลื่อนชั้นถัดไปอัตโนมัติทันทีเมื่อโค่นจ้าวสุริยคราสสำเร็จ"
+                    title="ขึ้นชั้นถัดไปเองเมื่อชนะบอส"
                     onClick={() => trigger(() => engine.toggleAbyssAutoDepth())}
                   >
-                    {snap.autoDepth ? '🔁 ไต่ชั้นอัตโนมัติ' : '⏸️ ฟาร์มชั้นเดิม'}
+                    {snap.autoDepth ? '🔁 ขึ้นชั้นเอง' : '⏸️ อยู่ชั้นเดิม'}
                   </button>
                 </div>
               </div>
 
-              {/* 3 Obelisk Seals + Sovereign Boss Panel */}
+              {/* Simple Boss Status */}
               <div className="abyssRitualCard">
                 <div className="abyssRitualHead">
-                  <div>
-                    <div className="abyssSectionTitle">
-                      🕯️ เสาผนึกทั้ง 3 ({snap.sealsLit}/{snap.sealsTotal}) · อสูร {snap.mobAlive}/{snap.mobMax} · หีบคราส {snap.activeChests}
-                    </div>
-                    <div className="smMuted">
-                      จุดเสาผนึกครบ 3 ต้นเพื่อปลุก 「จ้าวสุริยคราสบรรพกาล」 (ปราบบอสเพื่อปลดล็อกชั้นถัดไป & หีบจักรพรรดิ)
-                    </div>
+                  <div className="abyssSectionTitle">
+                    {snap.bossAlive
+                      ? `👑 ${snap.bossName} · Lv.${snap.bossLv}`
+                      : snap.bossCooldownSec > 0.1
+                      ? `⏳ บอสกำลังเกิดใหม่ (${Math.ceil(snap.bossCooldownSec)} วิ)`
+                      : `🕯️ ผนึก ${snap.sealsLit}/${snap.sealsTotal} · ชนะบอสเพื่อปลดชั้นถัดไป`}
                   </div>
-                  {snap.bossAlive ? (
-                    <span className="abyssBossLiveTag">👑 บอสกำลังอาละวาด</span>
-                  ) : snap.bossCooldownSec > 0.1 ? (
-                    <span className="abyssBossCdTag">⏳ รีคูลดาวน์ {Math.ceil(snap.bossCooldownSec)}วิ</span>
-                  ) : (
+                  {!snap.bossAlive && snap.bossCooldownSec <= 0.1 && (
                     <button
                       type="button"
                       className="smBtn isXs isPri"
                       onClick={() => trigger(() => engine.summonAbyssBoss())}
                     >
-                      {allSealsLit ? '👑 อัญเชิญบอส!' : '⚡ อัญเชิญทันที'}
+                      {allSealsLit ? '👑 ปลุกบอส!' : '⚡ ปลุกบอสเลย'}
                     </button>
                   )}
                 </div>
 
-                {snap.bossAlive ? (
+                {snap.bossAlive && (
                   <div className="abyssBossPanel">
                     <div className="abyssBossRow">
-                      <span>
-                        👑 <b>{snap.bossName}</b> · Lv.{snap.bossLv} · ⚡{fmtCombatNum(snap.bossCp)}
-                      </span>
+                      <span>พลัง {fmtCombatNum(snap.bossCp)}</span>
                       <span className="abyssTabular">
                         {fmtCombatNum(snap.bossHp)} / {fmtCombatNum(snap.bossMaxHp)}
                       </span>
@@ -264,33 +259,13 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                       />
                     </div>
                   </div>
-                ) : (
-                  <div className="abyssObeliskGrid">
-                    {ABYSS_OBELISK_LOCAL.map((ob) => {
-                      const lit = Boolean(snap.obeliskLit[ob.id]);
-                      const busy = snap.bossCooldownSec > 0.1;
-                      return (
-                        <button
-                          key={ob.id}
-                          type="button"
-                          className={`abyssObeliskBtn${lit ? ' isLit' : ''}`}
-                          disabled={lit || busy}
-                          onClick={() => trigger(() => engine.interactAbyssObelisk(ob.id))}
-                        >
-                          <span>{lit ? '🔥' : '🕯️'}</span>
-                          <span>{ob.name}</span>
-                          <span className="abyssObeliskState">{lit ? 'ติดไฟแล้ว' : busy ? 'พักแท่น' : 'แตะจุดไฟ'}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
                 )}
               </div>
 
               {/* Squad Action Bar */}
               <div className="abyssSquadBar">
                 <span className="abyssSectionTitle">
-                  🛡️ ทีมสำรวจ ({snap.squadCount}/{ABYSS_MAX_SQUAD} คน)
+                  ทีม ({snap.squadCount}/{ABYSS_MAX_SQUAD})
                 </span>
                 <div className="abyssSquadBtns">
                   <button
@@ -299,7 +274,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                     disabled={snap.squadCount >= ABYSS_MAX_SQUAD}
                     onClick={() => trigger(() => engine.deployBestAbyss())}
                   >
-                    ⚡ ส่งยอดฝีมือ
+                    ⚡ ส่งทีม
                   </button>
                   <button
                     type="button"
@@ -307,7 +282,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                     disabled={snap.squadCount === 0}
                     onClick={() => trigger(() => engine.recallAllAbyss())}
                   >
-                    ⛩️ เรียกกลับหมด
+                    เรียกกลับหมด
                   </button>
                 </div>
               </div>
@@ -398,7 +373,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
           {tab === 'relics' && (
             <>
               <div className="smNote">
-                💎 ใช้ <b>ผลึกสุริยคราส</b> ปลุกศิลาจารึกถาวร — ศิลาที่มีป้าย 「ทั้งสำนัก」 จะเพิ่มพลังให้ศิษย์ทุกคนทุกเกาะ!
+                ใช้ผลึก 💎 อัปเกรดพลังถาวร (ป้าย 「ทั้งสำนัก」 มีผลทุกเกาะ)
               </div>
               <div className="abyssRelicGrid">
                 {ABYSS_RELICS.map((r) => {
@@ -466,42 +441,48 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                 })}
               </div>
 
-              <div className="abyssSectionTitle" style={{ marginTop: 10 }}>
-                📖 สารานุกรมอสูรคราส (คำนวณพลังที่ชั้น {snap.depth} · {phaseDef.name})
+              <div className="abyssBestiaryToggleRow">
+                <button
+                  type="button"
+                  className="smBtn isXs"
+                  onClick={() => setShowBestiary((v) => !v)}
+                >
+                  {showBestiary ? '▾ ซ่อนข้อมูลอสูร' : '▸ ดูข้อมูลอสูร'}
+                </button>
               </div>
-              <div className="abyssBestiaryGrid">
-                {BESTIARY_ORDER.map((kind) => {
-                  const def = ABYSS_MONSTERS[kind];
-                  const stats = computeAbyssEnemyStats(kind, 'normal', snap.depth, snap.phaseId);
-                  const kills = abyssState.bestiary[kind] || 0;
-                  const ink = toLightInk(`#${def.accentHex.toString(16).padStart(6, '0')}`, '#334155');
-                  return (
-                    <div key={kind} className={`abyssBeastCard${def.isBoss ? ' isBoss' : ''}`}>
-                      <div className="abyssBeastHead">
-                        <span className="abyssBeastName" style={{ color: ink }}>
-                          {def.icon} {def.name}
-                        </span>
-                        <span className="abyssBeastKill">สังหาร {kills.toLocaleString('en')}</span>
+              {showBestiary && (
+                <div className="abyssBestiaryGrid">
+                  {BESTIARY_ORDER.map((kind) => {
+                    const def = ABYSS_MONSTERS[kind];
+                    const stats = computeAbyssEnemyStats(kind, 'normal', snap.depth, snap.phaseId);
+                    const kills = abyssState.bestiary[kind] || 0;
+                    const ink = toLightInk(`#${def.accentHex.toString(16).padStart(6, '0')}`, '#334155');
+                    return (
+                      <div key={kind} className={`abyssBeastCard${def.isBoss ? ' isBoss' : ''}`}>
+                        <div className="abyssBeastHead">
+                          <span className="abyssBeastName" style={{ color: ink }}>
+                            {def.icon} {def.name}
+                          </span>
+                          <span className="abyssBeastKill">ล้ม {kills.toLocaleString('en')}</span>
+                        </div>
+                        <div className="abyssBeastStats">
+                          <span>Lv.{stats.lv}</span>
+                          <span>❤️ {fmtCombatNum(stats.maxHp)}</span>
+                          <span>⚔️ {fmtCombatNum(stats.atk)}</span>
+                          <span>💎 {stats.shardMin}-{stats.shardMax}</span>
+                        </div>
                       </div>
-                      <div className="abyssBeastTrait">{def.title} — {def.trait}</div>
-                      <div className="abyssBeastStats">
-                        <span>Lv.{stats.lv}</span>
-                        <span>❤️ {fmtCombatNum(stats.maxHp)}</span>
-                        <span>⚔️ {fmtCombatNum(stats.atk)}</span>
-                        <span>🛡️ {fmtCombatNum(stats.def)}</span>
-                        <span>💎 {stats.shardMin}-{stats.shardMax}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </>
           )}
         </div>
 
         <div className="smFoot isSpread">
           <span className="smMuted abyssTabular">
-            อสูรล้ม {abyssState.mobKills.toLocaleString('en')} · หีบเปิด {abyssState.chestsOpened.toLocaleString('en')} · เสาจุด {abyssState.sealsLit.toLocaleString('en')}
+            บอสล้ม {snap.bossKills.toLocaleString('en')} · อสูรล้ม {abyssState.mobKills.toLocaleString('en')}
           </span>
           <button type="button" className="smBtn isFit" onClick={onClose}>
             ปิด

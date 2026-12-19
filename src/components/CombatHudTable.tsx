@@ -384,14 +384,11 @@ export const IslandCenterHud = memo(function IslandCenterHud({
           <button
             type="button"
             className="alhToggleBtn"
-            title={abyssHudOpen ? 'ย่อหน้าต่างเกาะสุริยคราส' : 'ขยายหน้าต่างเกาะสุริยคราส'}
+            title={abyssHudOpen ? 'ย่อหน้าต่างเกาะคราส' : 'ขยายหน้าต่างเกาะคราส'}
             onClick={() => setAbyssHudOpen((v) => !v)}
           >
             <span className="alhTitle">
-              🌑 เกาะสุริยคราส · ชั้น {ab.depth}
-            </span>
-            <span className="alhPhaseBadge" style={{ color: ab.phaseAccent }}>
-              {ab.phaseIcon} {ab.phaseName} {Math.max(1, Math.ceil(ab.phaseRemSec))}วิ
+              🌑 เกาะคราส · ชั้น {ab.depth}
             </span>
             <span className="alhChev" aria-hidden="true">
               {abyssHudOpen ? '▾' : '▸'}
@@ -436,8 +433,8 @@ export const IslandCenterHud = memo(function IslandCenterHud({
               <span className="alhStatPill" title="ผลึกสุริยคราส">
                 💎 {ab.shards.toLocaleString('en')}
               </span>
-              <span className="alhStatPill" title="ทีมสำรวจ / อสูร / หีบคราส">
-                🛡️{ab.squadCount}/{ab.squadMax} · 👹{ab.mobAlive} · 📦{ab.activeChests}
+              <span className="alhStatPill" title="จำนวนทีมบนเกาะ">
+                ทีม {ab.squadCount}/{ab.squadMax}
               </span>
             </div>
 
@@ -457,30 +454,21 @@ export const IslandCenterHud = memo(function IslandCenterHud({
               </div>
             ) : (
               <div className="alhSealRow">
-                <div className="alhObelisks">
-                  {ab.obeliskLit.map((lit, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`alhSealChip${lit ? ' isLit' : ''}`}
-                      disabled={lit || ab.bossCooldownSec > 0.1}
-                      title={lit ? `เสาผนึก ${idx + 1} ติดไฟแล้ว` : `จุดเสาผนึกที่ ${idx + 1}`}
-                      onClick={() => engine.interactAbyssObelisk(idx)}
-                    >
-                      {lit ? '🔥' : '🕯️'} {idx + 1}
-                    </button>
-                  ))}
-                </div>
                 {ab.bossCooldownSec > 0.1 ? (
-                  <span className="alhCdTag">⏳ รีบอส {Math.ceil(ab.bossCooldownSec)}วิ</span>
+                  <span className="alhCdTag">⏳ บอสเกิดใน {Math.ceil(ab.bossCooldownSec)} วิ</span>
                 ) : (
-                  <button
-                    type="button"
-                    className={`alhSummonBtn${allSealsReady ? ' isReady' : ''}`}
-                    onClick={() => engine.summonAbyssBoss()}
-                  >
-                    {allSealsReady ? '👑 ปลุกบอส!' : '⚡ เรียกบอส'}
-                  </button>
+                  <>
+                    <span className="alhSealText">
+                      🕯️ ผนึก {ab.sealsLit}/{ab.sealsTotal}
+                    </span>
+                    <button
+                      type="button"
+                      className={`alhSummonBtn${allSealsReady ? ' isReady' : ''}`}
+                      onClick={() => engine.summonAbyssBoss()}
+                    >
+                      {allSealsReady ? '👑 ปลุกบอส!' : '⚡ ปลุกบอส'}
+                    </button>
+                  </>
                 )}
               </div>
             )}
@@ -491,15 +479,24 @@ export const IslandCenterHud = memo(function IslandCenterHud({
                 className="alhActBtn isPri"
                 onClick={() => onOpenAbyss?.()}
               >
-                ⚔️ ทีม · ศิลา · แลกของ
+                ⚙️ จัดการ
               </button>
+              {ab.squadCount === 0 && (
+                <button
+                  type="button"
+                  className="alhActBtn isAutoOn"
+                  onClick={() => engine.deployBestAbyss()}
+                >
+                  ⚡ ส่งทีม
+                </button>
+              )}
               <button
                 type="button"
-                className={`alhActBtn${ab.autoDepth ? ' isAutoOn' : ''}`}
-                title="สลับการไต่ชั้นอัตโนมัติเมื่อโค่นบอส"
-                onClick={() => engine.toggleAbyssAutoDepth()}
+                className={`alhActBtn${ab.autoPlay ? ' isAutoOn' : ''}`}
+                title="เติมทีม เปิดหีบ จุดผนึก และปลุกบอสอัตโนมัติ"
+                onClick={() => engine.toggleAbyssAutoPlay()}
               >
-                {ab.autoDepth ? '🔁 ไต่ชั้น' : '⏸️ ชั้นเดิม'}
+                {ab.autoPlay ? '🤖 ออโต้' : '⏸️ ออโต้'}
               </button>
             </div>
           </div>

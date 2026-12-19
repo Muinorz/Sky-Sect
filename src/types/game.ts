@@ -1146,6 +1146,7 @@ export interface AbyssSaveState {
   depth: number;
   maxDepth: number;
   autoDepth: boolean;
+  autoPlay?: boolean;
   shards: number;
   totalShards: number;
   bossKills: number;

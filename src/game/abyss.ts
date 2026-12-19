@@ -452,6 +452,7 @@ export function defaultAbyssState(): AbyssSaveState {
     depth: 1,
     maxDepth: 1,
     autoDepth: true,
+    autoPlay: true,
     shards: 0,
     totalShards: 0,
     bossKills: 0,
@@ -496,6 +497,7 @@ export function normalizeAbyssState(raw?: Partial<AbyssSaveState> | null): Abyss
     depth,
     maxDepth,
     autoDepth: raw.autoDepth !== false,
+    autoPlay: raw.autoPlay !== false,
     shards: Math.max(0, Math.floor(Number(raw.shards) || 0)),
     totalShards: Math.max(0, Math.floor(Number(raw.totalShards) || 0)),
     bossKills: Math.max(0, Math.floor(Number(raw.bossKills) || 0)),
@@ -584,6 +586,7 @@ export interface AbyssHudSnapshot {
   depth: number;
   maxDepth: number;
   autoDepth: boolean;
+  autoPlay: boolean;
   shards: number;
   totalShards: number;
   phaseId: AbyssPhaseId;
