@@ -146,6 +146,7 @@ import {
   type RaidMinionTierMeta,
 } from './sectCombatHelpers';
 import {
+  COMBAT_BRAIN_TUNING,
   getSkillDurationMul,
   stepAiCombatBrain,
   stepManualCombatBrain,
@@ -13083,7 +13084,7 @@ export class SectSystem {
                 mcArrive.lastSafeIsl = -1;
               }
             } else {
-              v.postCombatPauseT = 1.75;
+              v.postCombatPauseT = 0.35;
               this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 กลับจากรอยแยกมิติ');
             }
             if (inVisibleZone && !this.FAR) {
@@ -14609,11 +14610,11 @@ export class SectSystem {
           let trYawDiff = trTargetYaw - v.m.rotation.y;
           while (trYawDiff > Math.PI) trYawDiff -= Math.PI * 2;
           while (trYawDiff < -Math.PI) trYawDiff += Math.PI * 2;
-          const trFacingTarget = Math.abs(trYawDiff) <= 0.28;
+          const trFacingTarget = Math.abs(trYawDiff) <= 0.68;
           const getTrMotionScale = (atkSpd: ReturnType<typeof getDiscipleAttackSpeed>) =>
             Math.max(0.68, Math.min(0.95, 0.72 + (atkSpd.animScale - 0.72) * 0.3));
           const getTrChargeDur = (dCur: DiscipleData) =>
-            Math.max(1.05, Math.min(1.5, this.getChargeHoldDuration(dCur) * 0.78));
+            Math.max(0.45, Math.min(0.85, this.getChargeHoldDuration(dCur) * COMBAT_BRAIN_TUNING.AI_CHARGE_HOLD_MUL));
           let trChannelP: number | null = null;
           let trHitFx: {
             charged: boolean;
@@ -14665,7 +14666,9 @@ export class SectSystem {
               tr.chargeSeq = null;
               tr.chargeStepIdx = 0;
               tr.pendingCharge = false;
-              tr.comboPause = rnd(1.15, 1.55) * atkSpdTr.intervalScale;
+              tr.comboPause =
+                rnd(COMBAT_BRAIN_TUNING.AI_CHARGE_END_PAUSE_MIN, COMBAT_BRAIN_TUNING.AI_CHARGE_END_PAUSE_MAX) *
+                atkSpdTr.intervalScale;
             }
           } else if (tr.chargeHold && tr.swt <= 0) {
             tr.comboPause = 0;
@@ -14689,7 +14692,7 @@ export class SectSystem {
               hv: false,
               isCharging: true,
             };
-            if (tr.chargeT >= dur && trFacingTarget) {
+            if (tr.chargeT >= dur) {
               tr.chargeHold = false;
               tr.chargeT = 0;
               tr.chargeDur = 0;
@@ -14788,10 +14791,16 @@ export class SectSystem {
                   }
                 }
                 if (isEnd || sk) {
-                  tr.cd = tr.swt;
-                  tr.comboPause = tr.swt + rnd(1.8, 2.5) * atkSpdTr.intervalScale;
+                  tr.cd = 0;
+                  tr.comboPause =
+                    tr.swt +
+                    rnd(COMBAT_BRAIN_TUNING.AI_COMBO_PAUSE_MIN, COMBAT_BRAIN_TUNING.AI_COMBO_PAUSE_MAX) *
+                      atkSpdTr.intervalScale;
                 } else {
-                  tr.cd = tr.swt + rnd(0.48, 0.76) * atkSpdTr.intervalScale;
+                  tr.cd =
+                    tr.swt +
+                    rnd(COMBAT_BRAIN_TUNING.AI_INTER_HIT_MIN, COMBAT_BRAIN_TUNING.AI_INTER_HIT_MAX) *
+                      atkSpdTr.intervalScale;
                 }
                 tr.dr = 0;
                 if (showSect && !this.FAR && sk?.slot === 'ult') {
@@ -15723,7 +15732,7 @@ export class SectSystem {
       const distToTarget = curTarget ? Math.hypot(curTarget.position.x - p.x, curTarget.position.z - p.z) : Infinity;
       const inStrikeReach =
         isManualHero ||
-        (!a.lp && !!curTarget && (!far || (distToTarget <= combatR + 0.72 && (isCombatJumping || dd < 0.78))));
+        (!a.lp && !!curTarget && (!far || distToTarget <= combatR + 0.95));
       if (a.needReady == null) a.needReady = 1;
       if (!isManualHero) {
         if (a.lp || (!inStrikeReach && far && dd > 0.95)) {
@@ -15734,11 +15743,10 @@ export class SectSystem {
             a.comboPause = 0;
           }
         } else if (curTarget !== a.lastTarget) {
-          if (a.lastTarget != null && (!curTarget || (!al.some((x) => x === a.lastTarget) && a.lastTarget !== tb))) {
-            a.postCombatPauseT = Math.max(a.postCombatPauseT || 0, curTarget ? 1.05 : 1.55);
-            a.readyT = Math.max(a.readyT || 0, 0.35);
+          if (a.lastTarget != null && !curTarget) {
+            a.postCombatPauseT = Math.max(a.postCombatPauseT || 0, 0.25);
           }
-          a.needReady = 1;
+          a.needReady = curTarget && inStrikeReach ? 0 : 1;
           a.ch = undefined;
           a.ci = 0;
           a.comboPause = 0;
@@ -15762,7 +15770,7 @@ export class SectSystem {
       let yawDiff = aimTargetYaw - currentFacingYaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      const facingTarget = isManualHero || !curTarget || Math.abs(yawDiff) <= 0.24;
+      const facingTarget = isManualHero || !curTarget || Math.abs(yawDiff) <= 0.68;
 
       let raidChannelP: number | null = null;
       let raidHitFx: {
@@ -15778,7 +15786,7 @@ export class SectSystem {
       } | null = null;
       if (!pz) {
         if (!isManualHero && inStrikeReach && a.needReady) {
-          a.readyT = rnd(0.45, 0.75);
+          a.readyT = rnd(0.08, 0.16);
           a.needReady = 0;
           a.ch = undefined;
           a.ci = 0;
@@ -15876,8 +15884,8 @@ export class SectSystem {
               tb.userData.atkPattern === 'crush' ||
               tb.userData.atkPattern === 'leap');
           const threatWindup =
-            (bossThreat && (bossHeavyPattern || d.hp < maxHpRaid * 0.82 || minionWindupCount > 0)) ||
-            (minionWindupCount > 0 && (!bossPresent || lowHp || minionWindupCount >= 2));
+            (bossThreat && (bossHeavyPattern || d.hp < maxHpRaid * 0.65 || minionWindupCount >= 2)) ||
+            (minionWindupCount > 0 && (!bossPresent ? lowHp || minionWindupCount >= 2 : lowHp));
 
           const atkSpdRaw = getDiscipleAttackSpeed(d);
           const hasteMul = 1 / (1 + this.getRuntimeHasteBonus(d.ln, v.hasteT, v.hastePct, v.combatStacks));
@@ -15897,20 +15905,16 @@ export class SectSystem {
             posX: p.x,
             surfaceY: o[1],
             posZ: p.z,
-            yaw: v.m.rotation.y,
+            yaw: a.grp.rotation.y,
             aimTargetYaw,
             wProf: wProfCombat,
             atkSpd,
             defProf: defProfRaid,
-            chargeHoldDuration: this.getChargeHoldDuration(d),
+            chargeHoldDuration: this.getChargeHoldDuration(d) * COMBAT_BRAIN_TUNING.AI_CHARGE_HOLD_MUL,
             facingTarget,
             threatWindup,
             allowGuard: !onSect,
             allowJumpHop: !onSect,
-            comboPauseRange: [1.8, 2.5],
-            interHitRange: [0.45, 0.72],
-            chargeEndPauseRange: [1.15, 1.55],
-            chargeAnimMul: 1.15,
             fallbackAuraColor: ti ? TC[ti] : undefined,
             env: raidBrainEnv,
             pickReadySkill: () => {

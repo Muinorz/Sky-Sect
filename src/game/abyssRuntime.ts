@@ -1080,7 +1080,7 @@ export class AbyssRuntime {
     for (const m of this.squad.values()) {
       if ((m.deployWaitT || 0) > 0) activeWaiters++;
     }
-    const waitSec = deployDelaySec ?? 0.22 + activeWaiters * 0.55;
+    const waitSec = deployDelaySec ?? 0.08 + activeWaiters * 0.14;
 
     this.squad.set(vsIdx, {
       vsIdx,
@@ -1884,8 +1884,14 @@ export class AbyssRuntime {
       if (m.downT <= 0) aliveIds.push(m.vsIdx);
       if (m.targetEnemyId === en.id) {
         m.targetEnemyId = null;
-        if (!(mcNow.active && mcNow.vsIdx === m.vsIdx) && !m.chargeSeq && !m.chargeHold) {
-          m.postCombatPauseT = Math.max(m.postCombatPauseT || 0, randRange(0.22, 0.38));
+        const otherClose = this.getNearestEnemyInto(m.x, m.z);
+        if (
+          !(mcNow.active && mcNow.vsIdx === m.vsIdx) &&
+          !m.chargeSeq &&
+          !m.chargeHold &&
+          (!otherClose || otherClose.dist > 4.2)
+        ) {
+          m.postCombatPauseT = Math.max(m.postCombatPauseT || 0, randRange(0.12, 0.22));
         }
       }
     }
@@ -2777,7 +2783,7 @@ export class AbyssRuntime {
     // Staggered deployment wait: let teammates step onto the island one by one instead of stampeding
     const nearestImmediate = this.getNearestEnemyInto(m.x, m.z);
     if ((m.deployWaitT || 0) > 0) {
-      if (nearestImmediate && nearestImmediate.dist <= 2.65) {
+      if (nearestImmediate && nearestImmediate.dist <= 4.5) {
         m.deployWaitT = 0;
       } else {
         m.deployWaitT = Math.max(0, (m.deployWaitT || 0) - dt);
@@ -2844,7 +2850,7 @@ export class AbyssRuntime {
     // Assign at most 1 disciple per unlit obelisk when not locked in combat and no enemy is close
     const targetDist = target ? Math.hypot(target.x - m.x, target.z - m.z) : Infinity;
     let assignedObelisk = -1;
-    if (!holdFooting && !bossAlive && this.bossCooldown <= 0.1 && targetDist > 4.6) {
+    if (!holdFooting && !bossAlive && this.bossCooldown <= 0.1 && targetDist > 5.2) {
       let bestObDist = Infinity;
       for (let oi = 0; oi < ABYSS_OBELISK_LOCAL.length; oi++) {
         const spec = ABYSS_OBELISK_LOCAL[oi];
@@ -2943,7 +2949,11 @@ export class AbyssRuntime {
       const needsRangedKite =
         isRanged && targetDist < Math.max(1.2, (wProf.comfortDist || 1.6) * 0.82) && (m.comboPause || 0) > 0.12;
       const needsPauseReposition =
-        !inComboBurst && (m.comboPause || 0) > 0.28 && goalDist > 1.05 && (m.postCombatPauseT || 0) <= 0;
+        !inComboBurst &&
+        (m.comboPause || 0) > 0.28 &&
+        goalDist > 1.35 &&
+        targetDist > desiredRange + 0.35 &&
+        (m.postCombatPauseT || 0) <= 0;
 
       if (!holdFooting && (needsApproach || needsRangedKite || needsPauseReposition)) {
         tickIdleCombatTimers();
@@ -2997,7 +3007,7 @@ export class AbyssRuntime {
           defProf: this.host.getDefenseProfile(d),
           chargeHoldDuration: getChargeHoldDuration(d) * COMBAT_BRAIN_TUNING.AI_CHARGE_HOLD_MUL,
           facingTarget,
-          threatWindup: imminentThreat && (d.hp < maxHp * 0.86 || target.isBoss || target.isElite),
+          threatWindup: imminentThreat && (d.hp < maxHp * 0.65 || target.isBoss),
           allowGuard: true,
           allowJumpHop: true,
           env: abyssBrainEnv,
@@ -3153,7 +3163,7 @@ export class AbyssRuntime {
       m.pendingSkillSlot = null;
       m.pendingCharge = false;
       m.sectCombatHoldT = COMBAT_BRAIN_TUNING.WEAPON_HOLD_SEC;
-      m.readyT = 0.9;
+      m.readyT = 0;
     }
     const nearest = this.getNearestEnemyInto(m.x, m.z);
     if (!preserveTiming && nearest && nearest.dist <= reach + 2.2) {
@@ -3293,7 +3303,7 @@ export class AbyssRuntime {
       m.pendingSkillSlot = null;
       m.pendingCharge = true;
       m.sectCombatHoldT = COMBAT_BRAIN_TUNING.WEAPON_HOLD_SEC;
-      m.readyT = 0.9;
+      m.readyT = 0;
     }
     const activeStep = m.chargeSeq ? m.chargeSeq[m.chargeStepIdx ?? 0] : undefined;
     const dmgRatio = activeStep ? activeStep.dmgRatio : 1;
@@ -3526,7 +3536,7 @@ export class AbyssRuntime {
       m.pendingSkillSlot = sk.slot;
       m.pendingCharge = false;
       m.sectCombatHoldT = COMBAT_BRAIN_TUNING.WEAPON_HOLD_SEC;
-      m.readyT = 0.9;
+      m.readyT = 0;
     }
 
     const wProf = getWeaponCombatProfile(d, this.host.st.skins);

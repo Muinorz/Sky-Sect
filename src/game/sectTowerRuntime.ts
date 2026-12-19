@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getWeaponCategoryPerk, LINEAGE_KITS, LN, MV } from './constants';
 import {
+  COMBAT_BRAIN_TUNING,
   stepAiCombatBrain,
   stepManualCombatBrain,
   type CombatBrainEnv,
@@ -1863,9 +1864,9 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       );
       if (waitPv) {
         waitPv.introPhase = 'spawn_wait';
-        waitPv.spawnWaitT = 0.85;
-        waitPv.entryWaitT = 0.85;
-        waitPv.readyT = 0.85;
+        waitPv.spawnWaitT = 0.2;
+        waitPv.entryWaitT = 0.2;
+        waitPv.readyT = 0.2;
       }
       const evNew = ctx.towerArenaEnemies.find((x) => x.id === fresh.id && !x.despawnMode);
       if (isArenaVisible && !ctx.FAR && evNew) {
@@ -2126,9 +2127,9 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         pv.yaw = Math.atan2(sp.x - pv.x, sp.z - pv.z);
         pv.flankA = Math.atan2(pv.z - sp.z, pv.x - sp.x);
         pv.introPhase = isManualTower ? 'ready' : 'spawn_wait';
-        pv.spawnWaitT = isManualTower ? 0 : 1.25;
-        pv.entryWaitT = isManualTower ? 0 : 1.25;
-        pv.readyT = isManualTower ? 0 : 1.25;
+        pv.spawnWaitT = isManualTower ? 0 : 0.25;
+        pv.entryWaitT = isManualTower ? 0 : 0.25;
+        pv.readyT = isManualTower ? 0 : 0.25;
 
         const evInit = ctx.towerArenaEnemies.find((x) => x.id === fresh.id && !x.despawnMode);
         if (isArenaVisible && !ctx.FAR) {
@@ -2731,7 +2732,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         ctx.addCombatTime(d, dt);
       }
       if (pv.needReady) {
-        pv.readyT = rnd(0.22, 0.44);
+        pv.readyT = rnd(0.08, 0.16);
         pv.needReady = 0;
       }
       const defProfTower = ctx.getDiscipleDefenseProfile(d);
@@ -2742,7 +2743,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         }
         const worthGuard =
           en.pendingAtk.spec.isHeavy ||
-          (en.isBoss ? pHpPctTower < 0.85 : pHpPctTower < 0.7);
+          (en.isBoss ? pHpPctTower < 0.72 : pHpPctTower < 0.6);
         if (!worthGuard) return false;
         const enVis = ctx.towerArenaEnemies.find((x) => x.id === en.id);
         if (!enVis) return false;
@@ -2762,7 +2763,7 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
         wProf,
         atkSpd,
         defProf: defProfTower,
-        chargeHoldDuration: ctx.getChargeHoldDuration(d) * 0.82,
+        chargeHoldDuration: ctx.getChargeHoldDuration(d) * COMBAT_BRAIN_TUNING.AI_CHARGE_HOLD_MUL,
         facingTarget: true,
         threatWindup: enemyThreat,
         allowGuard: !inEntryStandoff,

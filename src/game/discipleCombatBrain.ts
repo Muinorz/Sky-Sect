@@ -35,13 +35,13 @@ export const COMBAT_BRAIN_TUNING = {
   MANUAL_BASIC_ANIM_MUL: 0.94,
   MANUAL_CHARGE_ANIM_MUL: 1.12,
   AI_CHARGE_ANIM_MUL: 1.12,
-  AI_CHARGE_HOLD_MUL: 0.86,
-  AI_INTER_HIT_MIN: 0.28,
-  AI_INTER_HIT_MAX: 0.48,
-  AI_COMBO_PAUSE_MIN: 1.05,
-  AI_COMBO_PAUSE_MAX: 1.55,
-  AI_CHARGE_END_PAUSE_MIN: 0.78,
-  AI_CHARGE_END_PAUSE_MAX: 1.18,
+  AI_CHARGE_HOLD_MUL: 0.45,
+  AI_INTER_HIT_MIN: 0.06,
+  AI_INTER_HIT_MAX: 0.14,
+  AI_COMBO_PAUSE_MIN: 0.16,
+  AI_COMBO_PAUSE_MAX: 0.34,
+  AI_CHARGE_END_PAUSE_MIN: 0.16,
+  AI_CHARGE_END_PAUSE_MAX: 0.32,
   GUARD_PULSE_CD: 0.46,
   MIN_SKILL_CD: 2.0,
   SKILL_CD_SCALE_MIN: 0.52,
@@ -353,7 +353,7 @@ export function activateDiscipleGuard(
   actor.guardCd = defProf.guardCd;
   actor.guardFxCd = 0;
   actor.readyT = 0;
-  actor.cd = Math.max(actor.cd || 0, 0.14);
+  actor.cd = 0;
 
   v.guardDur = defProf.guardDur;
   v.guardT = defProf.guardDur;
@@ -394,7 +394,7 @@ export function syncActiveDiscipleGuard(
   emitPulseShard: boolean
 ): void {
   actor.readyT = 0;
-  actor.cd = Math.max(actor.cd || 0, 0.12);
+  actor.cd = 0;
   v.guardT = actor.guardT || 0;
   v.atkMove = {
     name: '🛡️ ตั้งท่าป้องกัน',
@@ -1024,7 +1024,7 @@ export function stepAiCombatBrain(params: AiCombatBrainParams): void {
       hv: false,
       isCharging: true,
     };
-    if (actor.chargeT >= dur && facingTarget) {
+    if (actor.chargeT >= dur) {
       actor.chargeHold = false;
       actor.chargeT = 0;
       actor.chargeDur = 0;
@@ -1183,7 +1183,7 @@ export function stepAiCombatBrain(params: AiCombatBrainParams): void {
     }
 
     if (isEnd || activeSkill) {
-      actor.cd = actor.swt;
+      actor.cd = 0;
       actor.comboPause =
         actor.swt + randRange(comboPauseRange[0], comboPauseRange[1]) * atkSpd.intervalScale;
     } else {

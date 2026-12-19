@@ -1086,7 +1086,6 @@ export function applyDiscipleStrikeHelper(
     }
     if (pk) {
       for (const r of raiders) r.lastCombatAt = ctx.frTime;
-      if (v.av2) v.av2.postCombatPauseT = Math.max(v.av2.postCombatPauseT || 0, 1.05);
       ctx.cb.sfx('kill', v.m.position.x, v.m.position.z, { vol: 0.82 });
     }
   } else if (bs.length) {
@@ -1197,7 +1196,7 @@ export function applyDiscipleStrikeHelper(
     if (ctx.bossHP[i].every((b) => b.hp <= 0 && b.rs === 0)) {
       for (const r of raiders) {
         r.lastCombatAt = ctx.frTime;
-        if (r.av2) r.av2.postCombatPauseT = Math.max(r.av2.postCombatPauseT || 0, 1.55);
+        if (r.av2) r.av2.postCombatPauseT = Math.max(r.av2.postCombatPauseT || 0, 0.3);
       }
       ctx.handleBossDefeated(i);
     }
