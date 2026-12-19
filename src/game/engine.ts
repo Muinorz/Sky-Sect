@@ -1302,12 +1302,14 @@ export class SkySectEngine {
       },
       getVillagers: () => this.world.vs,
       getManualControl: () => this.world.manualControl,
+      getFrTime: () => this.sect.getFrTime(),
       isFar: () => this.uz > 1.38,
       getSectLevel: () => this.sect.getSectLevelState().lv,
       ensureAvatar: (v) => this.sect.ensureAvatar(v),
       detachFromOtherActivity: (vsIdx) => this.sect.detachFromOtherActivity(vsIdx),
       returnToSectHome: (vsIdx) => this.sect.returnDiscipleToSectHome(vsIdx),
-      onDiscipleKoReturnToRest: (vsIdx) => this.sect.returnAbyssDiscipleToHeal(vsIdx),
+      onDiscipleKoReturnToRest: (vsIdx, isLowHpRetreat) =>
+        this.sect.returnAbyssDiscipleToHeal(vsIdx, isLowHpRetreat),
       isRitualLocked: (v) => this.sect.isDiscipleRitualLocked(v),
       getEffectiveStats: (d) => this.sect.getEffectiveStats(d),
       getCombatAtk: (d, eff) => this.sect.getCombatAtkStat(d, eff),
@@ -8219,8 +8221,8 @@ export class SkySectEngine {
           islandLabel = isKo ? `ก.${d.isl + 1} 🤕` : `เกาะ ${d.isl + 1}`;
           islandTitle = `เกาะ ${d.isl + 1}: ${zName}${isKo ? ' (บาดเจ็บหนัก)' : ''}`;
         } else if (d.st === 'abyss') {
-          islandLabel = d.hp <= 0 ? '🌑 ฟื้นพลัง' : '🌑 คราส';
-          islandTitle = `เกาะสุริยคราส ชั้น ${this.abyss.getSnapshot().depth}${d.hp <= 0 ? ' (กำลังฟื้นพลัง)' : ''}`;
+          islandLabel = isKo ? 'คราส 🤕' : '🌑 คราส';
+          islandTitle = `เกาะสุริยคราส ชั้น ${this.abyss.getSnapshot().depth}${isKo ? ' (บาดเจ็บหนัก)' : ''}`;
         } else if (d.st === 'tower') {
           islandLabel = v.towerJumpIn
             ? '💨 ข้ามเกาะ'
@@ -8249,7 +8251,7 @@ export class SkySectEngine {
           if (d.fm && hasMn) targetKind = 'minion';
           else if (hasBoss) targetKind = 'boss';
           else if (hasMn) targetKind = 'minion';
-        } else if (d.st === 'abyss' && d.hp > 0) {
+        } else if (!isKo && d.st === 'abyss' && d.hp > 0) {
           const hasAbBoss = this.abyss.enemies.some((e) => e.isBoss && e.hp > 0);
           if (hasAbBoss) targetKind = 'abyssBoss';
           else if (this.abyss.enemies.length > 0) targetKind = 'abyssMob';

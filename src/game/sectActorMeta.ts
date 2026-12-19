@@ -12,6 +12,7 @@ import type { BuildingEntry, DiscipleData, VillagerEntity } from '../types/game'
 export const KO_CRAWL_SEC = 5.5;
 export const KO_MEDITATE_SEC = 6.5;
 export const KO_ENTER_SEC = 1.0;
+export const KO_HP_THRESHOLD_RATIO = 0.1;
 
 export interface ActorMetaResult {
   icon: string;

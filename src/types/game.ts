@@ -207,6 +207,8 @@ export interface LineageSkillDef {
   teamHaste?: boolean;
   dodgeBonusPct?: number;
   dodgeBonusSec?: number;
+  blinkBehind?: boolean;
+  stealthSec?: number;
   reflectPct?: number;
   reflectSec?: number;
   executeBonusPct?: number;
@@ -220,6 +222,15 @@ export interface LineageSkillDef {
   turretOverdriveSec?: number;
   transformSec?: number;
   transformScale?: number;
+  dashThrough?: boolean;
+  zoneKind?: 'fire_pool' | 'storm_field' | 'seal_bell' | 'herb_mist';
+  zoneSec?: number;
+  zoneRadius?: number;
+  summonKind?: 'turret' | 'drone' | 'swords';
+  summonSec?: number;
+  counterShockwave?: boolean;
+  tauntPull?: boolean;
+  backstepBarrage?: boolean;
   moveId: number;
   desc: string;
 }
@@ -619,6 +630,9 @@ export interface AvatarRig {
   sectCombatHoldT?: number;
   hulkVisualMul?: number;
   hulkTintActive?: boolean;
+  stealthTintActive?: boolean;
+  berserkTintLevel?: 0 | 1 | 2;
+  reflectTintActive?: boolean;
   lungeDone?: boolean;
   phaseSpec?: {
     hitAt: number;
@@ -761,6 +775,7 @@ export interface VillagerEntity {
   regenPerSec?: number;
   dodgeBuffT?: number;
   dodgeBuffPct?: number;
+  stealthT?: number;
   reflectT?: number;
   reflectPct?: number;
   berserkImmuneT?: number;

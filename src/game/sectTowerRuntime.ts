@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getWeaponCategoryPerk, LINEAGE_KITS, LN, MV } from './constants';
+import { KO_HP_THRESHOLD_RATIO } from './sectActorMeta';
 import {
   COMBAT_BRAIN_TUNING,
   stepAiCombatBrain,
@@ -68,7 +69,17 @@ import {
   stepHulkRigVisual,
   syncTacticianTurret,
   type ChargedComboStep,
+  computeBackstepPos,
+  computeBlinkBehindPos,
+  computeDashThroughPos,
 } from './discipleRigAnimator';
+import {
+  pointToSegmentDistSq,
+  upsertCompanion,
+  upsertGroundZone,
+  type ActiveCompanion,
+  type ActiveGroundZone,
+} from './combatGimmicks';
 import type {
   AvatarRig,
   DiscipleData,
@@ -219,6 +230,8 @@ export interface TowerRuntimeContext {
   towerArenaEnemies: TowerArenaEnemyVisual[];
   towerWantRaid: WeakSet<DiscipleData>;
   towerSlainOpts: MonsterSlainAnimOpts;
+  activeGroundZones?: ActiveGroundZone[];
+  activeCompanions?: ActiveCompanion[];
   cb: {
     getPaused: () => boolean;
     isTowerCloseVisible: () => boolean;
@@ -1181,6 +1194,7 @@ export function syncTowerMemberToDiscipleHelper(
   v.turretOverdriveT = p.turretOverdriveT;
   v.hulkFormT = p.hulkFormT || 0;
   v.hulkScale = p.hulkScale || 1;
+  v.stealthT = p.stealthT || 0;
   v.combatStacks = p.combatStacks;
   v.guardT = p.guardT;
   v.guardDur = p.guardDur;
@@ -1617,12 +1631,27 @@ export function executeTowerMonsterAttackHelper(
           chosen.healDone += actualLs;
           if (vChosen?.sx && actualLs > 0) ctx.addCombatHeal(vChosen.sx, actualLs);
           if (ev && isArenaVisible) {
+            if (pv) {
+              const dxK = ev.x - pv.x;
+              const dzK = ev.z - pv.z;
+              const ddK = Math.hypot(dxK, dzK) || 1;
+              const nx = ev.x + (dxK / ddK) * 0.55;
+              const nz = ev.z + (dzK / ddK) * 0.55;
+              const tCx = ctx.towerPagoda.position[0];
+              const tCz = ctx.towerPagoda.position[2];
+              const rdx = nx - tCx;
+              const rdz = nz - tCz;
+              const rr = Math.hypot(rdx, rdz);
+              ev.x = rr > 2.75 ? tCx + (rdx / rr) * 2.75 : nx;
+              ev.z = rr > 2.75 ? tCz + (rdz / rr) * 2.75 : nz;
+            }
             if (!ctx.FAR) {
               ctx.world.fx.statusProcFx('counter', ev.x, surfY + 0.55, ev.z, 0.95);
+              ctx.world.fx.wave(pv?.x ?? ev.x, pv?.z ?? ev.z, 0xfbbf24, 1.35, surfY + 0.1);
               ctx.cb.sfx('proc_counter', pv?.x ?? ev.x, pv?.z ?? ev.z, { vol: 0.72 });
             }
             ctx.cb.dmg(ev.x, surfY + 0.85, ev.z, `👊 ${Math.round(cActual).toLocaleString('en')}`, 'crit');
-            if (pv) ctx.cb.pop(pv.x, pv.z, '👊 สวนหมัดปราณ!');
+            if (pv) ctx.cb.pop(pv.x, pv.z, '👊 สวนหมัดคลื่นกระแทก!');
           }
           if (e.hp <= 0) {
             if (ev) {
@@ -1662,7 +1691,11 @@ export function executeTowerMonsterAttackHelper(
       continue;
     }
     const baseDodge = vChosen?.sx ? ctx.getDiscipleDefenseProfile(vChosen.sx).dodgeChance : 0.08;
-    const dodgeChance = Math.min(0.75, baseDodge + ((chosen.dodgeBuffT || 0) > 0 ? chosen.dodgeBuffPct || 0 : 0));
+    const isStealthed = (chosen.stealthT || 0) > 0;
+    const dodgeChance = Math.min(
+      isStealthed ? 0.9 : 0.75,
+      baseDodge + ((chosen.dodgeBuffT || 0) > 0 ? chosen.dodgeBuffPct || 0 : 0) + (isStealthed ? 0.55 : 0)
+    );
     if (Math.random() < dodgeChance) {
       defenseOutcome.set(chosen.vsIdx, 'dodge');
       const dir = Math.random() < 0.5 ? -1 : 1;
@@ -1803,11 +1836,15 @@ export function executeTowerMonsterAttackHelper(
         }
       }
 
-      if ((chosen.berserkImmuneT || 0) <= 0 && chosen.hp <= 0) {
+      if (
+        (chosen.berserkImmuneT || 0) <= 0 &&
+        chosen.hp <= Math.max(1, chosen.maxHp) * KO_HP_THRESHOLD_RATIO
+      ) {
         chosen.hp = 0;
         chosen.ko = true;
         chosen.hulkFormT = 0;
         chosen.hulkScale = 1;
+        chosen.stealthT = 0;
         ctx.triggerTowerDiscipleKo(chosen.vsIdx);
       }
     }
@@ -2031,6 +2068,10 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       p.dodgeBuffT = Math.max(0, (p.dodgeBuffT || 0) - dt);
       if (p.dodgeBuffT <= 0) p.dodgeBuffPct = 0;
     }
+    if ((p.stealthT || 0) > 0) {
+      p.stealthT = Math.max(0, (p.stealthT || 0) - dt);
+    }
+    v.stealthT = p.stealthT || 0;
     if ((p.reflectT || 0) > 0) {
       p.reflectT = Math.max(0, (p.reflectT || 0) - dt);
       if (p.reflectT <= 0) p.reflectPct = 0;
@@ -2288,14 +2329,21 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           pv.y += (surfY - pv.y) * Math.min(1, dt * 12);
         }
       } else {
-        const paceYaw = Math.atan2(cx - duelAnchorX, cz - duelAnchorZ);
+        const rescueTarget = v.rsT && ctx.frTime - v.rsT.k < 0.35 && !d.ko ? v.rsT : null;
+        const paceYaw = rescueTarget
+          ? Math.atan2(rescueTarget.x - pv.x, rescueTarget.z - pv.z)
+          : Math.atan2(cx - duelAnchorX, cz - duelAnchorZ);
         const paceSw = Math.sin(ctx.frTime * 1.15 + pi * 1.9);
-        const paceTargetX = duelAnchorX + Math.cos(paceYaw) * (paceSw * 0.32);
-        const paceTargetZ = duelAnchorZ - Math.sin(paceYaw) * (paceSw * 0.32);
+        const paceTargetX = rescueTarget
+          ? rescueTarget.x
+          : duelAnchorX + Math.cos(paceYaw) * (paceSw * 0.32);
+        const paceTargetZ = rescueTarget
+          ? rescueTarget.z
+          : duelAnchorZ - Math.sin(paceYaw) * (paceSw * 0.32);
         const wdx = paceTargetX - pv.x;
         const wdz = paceTargetZ - pv.z;
         const wdd = Math.hypot(wdx, wdz);
-        if (wdd > 0.16) {
+        if (wdd > (rescueTarget ? 0.72 : 0.16)) {
           const paceSpd = wdd > 0.65 ? 1.55 : 0.68;
           const kv = 1 - Math.exp(-7 * dt);
           pv.vx += ((wdx / wdd) * paceSpd - pv.vx) * kv;
@@ -2879,16 +2927,242 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
               p.regenT = Math.max(p.regenT || 0, activeSkill.regenSec);
               p.regenPerSec = Math.max(p.regenPerSec || 0, p.maxHp * activeSkill.regenPct * catPerk.healMul);
             }
+            if (activeSkill.blinkBehind) {
+              const duelEv = p.duelEnemyId
+                ? ctx.towerArenaEnemies.find((x) => x.id === p.duelEnemyId)
+                : ctx.towerArenaEnemies[p.duelSlot];
+              if (duelEv) {
+                const fromX = pv.x;
+                const fromZ = pv.z;
+                const bp = computeBlinkBehindPos(fromX, fromZ, duelEv.x, duelEv.z, 0.92);
+                const rx = bp.x - cx;
+                const rz = bp.z - cz;
+                const rr = Math.hypot(rx, rz);
+                const maxR = 2.75;
+                pv.x = rr > maxR ? cx + (rx / rr) * maxR : bp.x;
+                pv.z = rr > maxR ? cz + (rz / rr) * maxR : bp.z;
+                pv.yaw = bp.yaw;
+                if (isArenaVisible && !ctx.FAR) {
+                  ctx.world.fx.wave(fromX, fromZ, 0x7c3aed, 0.8, surfY + 0.08);
+                  ctx.world.fx.burst(fromX, surfY + 0.42, fromZ, 0x3b0764, 6, 1.2, 0.075);
+                  ctx.world.fx.wave(pv.x, pv.z, 0xc084fc, 0.85, surfY + 0.08);
+                  ctx.world.fx.burst(pv.x, surfY + 0.42, pv.z, 0xa855f7, 6, 1.2, 0.07);
+                  ctx.cb.sfx('warp', pv.x, pv.z, { vol: 0.46, pitch: 1.38 });
+                }
+                if (isArenaVisible) ctx.cb.pop(pv.x, pv.z, '🌑 วาปเงา!');
+              }
+            }
             if (activeSkill.dodgeBonusPct && activeSkill.dodgeBonusSec) {
               p.dodgeBuffT = Math.max(p.dodgeBuffT || 0, activeSkill.dodgeBonusSec);
               p.dodgeBuffPct = Math.max(p.dodgeBuffPct || 0, activeSkill.dodgeBonusPct);
+            }
+            if (activeSkill.stealthSec) {
+              p.stealthT = Math.max(p.stealthT || 0, activeSkill.stealthSec);
+              v.stealthT = p.stealthT;
+              if (isArenaVisible && !ctx.FAR) {
+                ctx.world.fx.burst(pv.x, surfY + 0.45, pv.z, 0x4c1d95, 7, 1.2, 0.08);
+              }
+              if (isArenaVisible) ctx.cb.pop(pv.x, pv.z, `👻 เร้นเงาหายตัว ${activeSkill.stealthSec.toFixed(1)} วิ`);
             }
             if (activeSkill.reflectPct && activeSkill.reflectSec) {
               p.reflectT = Math.max(p.reflectT || 0, activeSkill.reflectSec);
               p.reflectPct = Math.max(p.reflectPct || 0, activeSkill.reflectPct);
             }
+            if (activeSkill.dashThrough) {
+              const duelEv = p.duelEnemyId
+                ? ctx.towerArenaEnemies.find((x) => x.id === p.duelEnemyId)
+                : ctx.towerArenaEnemies[p.duelSlot];
+              if (duelEv) {
+                const fromX = pv.x;
+                const fromZ = pv.z;
+                const dp = computeDashThroughPos(fromX, fromZ, duelEv.x, duelEv.z, 1.45);
+                const rx = dp.x - cx;
+                const rz = dp.z - cz;
+                const rr = Math.hypot(rx, rz);
+                const maxR = 2.75;
+                pv.x = rr > maxR ? cx + (rx / rr) * maxR : dp.x;
+                pv.z = rr > maxR ? cz + (rz / rr) * maxR : dp.z;
+                pv.yaw = dp.yaw;
+                const lineDmg = Math.max(1, (p.skillPower ?? ctx.getSkillPowerStat(d)) * 0.65 * (p.teamAtkBuffT > 0 ? 1.28 : 1) * ctx.bfm(d));
+                for (const evT of ctx.towerArenaEnemies) {
+                  const enT = run.enemies.find((x) => x.id === evT.id && x.hp > 0);
+                  if (!enT) continue;
+                  if (pointToSegmentDistSq(evT.x, evT.z, fromX, fromZ, pv.x, pv.z) <= 0.85 * 0.85) {
+                    const actualL = Math.min(enT.hp, lineDmg);
+                    enT.hp = Math.max(0, enT.hp - actualL);
+                    enT.lastCombatT = ctx.frTime;
+                    p.dmgDealt += actualL;
+                    ctx.addCombatDmg(d, actualL);
+                    if (enT.hp <= 0) {
+                      evT.despawnMode = 'slain';
+                      evT.despawnT = 0;
+                      evT.despawnDur = enT.isBoss ? 0.72 : enT.isElite ? 0.58 : 0.5;
+                      evT.slainFxCol = 0x38bdf8;
+                      evT.slainYaw = dp.yaw;
+                      evT.slainFxFired = isArenaVisible && !ctx.FAR;
+                      handleTowerEnemyDefeatedHelper(ctx, enT, p);
+                    }
+                  }
+                }
+                if (isArenaVisible && !ctx.FAR) {
+                  ctx.world.fx.lightningDashStreak(fromX, fromZ, pv.x, pv.z, surfY, 0x38bdf8);
+                  ctx.cb.sfx('warp', pv.x, pv.z, { vol: 0.45, pitch: 1.58 });
+                }
+                if (isArenaVisible) ctx.cb.pop(pv.x, pv.z, '⚡ พุ่งทวนทะลวง!');
+              }
+            }
+            if (activeSkill.zoneKind && activeSkill.zoneSec && ctx.activeGroundZones) {
+              const duelEv = p.duelEnemyId
+                ? ctx.towerArenaEnemies.find((x) => x.id === p.duelEnemyId)
+                : ctx.towerArenaEnemies[p.duelSlot];
+              const zx =
+                activeSkill.zoneKind === 'seal_bell' || activeSkill.zoneKind === 'herb_mist'
+                  ? pv.x
+                  : duelEv
+                  ? duelEv.x
+                  : pv.x;
+              const zz =
+                activeSkill.zoneKind === 'seal_bell' || activeSkill.zoneKind === 'herb_mist'
+                  ? pv.z
+                  : duelEv
+                  ? duelEv.z
+                  : pv.z;
+              const zr = Math.min(
+                2.6,
+                activeSkill.zoneRadius || (activeSkill.zoneKind === 'seal_bell' || activeSkill.zoneKind === 'herb_mist' ? 2.2 : 1.75)
+              );
+              const zId = `tower:${activeSkill.zoneKind}:${p.vsIdx}`;
+              upsertGroundZone(ctx.activeGroundZones, {
+                id: zId,
+                kind: activeSkill.zoneKind,
+                islandKey: 'tower',
+                ownerVsIdx: p.vsIdx,
+                x: zx,
+                y: surfY,
+                z: zz,
+                radius: zr,
+                rem: activeSkill.zoneSec,
+                tickCd: 0.4,
+                power: Math.max(1, (p.skillPower ?? ctx.getSkillPowerStat(d)) * 0.4 * (p.teamAtkBuffT > 0 ? 1.28 : 1)),
+              });
+              if (isArenaVisible && !ctx.FAR) {
+                ctx.world.fx.spawnGroundZone(zId, activeSkill.zoneKind, zx, surfY, zz, zr, activeSkill.zoneSec);
+              }
+              if (isArenaVisible) {
+                ctx.cb.pop(
+                  zx,
+                  zz,
+                  activeSkill.zoneKind === 'fire_pool'
+                    ? '🔥 บ่อเพลิง!'
+                    : activeSkill.zoneKind === 'storm_field'
+                    ? '⚡ วงพายุสายฟ้า!'
+                    : activeSkill.zoneKind === 'herb_mist'
+                    ? '🌸 หมอกโอสถหยก!'
+                    : '🔔 โดมระฆังทอง!'
+                );
+              }
+            }
+            if (activeSkill.summonKind && activeSkill.summonSec && ctx.activeCompanions) {
+              const sx =
+                activeSkill.summonKind === 'swords'
+                  ? pv.x
+                  : pv.x + (activeSkill.summonKind === 'turret' ? 0.72 : -0.68);
+              const sz = activeSkill.summonKind === 'swords' ? pv.z : pv.z + 0.48;
+              const cId = `tower-c:${activeSkill.summonKind}:${p.vsIdx}`;
+              upsertCompanion(ctx.activeCompanions, {
+                id: cId,
+                kind: activeSkill.summonKind,
+                islandKey: 'tower',
+                ownerVsIdx: p.vsIdx,
+                x: sx,
+                y: surfY,
+                z: sz,
+                rem: activeSkill.summonSec,
+                fireCd: 0.5,
+                power: Math.max(1, (p.skillPower ?? ctx.getSkillPowerStat(d)) * 0.45 * (p.teamAtkBuffT > 0 ? 1.28 : 1) * ctx.bfm(d)),
+              });
+              if (isArenaVisible && !ctx.FAR) {
+                ctx.world.fx.spawnCompanionUnit(cId, activeSkill.summonKind, sx, surfY, sz, activeSkill.summonSec);
+              }
+              if (isArenaVisible) {
+                ctx.cb.pop(
+                  sx,
+                  sz,
+                  activeSkill.summonKind === 'turret'
+                    ? '⚙️ ป้อมกล!'
+                    : activeSkill.summonKind === 'swords'
+                    ? '🗡️ กระบี่บิน!'
+                    : '🤖 โดรนซ่อม!'
+                );
+              }
+            }
+            if (activeSkill.tauntPull) {
+              for (const evT of ctx.towerArenaEnemies) {
+                const dx = pv.x - evT.x;
+                const dz = pv.z - evT.z;
+                const dd = Math.hypot(dx, dz);
+                if (dd > 1.1 && dd <= 4.2) {
+                  const pull = Math.min(dd - 0.95, 1.35);
+                  evT.x += (dx / dd) * pull;
+                  evT.z += (dz / dd) * pull;
+                }
+              }
+              if (isArenaVisible && !ctx.FAR) {
+                ctx.world.fx.wave(pv.x, pv.z, 0xfbbf24, 2.25, surfY + 0.12);
+                ctx.world.fx.burst(pv.x, surfY + 0.52, pv.z, 0xfde047, 7, 1.5, 0.07);
+              }
+              if (isArenaVisible) ctx.cb.pop(pv.x, pv.z, '🛡️ ดึงดูดยั่วยุ!');
+            }
+            if (activeSkill.backstepBarrage) {
+              const duelEv = p.duelEnemyId
+                ? ctx.towerArenaEnemies.find((x) => x.id === p.duelEnemyId)
+                : ctx.towerArenaEnemies[p.duelSlot];
+              if (duelEv) {
+                const fromX = pv.x;
+                const fromZ = pv.z;
+                const bp = computeBackstepPos(fromX, fromZ, duelEv.x, duelEv.z, 1.1);
+                const rx = bp.x - cx;
+                const rz = bp.z - cz;
+                const rr = Math.hypot(rx, rz);
+                const maxR = 2.75;
+                pv.x = rr > maxR ? cx + (rx / rr) * maxR : bp.x;
+                pv.z = rr > maxR ? cz + (rz / rr) * maxR : bp.z;
+                pv.yaw = bp.yaw;
+                if (isArenaVisible && !ctx.FAR) {
+                  ctx.world.fx.burst(fromX, surfY + 0.35, fromZ, 0xf59e0b, 6, 1.45, 0.065);
+                  ctx.world.fx.wave(fromX, fromZ, 0xfb923c, 0.78, surfY + 0.08);
+                }
+                if (isArenaVisible) ctx.cb.pop(pv.x, pv.z, '🔫 ถอยฉากยิงรัว!');
+              }
+            }
+            if (activeSkill.counterShockwave) {
+              for (const evK of ctx.towerArenaEnemies) {
+                const dx = evK.x - pv.x;
+                const dz = evK.z - pv.z;
+                const dd = Math.hypot(dx, dz);
+                if (dd > 0.05 && dd <= 2.35) {
+                  const push = 0.58 * (1 - dd / 2.8);
+                  const nx = evK.x + (dx / dd) * push;
+                  const nz = evK.z + (dz / dd) * push;
+                  const rdx = nx - cx;
+                  const rdz = nz - cz;
+                  const rr = Math.hypot(rdx, rdz);
+                  evK.x = rr > 2.75 ? cx + (rdx / rr) * 2.75 : nx;
+                  evK.z = rr > 2.75 ? cz + (rdz / rr) * 2.75 : nz;
+                }
+              }
+              if (isArenaVisible && !ctx.FAR) {
+                ctx.world.fx.wave(pv.x, pv.z, 0xfbbf24, 1.4, surfY + 0.1);
+                ctx.world.fx.burst(pv.x, surfY + 0.42, pv.z, 0xfde68a, 6, 1.65, 0.065);
+              }
+              if (isArenaVisible) ctx.cb.pop(pv.x, pv.z, '💥 คลื่นหมัดกระแทก!');
+            }
             if (activeSkill.berserkImmuneSec) {
               p.berserkImmuneT = Math.max(p.berserkImmuneT || 0, activeSkill.berserkImmuneSec);
+              if (isArenaVisible && !ctx.FAR) {
+                ctx.world.fx.wave(pv.x, pv.z, 0xff4d1c, 1.25, surfY + 0.1);
+                ctx.world.fx.burst(pv.x, surfY + 0.48, pv.z, 0xff6b35, 9, 1.6, 0.075);
+              }
               if (isArenaVisible) ctx.cb.pop(pv.x, pv.z, '🔥 อมตะคลั่ง!');
             }
             if (activeSkill.turretOverdriveSec) {
@@ -3239,6 +3513,151 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
     rig.dodgeDur = pv.dodgeDur;
     rig.dodgeDir = pv.dodgeDir;
     syncTowerMemberToDiscipleHelper(ctx, p);
+  }
+
+  // Tick active Tower ground zones (fire_pool, storm_field, seal_bell)
+  if (ctx.activeGroundZones && ctx.activeGroundZones.length > 0) {
+    for (let zi = ctx.activeGroundZones.length - 1; zi >= 0; zi--) {
+      const gz = ctx.activeGroundZones[zi];
+      gz.rem -= dt;
+      if (gz.rem <= 0) {
+        ctx.activeGroundZones.splice(zi, 1);
+        continue;
+      }
+      gz.tickCd -= dt;
+      if (gz.tickCd > 0) continue;
+      gz.tickCd = gz.kind === 'seal_bell' || gz.kind === 'herb_mist' ? 1.1 : 0.95;
+      const ownerP = run.party.find((m) => m.vsIdx === gz.ownerVsIdx);
+      const ownerD = ctx.world.vs[gz.ownerVsIdx]?.sx || null;
+      if (gz.kind === 'seal_bell' || gz.kind === 'herb_mist') {
+        const healRate = gz.kind === 'herb_mist' ? 0.048 : 0.035;
+        for (const m of run.party) {
+          if (m.ko || m.hp <= 0) continue;
+          const pvM = ctx.towerArenaParties.find((x) => x.vsIdx === m.vsIdx);
+          if (!pvM || Math.hypot(pvM.x - gz.x, pvM.z - gz.z) <= gz.radius + 0.95) {
+            const gain = m.maxHp * healRate;
+            const prevH = m.hp;
+            m.hp = Math.min(m.maxHp, m.hp + gain);
+            if (gz.kind === 'seal_bell') m.shieldT = Math.max(m.shieldT, 1.5);
+            if (ownerP && m.hp > prevH) ownerP.healDone += m.hp - prevH;
+            if (ownerD && m.hp > prevH) ctx.addCombatHeal(ownerD, m.hp - prevH);
+          }
+        }
+        for (const evE of ctx.towerArenaEnemies) {
+          const enE = run.enemies.find((x) => x.id === evE.id && x.hp > 0);
+          if (enE && Math.hypot(evE.x - gz.x, evE.z - gz.z) <= gz.radius + 0.5) {
+            enE.weakenT = Math.max(enE.weakenT || 0, 1.8);
+            enE.weakenPct = Math.max(enE.weakenPct || 0, gz.kind === 'herb_mist' ? 0.22 : 0.18);
+          }
+        }
+        if (isArenaVisible && !ctx.FAR) ctx.world.fx.wave(gz.x, gz.z, gz.kind === 'herb_mist' ? 0x34d399 : 0xfde047, gz.radius * 0.68, surfY + 0.08);
+      } else {
+        const col = gz.kind === 'fire_pool' ? 0xff6b2b : 0x38bdf8;
+        const ic = gz.kind === 'fire_pool' ? '🔥' : '⚡';
+        for (const evE of ctx.towerArenaEnemies) {
+          const enE = run.enemies.find((x) => x.id === evE.id && x.hp > 0);
+          if (!enE || Math.hypot(evE.x - gz.x, evE.z - gz.z) > gz.radius + 0.55) continue;
+          const dealt = Math.min(enE.hp, gz.power);
+          enE.hp = Math.max(0, enE.hp - dealt);
+          enE.lastCombatT = ctx.frTime;
+          if (gz.kind === 'storm_field') {
+            enE.vulnT = Math.max(enE.vulnT || 0, 1.6);
+            enE.vulnPct = Math.max(enE.vulnPct || 0, 0.16);
+          }
+          if (ownerP) ownerP.dmgDealt += dealt;
+          if (ownerD) ctx.addCombatDmg(ownerD, dealt);
+          if (isArenaVisible && !ctx.FAR) ctx.cb.dmg(evE.x, surfY + 0.85, evE.z, `${ic}${Math.round(dealt)}`, 'skill');
+          if (enE.hp <= 0) {
+            evE.despawnMode = 'slain';
+            evE.despawnT = 0;
+            evE.despawnDur = enE.isBoss ? 0.72 : enE.isElite ? 0.58 : 0.5;
+            evE.slainFxCol = col;
+            evE.slainYaw = evE.yaw;
+            evE.slainFxFired = isArenaVisible && !ctx.FAR;
+            const creditP = ownerP || run.party.find((m) => !m.ko && m.hp > 0) || run.party[0];
+            if (creditP) handleTowerEnemyDefeatedHelper(ctx, enE, creditP);
+          }
+        }
+        if (isArenaVisible && !ctx.FAR) ctx.world.fx.wave(gz.x, gz.z, col, gz.radius * 0.6, surfY + 0.08);
+      }
+    }
+  }
+
+  // Tick active Tower hovering companions (turret / repair drone)
+  if (ctx.activeCompanions && ctx.activeCompanions.length > 0) {
+    for (let ci = ctx.activeCompanions.length - 1; ci >= 0; ci--) {
+      const comp = ctx.activeCompanions[ci];
+      comp.rem -= dt;
+      if (comp.rem <= 0) {
+        ctx.activeCompanions.splice(ci, 1);
+        continue;
+      }
+      comp.fireCd -= dt;
+      if (comp.fireCd > 0) continue;
+      comp.fireCd = comp.kind === 'turret' ? 0.9 : 1.15;
+      const ownerP = run.party.find((m) => m.vsIdx === comp.ownerVsIdx);
+      const ownerD = ctx.world.vs[comp.ownerVsIdx]?.sx || null;
+      if (comp.kind === 'drone') {
+        const lowM = run.party
+          .filter((m) => !m.ko && m.hp > 0)
+          .sort((a, b) => a.hp / Math.max(1, a.maxHp) - b.hp / Math.max(1, b.maxHp))[0];
+        if (lowM) {
+          const prevH = lowM.hp;
+          lowM.hp = Math.min(lowM.maxHp, lowM.hp + lowM.maxHp * 0.05);
+          if (ownerP && lowM.hp > prevH) ownerP.healDone += lowM.hp - prevH;
+          if (ownerD && lowM.hp > prevH) ctx.addCombatHeal(ownerD, lowM.hp - prevH);
+          const pvL = ctx.towerArenaParties.find((x) => x.vsIdx === lowM.vsIdx);
+          if (isArenaVisible && !ctx.FAR && pvL) {
+            ctx.world.fx.bolt(comp.x, comp.y + 1.0, comp.z, pvL.x, surfY + 0.5, pvL.z, 0x34d399, 0.045, 16, false);
+          }
+        }
+      }
+      const liveEn = run.enemies.find((e) => e.hp > 0);
+      if (liveEn) {
+        const evT = ctx.towerArenaEnemies.find((x) => x.id === liveEn.id);
+        const dmgVal = comp.kind === 'drone' ? comp.power * 0.55 : comp.power;
+        const dealt = Math.min(liveEn.hp, dmgVal);
+        liveEn.hp = Math.max(0, liveEn.hp - dealt);
+        liveEn.lastCombatT = ctx.frTime;
+        if (ownerP) ownerP.dmgDealt += dealt;
+        if (ownerD) ctx.addCombatDmg(ownerD, dealt);
+        if (isArenaVisible && !ctx.FAR && evT) {
+          ctx.world.fx.aimCompanionUnit(comp.id, evT.x, evT.z);
+          ctx.world.fx.bolt(
+            comp.x,
+            comp.y + (comp.kind === 'turret' ? 0.6 : 1.0),
+            comp.z,
+            evT.x,
+            surfY + 0.45,
+            evT.z,
+            comp.kind === 'turret' ? 0xfbbf24 : comp.kind === 'swords' ? 0x67e8f9 : 0x34d399,
+            comp.kind === 'swords' ? 0.042 : 0.048,
+            comp.kind === 'swords' ? 22 : 18,
+            false,
+            { kind: 'cannon' }
+          );
+          ctx.cb.dmg(
+            evT.x,
+            surfY + 0.9,
+            evT.z,
+            `${comp.kind === 'turret' ? '⚙️' : comp.kind === 'swords' ? '🗡️' : '🤖'}${Math.round(dealt)}`,
+            'skill'
+          );
+        }
+        if (liveEn.hp <= 0) {
+          if (evT) {
+            evT.despawnMode = 'slain';
+            evT.despawnT = 0;
+            evT.despawnDur = liveEn.isBoss ? 0.72 : liveEn.isElite ? 0.58 : 0.5;
+            evT.slainFxCol = comp.kind === 'turret' ? 0xfbbf24 : comp.kind === 'swords' ? 0x67e8f9 : 0x34d399;
+            evT.slainYaw = evT.yaw;
+            evT.slainFxFired = isArenaVisible && !ctx.FAR;
+          }
+          const creditP = ownerP || run.party.find((m) => !m.ko && m.hp > 0) || run.party[0];
+          if (creditP) handleTowerEnemyDefeatedHelper(ctx, liveEn, creditP);
+        }
+      }
+    }
   }
 
   for (const m of run.party) {

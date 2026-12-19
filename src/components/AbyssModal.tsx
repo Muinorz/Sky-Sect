@@ -54,7 +54,9 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
     onRefresh();
   };
 
-  // Build candidate disciple list ordered by deployed first, then CP descending
+  const preferredSet = new Set(abyssState.preferredSquadIndices || []);
+
+  // Build candidate disciple list ordered by deployed first, then remembered team, then CP descending
   const disciples = engine.world.vs
     .map((v, vsIdx) => ({ v, vsIdx, d: v?.sx }))
     .filter((entry): entry is { v: NonNullable<typeof entry.v>; vsIdx: number; d: NonNullable<typeof entry.d> } =>
@@ -66,9 +68,19 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
       const maxHp = Math.max(1, eff[0]);
       const cp = engine.sect.cp(d);
       const inAbyss = d.st === 'abyss';
-      const busyElsewhere = d.st === 'raid' || d.st === 'tower' || d.st === 'heal' || Boolean(d.ko) || Boolean(v.wk);
+      const isRemembered = preferredSet.has(vsIdx);
+      const busyElsewhere =
+        d.st === 'raid' ||
+        d.st === 'tower' ||
+        d.st === 'heal' ||
+        Boolean(d.ko) ||
+        Boolean(d.dao) ||
+        Boolean(d.as) ||
+        Boolean(v.wk);
       const busyLabel = d.ko
         ? '🤕 บาดเจ็บ'
+        : d.dao || d.as
+        ? '✨ พิธีจุติ'
         : v.wk
         ? '⚒️ ทำงาน'
         : d.st === 'raid'
@@ -82,10 +94,11 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
         : d.ln < 0
         ? '🧹 ศิษย์ใหม่'
         : '⛩️ สำนัก';
-      return { v, vsIdx, d, maxHp, cp, inAbyss, busyElsewhere, busyLabel };
+      return { v, vsIdx, d, maxHp, cp, inAbyss, isRemembered, busyElsewhere, busyLabel };
     })
     .sort((a, b) => {
       if (a.inAbyss !== b.inAbyss) return a.inAbyss ? -1 : 1;
+      if (a.isRemembered !== b.isRemembered) return a.isRemembered ? -1 : 1;
       if (a.busyElsewhere !== b.busyElsewhere) return a.busyElsewhere ? 1 : -1;
       return b.cp - a.cp;
     });
@@ -301,7 +314,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                 <div className="smNote">ยังไม่มีศิษย์ในสำนัก รับศิษย์ก่อนส่งออกสำรวจเกาะสุริยคราส</div>
               ) : (
                 <div className="abyssRosterGrid">
-                  {disciples.map(({ v, vsIdx, d, maxHp, cp, inAbyss, busyElsewhere, busyLabel }) => {
+                  {disciples.map(({ v, vsIdx, d, maxHp, cp, inAbyss, isRemembered, busyElsewhere, busyLabel }) => {
                     const lnDef = d.ln >= 0 ? LN[d.ln] : null;
                     const accent = lnDef ? `#${(lnDef.c ?? 0x94a3b8).toString(16).padStart(6, '0')}` : '#64748b';
                     const nameInk = toLightInk(accent, '#1e293b');
@@ -333,6 +346,18 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                               <span>⚡{fmtShortPower(cp)}</span>
                               <span>·</span>
                               <span>{inAbyss ? '🌑 ประจำการ' : busyLabel}</span>
+                              {isRemembered && (
+                                <span
+                                  className="abyssPrefTag"
+                                  title={
+                                    inAbyss
+                                      ? 'บันทึกอยู่ในทีมเดิม (ถอยพักแล้วจะกลับมาเอง)'
+                                      : 'ระบบจำทีมไว้ เมื่อเลือดฟื้น >= 70% จะกลับเข้าทีมอัตโนมัติ'
+                                  }
+                                >
+                                  💾 ทีมเดิม
+                                </span>
+                              )}
                             </div>
                             <div className="smProg" style={{ marginTop: 3 }}>
                               <i className={hpPct > 35 ? 'isOk' : 'isWarn'} style={{ width: `${hpPct}%` }} />

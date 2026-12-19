@@ -1706,6 +1706,19 @@ main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
 .abyssRelicTopBar .smNote {
   flex: 1 1 220px;
 }
+.abyssPrefTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid #a855f7;
+  background: #f3e8ff;
+  color: #6b21a8;
+  font-size: 9.2px;
+  font-weight: 800;
+  line-height: 1.45;
+  white-space: nowrap;
+}
 
 .manualWarpBtn.isAbyss.isHere {
   background: linear-gradient(180deg, #7e22ce 0%, #4c1d95 100%);

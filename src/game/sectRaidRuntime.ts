@@ -1,4 +1,13 @@
 import * as THREE from 'three';
+import { ABYSS_ISLE_POS, ABYSS_ISLE_SURFACE_Y, ABYSS_PLAYABLE_RADIUS } from './abyss';
+import { computeBackstepPos, computeBlinkBehindPos, computeDashThroughPos } from './discipleRigAnimator';
+import {
+  pointToSegmentDistSq,
+  upsertCompanion,
+  upsertGroundZone,
+  type ActiveCompanion,
+  type ActiveGroundZone,
+} from './combatGimmicks';
 import {
   getMinionRespawnSec,
   getWeaponCategoryPerk,
@@ -109,6 +118,8 @@ export interface RaidRuntimeContext {
   frTime: number;
   raidBossSlainOpts: MonsterSlainAnimOpts;
   raidMinionSlainOpts: MonsterSlainAnimOpts;
+  activeGroundZones?: ActiveGroundZone[];
+  activeCompanions?: ActiveCompanion[];
   cb: {
     getPaused: () => boolean;
     isTowerCloseVisible: () => boolean;
@@ -204,15 +215,19 @@ export function koAnimHelper(
 ): void {
   const p = v.m.position;
   const isTowerKo = d.st === 'tower';
+  const isAbyssKo = d.st === 'abyss';
   const tp = ctx.towerPagoda.position;
   const o: number[] = isTowerKo
     ? [tp[0], ctx.towerPagoda.getSurfaceY(), tp[2]]
-    : (ctx.IS[d.isl] || ctx.IS[0]).p;
+    : isAbyssKo
+      ? [ABYSS_ISLE_POS[0], ABYSS_ISLE_SURFACE_Y, ABYSS_ISLE_POS[2]]
+      : (ctx.IS[d.isl] || ctx.IS[0]).p;
   const K = d.ko as Exclude<DiscipleData['ko'], number | undefined>;
   const pz = ctx.cb.getPaused();
-  const arenaFxVis = !pz && (isTowerKo ? ctx.v !== 1 && ctx.cb.isTowerCloseVisible() : ctx.v === 1);
-  const maxCrawlR = isTowerKo ? 2.24 : 3.1;
-  const maxRiftR = isTowerKo ? 2.38 : 3.95;
+  const arenaFxVis = !pz && (isTowerKo ? ctx.v !== 1 && ctx.cb.isTowerCloseVisible() : isAbyssKo ? ctx.v === 3 : ctx.v === 1);
+  const showKoBody = isTowerKo ? arenaFxVis : isAbyssKo ? ctx.v === 3 : ctx.v === 1;
+  const maxCrawlR = isTowerKo ? 2.24 : isAbyssKo ? ABYSS_PLAYABLE_RADIUS - 2.4 : 3.1;
+  const maxRiftR = isTowerKo ? 2.38 : isAbyssKo ? ABYSS_PLAYABLE_RADIUS - 1.2 : 3.95;
   const col = d.ln < 0 ? 0x6ce8ff : LN[d.ln].c;
   const idx = ctx.world.vs.indexOf(v);
   v.m.visible = false;
@@ -228,6 +243,14 @@ export function koAnimHelper(
           const w2 = ctx.world.vs[pm.vsIdx];
           const q = w2?.sx;
           if (w2 && q && q !== d && (q.ln === 1 || q.ln === 3)) {
+            K.rs = w2;
+            break;
+          }
+        }
+      } else if (isAbyssKo) {
+        for (const w2 of ctx.world.vs) {
+          const q = w2.sx;
+          if (q && q !== d && q.st === 'abyss' && !q.ko && q.hp > 0 && (q.ln === 1 || q.ln === 3) && Math.hypot(w2.m.position.x - p.x, w2.m.position.z - p.z) < 7) {
             K.rs = w2;
             break;
           }
@@ -257,6 +280,8 @@ export function koAnimHelper(
     }
     if (isTowerKo) {
       ctx.pushTowerLog(`🤝 ${hs.name || 'สหาย'} ช่วยพยุง ${d.name || 'ศิษย์'} เปิดรอยแยกมิติ`, 'heal');
+    } else if (isAbyssKo) {
+      ctx.cb.tk(`🤝 ศิษย์ #${ctx.eid(K.rs)} เข้าช่วยพยุงศิษย์ #${ctx.eid(v)} หนีออกจากวงล้อม`);
     } else {
       ctx.cb.tk(`🤝 ศิษย์ #${ctx.eid(K.rs)} เข้าช่วยพยุงศิษย์ #${ctx.eid(v)} หนีออกจากวงล้อม`, d.isl);
     }
@@ -270,14 +295,14 @@ export function koAnimHelper(
   }
   if (!pz) K.t += dt * (K.rs ? 2 : 1);
   if (K.rs) {
-    if (!isTowerKo) K.rs.rsT = { x: p.x, z: p.z, k };
+    K.rs.rsT = { x: p.x, z: p.z, k };
     if (!pz && (K.wv = (K.wv || 0) - dt) <= 0) {
       K.wv = 0.9;
       if (arenaFxVis) ctx.world.fx.wave(p.x, p.z, 0x7dffb0, 1.3, o[1] + 0.04);
     }
   }
-  const islandCols = isTowerKo ? [] : (ctx.MG.userData.colliders as IslandCollider[] | undefined) || [];
-  const aliveBoss = isTowerKo
+  const islandCols = isTowerKo || isAbyssKo ? [] : (ctx.MG.userData.colliders as IslandCollider[] | undefined) || [];
+  const aliveBoss = isTowerKo || isAbyssKo
     ? undefined
     : ctx.bms.find((b) => b.userData.i === d.isl && ctx.bossHP[d.isl][b.userData.k].hp > 0);
   if (!K.i) {
@@ -285,7 +310,11 @@ export function koAnimHelper(
     const ax = p.x - o[0];
     const az = p.z - o[2];
     const l = Math.hypot(ax, az) || 1;
-    const r = isTowerKo ? Math.min(maxCrawlR, Math.max(l + 0.85, 1.85)) : Math.min(3.1, Math.max(l + 1.2, 2.8));
+    const r = isTowerKo
+      ? Math.min(maxCrawlR, Math.max(l + 0.85, 1.85))
+      : isAbyssKo
+        ? Math.min(maxCrawlR, Math.max(l + 1.8, 3.0))
+        : Math.min(3.1, Math.max(l + 1.2, 2.8));
     let tx = o[0] + (ax / l) * r;
     let tz = o[2] + (az / l) * r;
     for (const collider of islandCols) {
@@ -319,12 +348,12 @@ export function koAnimHelper(
   if (ctx.FAR) {
     a.grp.visible = false;
     lg = ctx.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-    lg.visible = isTowerKo ? arenaFxVis : ctx.v === 1;
+    lg.visible = showKoBody;
     lg.position.copy(p);
     lg.scale.setScalar(0.76);
   } else {
     if (a.lod) a.lod.visible = false;
-    a.grp.visible = isTowerKo ? arenaFxVis : ctx.v === 1;
+    a.grp.visible = showKoBody;
     a.grp.position.copy(p);
     a.grp.scale.setScalar(0.37);
   }
@@ -371,7 +400,7 @@ export function koAnimHelper(
       const stepDist = Math.min(dd, dt * baseCrawlSpd * pullSurge);
       p.x += (vx / vl) * stepDist;
       p.z += (vz / vl) * stepDist;
-      if (isTowerKo) {
+      if (isTowerKo || isAbyssKo) {
         const rC = Math.hypot(p.x - o[0], p.z - o[2]);
         if (rC > maxCrawlR) {
           p.x = o[0] + ((p.x - o[0]) / rC) * maxCrawlR;
@@ -435,7 +464,7 @@ export function koAnimHelper(
         const crx = p.x + Math.sin(candYaw) * 0.94;
         const crz = p.z + Math.cos(candYaw) * 0.94;
         const outR = Math.hypot(crx - o[0], crz - o[2]);
-        const hitCol = isTowerKo
+        const hitCol = isTowerKo || isAbyssKo
           ? false
           : ctx.mgHandle.colliders.some(
               (col) => Math.hypot(col.x - o[0], col.z - o[2]) <= 5.5 && Math.hypot(crx - col.x, crz - col.z) < col.r + 0.36
@@ -520,7 +549,6 @@ export function koAnimHelper(
     p.x = ex0 + (rx - ex0) * pose.pathT;
     p.z = ez0 + (rz - ez0) * pose.pathT;
     const liftY = o[1] + pose.liftOff;
-    const showKoBody = isTowerKo ? arenaFxVis : ctx.v === 1;
     if (ctx.FAR && lg) {
       lg.position.set(p.x, liftY, p.z);
       lg.scale.setScalar(0.76 * pose.scaleMul);
@@ -771,18 +799,248 @@ export function applyDiscipleStrikeHelper(
         }
         ctx.cb.pop(v.m.position.x, v.m.position.z, activeSkill.teamRegen ? '🌿 ฟื้นฟูทีมต่อเนื่อง!' : '🌿 ฟื้นฟูต่อเนื่อง!');
       }
+      if (activeSkill.blinkBehind && preferredTarget) {
+        const oi = ctx.IS[i].p;
+        const fromX = v.m.position.x;
+        const fromZ = v.m.position.z;
+        const bp = computeBlinkBehindPos(fromX, fromZ, preferredTarget.position.x, preferredTarget.position.z, 1.05);
+        const relX = bp.x - oi[0];
+        const relZ = bp.z - oi[2];
+        const relR = Math.hypot(relX, relZ);
+        const maxR = 3.65;
+        const destX = relR > maxR ? oi[0] + (relX / relR) * maxR : bp.x;
+        const destZ = relR > maxR ? oi[2] + (relZ / relR) * maxR : bp.z;
+        v.m.position.x = destX;
+        v.m.position.z = destZ;
+        v.m.rotation.y = bp.yaw;
+        if (v.av2) {
+          v.av2.grp.position.set(destX, v.m.position.y, destZ);
+          v.av2.grp.rotation.y = bp.yaw;
+        }
+        if (ctx.v === 1 && !ctx.FAR && !ctx.cb.getPaused()) {
+          ctx.world.fx.wave(fromX, fromZ, 0x7c3aed, 0.9, oi[1] + 0.08);
+          ctx.world.fx.burst(fromX, oi[1] + 0.45, fromZ, 0x3b0764, 7, 1.35, 0.08);
+          ctx.world.fx.wave(destX, destZ, 0xc084fc, 0.95, oi[1] + 0.08);
+          ctx.world.fx.burst(destX, oi[1] + 0.45, destZ, 0xa855f7, 7, 1.35, 0.075);
+          ctx.cb.sfx('warp', destX, destZ, { vol: 0.48, pitch: 1.38 });
+        }
+        ctx.cb.pop(destX, destZ, '🌑 วาปเงา!');
+      }
       if (activeSkill.dodgeBonusPct && activeSkill.dodgeBonusSec) {
         v.dodgeBuffT = Math.max(v.dodgeBuffT || 0, activeSkill.dodgeBonusSec);
         v.dodgeBuffPct = Math.max(v.dodgeBuffPct || 0, activeSkill.dodgeBonusPct);
         ctx.cb.pop(v.m.position.x, v.m.position.z, `💨 เร้นเงาหลบ +${Math.round(activeSkill.dodgeBonusPct * 100)}%`);
+      }
+      if (activeSkill.stealthSec) {
+        v.stealthT = Math.max(v.stealthT || 0, activeSkill.stealthSec);
+        if (ctx.v === 1 && !ctx.FAR && !ctx.cb.getPaused()) {
+          ctx.world.fx.burst(v.m.position.x, v.m.position.y + 0.45, v.m.position.z, 0x4c1d95, 8, 1.25, 0.085);
+        }
+        ctx.cb.pop(v.m.position.x, v.m.position.z, `👻 เร้นเงาหายตัว ${activeSkill.stealthSec.toFixed(1)} วิ`);
       }
       if (activeSkill.reflectPct && activeSkill.reflectSec) {
         v.reflectT = Math.max(v.reflectT || 0, activeSkill.reflectSec);
         v.reflectPct = Math.max(v.reflectPct || 0, activeSkill.reflectPct);
         ctx.cb.pop(v.m.position.x, v.m.position.z, `🪞 สะท้อน ${Math.round(activeSkill.reflectPct * 100)}%`);
       }
+      if (activeSkill.dashThrough && preferredTarget) {
+        const oi = ctx.IS[i].p;
+        const fromX = v.m.position.x;
+        const fromZ = v.m.position.z;
+        const dp = computeDashThroughPos(fromX, fromZ, preferredTarget.position.x, preferredTarget.position.z, 1.65);
+        const relX = dp.x - oi[0];
+        const relZ = dp.z - oi[2];
+        const relR = Math.hypot(relX, relZ);
+        const maxR = 3.65;
+        const destX = relR > maxR ? oi[0] + (relX / relR) * maxR : dp.x;
+        const destZ = relR > maxR ? oi[2] + (relZ / relR) * maxR : dp.z;
+        v.m.position.x = destX;
+        v.m.position.z = destZ;
+        v.m.rotation.y = dp.yaw;
+        if (v.av2) {
+          v.av2.grp.position.set(destX, v.m.position.y, destZ);
+          v.av2.grp.rotation.y = dp.yaw;
+        }
+        // Damage any raid minions sliced along the lightning dash line
+        const lineDmg = Math.max(1, ctx.getSkillPowerStat(d) * 0.65 * teamAtkBuff * ctx.bfm(d));
+        for (const mm of ctx.mnm) {
+          if (mm.userData.i !== i) continue;
+          const mEnt = ctx.MN[i]?.[mm.userData.k];
+          if (!mEnt || mEnt.hp <= 0) continue;
+          if (pointToSegmentDistSq(mm.position.x, mm.position.z, fromX, fromZ, destX, destZ) <= 0.9 * 0.9) {
+            const dealtL = Math.min(mEnt.hp, lineDmg);
+            mEnt.hp = Math.max(0, mEnt.hp - lineDmg);
+            mEnt.lastCombatT = ctx.frTime;
+            ctx.addCombatDmg(d, dealtL);
+            if (mEnt.hp <= 0) {
+              mEnt.rs = getMinionRespawnSec(i);
+              ctx.recordSectProgress('slay', 1);
+            }
+          }
+        }
+        if (ctx.v === 1 && !ctx.FAR && !ctx.cb.getPaused()) {
+          ctx.world.fx.lightningDashStreak(fromX, fromZ, destX, destZ, oi[1], 0x38bdf8);
+          ctx.cb.sfx('warp', destX, destZ, { vol: 0.46, pitch: 1.58 });
+        }
+        ctx.cb.pop(destX, destZ, '⚡ พุ่งทวนทะลวง!');
+      }
+      if (activeSkill.zoneKind && activeSkill.zoneSec && ctx.activeGroundZones) {
+        const oi = ctx.IS[i].p;
+        const zx =
+          activeSkill.zoneKind === 'seal_bell' || activeSkill.zoneKind === 'herb_mist'
+            ? v.m.position.x
+            : preferredTarget
+            ? preferredTarget.position.x
+            : v.m.position.x;
+        const zz =
+          activeSkill.zoneKind === 'seal_bell' || activeSkill.zoneKind === 'herb_mist'
+            ? v.m.position.z
+            : preferredTarget
+            ? preferredTarget.position.z
+            : v.m.position.z;
+        const zr = activeSkill.zoneRadius || (activeSkill.zoneKind === 'seal_bell' || activeSkill.zoneKind === 'herb_mist' ? 2.45 : 1.9);
+        const zId = `raid:${i}:${activeSkill.zoneKind}:${ctx.eid(v)}`;
+        upsertGroundZone(ctx.activeGroundZones, {
+          id: zId,
+          kind: activeSkill.zoneKind,
+          islandKey: String(i),
+          ownerVsIdx: ctx.eid(v),
+          x: zx,
+          y: oi[1],
+          z: zz,
+          radius: zr,
+          rem: activeSkill.zoneSec,
+          tickCd: 0.35,
+          power: Math.max(
+            1,
+            ctx.getSkillPowerStat(d) *
+              (activeSkill.zoneKind === 'seal_bell' || activeSkill.zoneKind === 'herb_mist' ? 0.14 : 0.42) *
+              teamAtkBuff
+          ),
+        });
+        if (ctx.v === 1 && !ctx.FAR && i === ctx.vi) {
+          ctx.world.fx.spawnGroundZone(zId, activeSkill.zoneKind, zx, oi[1], zz, zr, activeSkill.zoneSec);
+        }
+        ctx.cb.pop(
+          zx,
+          zz,
+          activeSkill.zoneKind === 'fire_pool'
+            ? '🔥 บ่อเพลิง!'
+            : activeSkill.zoneKind === 'storm_field'
+            ? '⚡ วงพายุสายฟ้า!'
+            : activeSkill.zoneKind === 'herb_mist'
+            ? '🌸 หมอกโอสถหยก!'
+            : '🔔 โดมระฆังทอง!'
+        );
+      }
+      if (activeSkill.summonKind && activeSkill.summonSec && ctx.activeCompanions) {
+        const oi = ctx.IS[i].p;
+        const cx =
+          activeSkill.summonKind === 'swords'
+            ? v.m.position.x
+            : v.m.position.x + (activeSkill.summonKind === 'turret' ? 0.85 : -0.75);
+        const cz = activeSkill.summonKind === 'swords' ? v.m.position.z : v.m.position.z + 0.55;
+        const cId = `raid-c:${i}:${activeSkill.summonKind}:${ctx.eid(v)}`;
+        upsertCompanion(ctx.activeCompanions, {
+          id: cId,
+          kind: activeSkill.summonKind,
+          islandKey: String(i),
+          ownerVsIdx: ctx.eid(v),
+          x: cx,
+          y: oi[1],
+          z: cz,
+          rem: activeSkill.summonSec,
+          fireCd: 0.45,
+          power: Math.max(1, ctx.getSkillPowerStat(d) * 0.48 * teamAtkBuff * ctx.bfm(d)),
+        });
+        if (ctx.v === 1 && !ctx.FAR && i === ctx.vi) {
+          ctx.world.fx.spawnCompanionUnit(cId, activeSkill.summonKind, cx, oi[1], cz, activeSkill.summonSec);
+        }
+        ctx.cb.pop(
+          cx,
+          cz,
+          activeSkill.summonKind === 'turret'
+            ? '⚙️ ป้อมกล!'
+            : activeSkill.summonKind === 'swords'
+            ? '🗡️ กระบี่บิน!'
+            : '🤖 โดรนซ่อม!'
+        );
+      }
+      if (activeSkill.tauntPull) {
+        const oi = ctx.IS[i].p;
+        const txP = v.m.position.x;
+        const tzP = v.m.position.z;
+        for (const mm of ctx.mnm) {
+          if (mm.userData.i !== i) continue;
+          const dx = txP - mm.position.x;
+          const dz = tzP - mm.position.z;
+          const dd = Math.hypot(dx, dz);
+          if (dd > 1.25 && dd <= 4.8) {
+            const pull = Math.min(dd - 1.05, 1.55);
+            mm.position.x += (dx / dd) * pull;
+            mm.position.z += (dz / dd) * pull;
+          }
+        }
+        if (ctx.v === 1 && !ctx.FAR && i === ctx.vi) {
+          ctx.world.fx.wave(txP, tzP, 0xfbbf24, 2.55, oi[1] + 0.12);
+          ctx.world.fx.burst(txP, oi[1] + 0.55, tzP, 0xfde047, 8, 1.6, 0.075);
+        }
+        ctx.cb.pop(txP, tzP, '🛡️ ดึงดูดยั่วยุ!');
+      }
+      if (activeSkill.backstepBarrage && preferredTarget) {
+        const oi = ctx.IS[i].p;
+        const fromX = v.m.position.x;
+        const fromZ = v.m.position.z;
+        const bp = computeBackstepPos(fromX, fromZ, preferredTarget.position.x, preferredTarget.position.z, 1.35);
+        const relX = bp.x - oi[0];
+        const relZ = bp.z - oi[2];
+        const relR = Math.hypot(relX, relZ);
+        const maxR = 3.65;
+        v.m.position.x = relR > maxR ? oi[0] + (relX / relR) * maxR : bp.x;
+        v.m.position.z = relR > maxR ? oi[2] + (relZ / relR) * maxR : bp.z;
+        v.m.rotation.y = bp.yaw;
+        if (v.av2) {
+          v.av2.grp.position.set(v.m.position.x, v.m.position.y, v.m.position.z);
+          v.av2.grp.rotation.y = bp.yaw;
+        }
+        if (ctx.v === 1 && !ctx.FAR && i === ctx.vi) {
+          ctx.world.fx.burst(fromX, oi[1] + 0.35, fromZ, 0xf59e0b, 6, 1.5, 0.07);
+          ctx.world.fx.wave(fromX, fromZ, 0xfb923c, 0.85, oi[1] + 0.08);
+        }
+        ctx.cb.pop(v.m.position.x, v.m.position.z, '🔫 ถอยฉากยิงรัว!');
+      }
+      if (activeSkill.counterShockwave) {
+        const oi = ctx.IS[i].p;
+        const ox = v.m.position.x;
+        const oz = v.m.position.z;
+        for (const mm of ctx.mnm) {
+          if (mm.userData.i !== i) continue;
+          const dx = mm.position.x - ox;
+          const dz = mm.position.z - oz;
+          const dd = Math.hypot(dx, dz);
+          if (dd > 0.05 && dd <= 2.65) {
+            const push = 0.72 * (1 - dd / 3.0);
+            const nx = mm.position.x + (dx / dd) * push;
+            const nz = mm.position.z + (dz / dd) * push;
+            const rdx = nx - oi[0];
+            const rdz = nz - oi[2];
+            const rr = Math.hypot(rdx, rdz);
+            mm.position.x = rr > 3.65 ? oi[0] + (rdx / rr) * 3.65 : nx;
+            mm.position.z = rr > 3.65 ? oi[2] + (rdz / rr) * 3.65 : nz;
+          }
+        }
+        if (ctx.v === 1 && !ctx.FAR && i === ctx.vi) {
+          ctx.world.fx.wave(ox, oz, 0xfbbf24, 1.55, oi[1] + 0.1);
+          ctx.world.fx.burst(ox, oi[1] + 0.45, oz, 0xfde68a, 7, 1.85, 0.07);
+        }
+        ctx.cb.pop(ox, oz, '💥 คลื่นหมัดกระแทก!');
+      }
       if (activeSkill.berserkImmuneSec) {
         v.berserkImmuneT = Math.max(v.berserkImmuneT || 0, activeSkill.berserkImmuneSec);
+        if (ctx.v === 1 && !ctx.FAR && i === ctx.vi) {
+          ctx.world.fx.wave(v.m.position.x, v.m.position.z, 0xff4d1c, 1.35, v.m.position.y + 0.1);
+          ctx.world.fx.burst(v.m.position.x, v.m.position.y + 0.5, v.m.position.z, 0xff6b35, 10, 1.7, 0.08);
+        }
         ctx.cb.pop(v.m.position.x, v.m.position.z, '🔥 อมตะคลั่ง!');
       }
       if (activeSkill.turretOverdriveSec) {

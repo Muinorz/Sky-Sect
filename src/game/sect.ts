@@ -124,7 +124,12 @@ import {
   computeSectMilestones,
   computeSectVillagerRows,
 } from './sectLevelHelpers';
-import { computeActorMeta, computeMasterMeta, type ActorMetaContext } from './sectActorMeta';
+import {
+  computeActorMeta,
+  computeMasterMeta,
+  KO_HP_THRESHOLD_RATIO,
+  type ActorMetaContext,
+} from './sectActorMeta';
 import {
   ensureRecruitBoardHelper,
   getCandidateHireCostHelper,
@@ -184,6 +189,7 @@ import {
   type RaidMinionEntry,
   type RaidRuntimeContext,
 } from './sectRaidRuntime';
+import { type ActiveCompanion, type ActiveGroundZone } from './combatGimmicks';
 export { getRaidMinionTierMeta, type RaidMinionGrade, type RaidMinionTierMeta };
 export type { ManualEdgeJumpPoint, ManualSectTarget, TowerArenaEnemyVisual, TowerArenaPartyVisual };
 import {
@@ -305,6 +311,7 @@ import {
   hitPeakOf,
   pickChargedComboChain,
   setHulkAvatarTint,
+  setStealthAvatarVisual,
   stepCombatAvatarAnimation,
   stepHulkRigVisual,
   syncTacticianTurret,
@@ -512,6 +519,13 @@ export class SectSystem {
   private aT = 0;
   private fH = 0;
   private frTime = 0;
+  public activeGroundZones: ActiveGroundZone[] = [];
+  public activeCompanions: ActiveCompanion[] = [];
+  public towerGroundZones: ActiveGroundZone[] = [];
+  public towerCompanions: ActiveCompanion[] = [];
+  public getFrTime(): number {
+    return this.frTime;
+  }
   private _zoneRaiders: VillagerEntity[][] = [];
   private _zoneAllRaiders: VillagerEntity[][] = [];
   private _zoneKoDisciples: VillagerEntity[][] = [];
@@ -4667,7 +4681,7 @@ export class SectSystem {
     }
   }
 
-  public returnAbyssDiscipleToHeal(vsIdx: number): void {
+  public returnAbyssDiscipleToHeal(vsIdx: number, isLowHpRetreat = false): void {
     const v = this.world.vs[vsIdx];
     const d = v?.sx;
     if (!v || !d) return;
@@ -4696,25 +4710,46 @@ export class SectSystem {
     v.towerWalk = null;
     v.atkMove = null;
     v.guardT = 0;
+    v.hulkFormT = 0;
+    v.hulkScale = 1;
+    v.stealthT = 0;
     if (v.av2) {
       v.av2.swt = 0;
       v.av2.cd = 0;
       v.av2.guardT = 0;
+      v.av2.guardDeflectT = 0;
+      v.av2.dodgeT = 0;
       v.av2.chargeHold = false;
+      v.av2.chargeT = 0;
+      v.av2.chargeDur = 0;
+      v.av2.chargeFxCd = 0;
       v.av2.pendingCharge = false;
       v.av2.chargeSeq = null;
+      v.av2.chargeStepIdx = 0;
       v.av2.sectCombatHoldT = 0;
+      setHulkAvatarTint(v.av2, false);
+      setStealthAvatarVisual(v.av2, false);
+      v.av2.hulkVisualMul = 1;
     }
-    d.hp = 0;
-    this.spawnSectRiftReturn(v, 'heal');
-    if (mc.active && mc.vsIdx === vsIdx) {
-      mc.worldY = 0;
-      mc.lastSafeX = v.m.position.x;
-      mc.lastSafeY = 0;
-      mc.lastSafeZ = v.m.position.z;
-      mc.lastSafeSt = 'home';
-      mc.lastSafeIsl = -1;
+    v.hold = 1;
+    v.m.visible = false;
+    d.st = 'abyss';
+    d.isl = -1;
+    d.out = 0;
+    d.rt = null;
+    d.bf = null;
+    if (!isLowHpRetreat) {
+      d.hp = 0;
     }
+    d.ko = { ph: 0, t: 0 };
+    if (this.v === 3) {
+      this.cb.sfx('ko', v.m.position.x, v.m.position.z, { vol: isLowHpRetreat ? 0.45 : 0.65 });
+    }
+    this.cb.tk(
+      isLowHpRetreat
+        ? `💨 ศิษย์ #${this.eid(v)} เลือดต่ำกว่า 25% กำลังคลานหลบภัยเพื่อเปิดรอยแยกมิติกลับสำนัก...`
+        : `🤕 ศิษย์ #${this.eid(v)} บาดเจ็บหนัก กำลังคลานหลบภัยเพื่อเปิดรอยแยกมิติกลับสำนัก...`
+    );
     this.cb.onUiSync();
   }
 
@@ -7433,9 +7468,10 @@ export class SectSystem {
               if (bm && isRaidVis) {
                 const cy = this.IS[attacker.zi]?.p[1] ?? py;
                 this.world.fx.statusProcFx('counter', bm.position.x, cy + 0.9, bm.position.z, 1);
+                this.world.fx.wave(px, pz, 0xfbbf24, 1.5, cy + 0.1);
                 this.cb.sfx('proc_counter', px, pz, { vol: 0.72 });
                 this.cb.dmg(bm.position.x, cy + 1.55, bm.position.z, `👊 ${Math.round(cDmg).toLocaleString('en')}`, 'crit');
-                this.cb.pop(px, pz, '👊 สวนหมัดปราณ!');
+                this.cb.pop(px, pz, '👊 สวนหมัดคลื่นกระแทก!');
               }
               if (this.bossHP[attacker.zi].every((b) => b.hp <= 0 && b.rs === 0)) {
                 this.handleBossDefeated(attacker.zi);
@@ -7479,10 +7515,16 @@ export class SectSystem {
               if (mData.hp <= 0) mData.rs = getMinionRespawnSec(attacker.zi);
               if (mm && isRaidVis) {
                 const cy = this.IS[attacker.zi]?.p[1] ?? py;
+                const dxK = mm.position.x - px;
+                const dzK = mm.position.z - pz;
+                const ddK = Math.hypot(dxK, dzK) || 1;
+                mm.position.x += (dxK / ddK) * 0.65;
+                mm.position.z += (dzK / ddK) * 0.65;
                 this.world.fx.statusProcFx('counter', mm.position.x, cy + 0.55, mm.position.z, 0.9);
+                this.world.fx.wave(px, pz, 0xfbbf24, 1.4, cy + 0.1);
                 this.cb.sfx('proc_counter', px, pz, { vol: 0.72 });
                 this.cb.dmg(mm.position.x, cy + 0.88, mm.position.z, `👊 ${Math.round(cDmg).toLocaleString('en')}`, 'crit');
-                this.cb.pop(px, pz, '👊 สวนหมัดปราณ!');
+                this.cb.pop(px, pz, '👊 สวนหมัดคลื่นกระแทก!');
               }
             }
           }
@@ -7499,9 +7541,10 @@ export class SectSystem {
       }
     }
 
+    const isStealthed = (v.stealthT || 0) > 0;
     const effectiveDodgeChance = Math.min(
-      0.75,
-      defProf.dodgeChance + ((v.dodgeBuffT || 0) > 0 ? v.dodgeBuffPct || 0 : 0)
+      isStealthed ? 0.9 : 0.75,
+      defProf.dodgeChance + ((v.dodgeBuffT || 0) > 0 ? v.dodgeBuffPct || 0 : 0) + (isStealthed ? 0.55 : 0)
     );
     if (!guardBroken && Math.random() < effectiveDodgeChance) {
       if (a) {
@@ -7602,11 +7645,12 @@ export class SectSystem {
     this.addCombatTaken(d, x);
     this.cb.dmg(px, py + 0.92, pz, `-${Math.max(1, Math.round(x))}`, 'enemy');
     this.cb.sfx('hurt', px, pz, { vol: 0.65 });
-    if (!d.ko && d.st === 'raid' && (v.berserkImmuneT || 0) <= 0 && d.hp <= mhpRaid * 0.1) {
+    if (!d.ko && d.st === 'raid' && (v.berserkImmuneT || 0) <= 0 && d.hp <= mhpRaid * KO_HP_THRESHOLD_RATIO) {
       d.ko = { ph: 0, t: 0 };
       v.hold = 1;
       v.hulkFormT = 0;
       v.hulkScale = 1;
+      v.stealthT = 0;
       if (a) {
         a.guardT = 0;
         a.guardDeflectT = 0;
@@ -7614,6 +7658,7 @@ export class SectSystem {
         a.swt = 0;
         a.sectCombatHoldT = 0;
         setHulkAvatarTint(a, false);
+        setStealthAvatarVisual(a, false);
         a.hulkVisualMul = 1;
       }
       v.guardT = 0;
@@ -10181,6 +10226,202 @@ export class SectSystem {
       }
     });
 
+    // Tick active Raid ground zones (Elemental fire_pool / storm_field, Talisman seal_bell)
+    if (this.activeGroundZones.length > 0) {
+      for (let ziIdx = this.activeGroundZones.length - 1; ziIdx >= 0; ziIdx--) {
+        const gz = this.activeGroundZones[ziIdx];
+        gz.rem -= 1;
+        if (gz.rem <= 0) {
+          this.activeGroundZones.splice(ziIdx, 1);
+          continue;
+        }
+        const zi = Number(gz.islandKey);
+        const isl = this.IS[zi];
+        if (!isl) continue;
+        const owner = this.world.vs[gz.ownerVsIdx]?.sx || null;
+        const vis = this.v === 1 && !this.FAR && zi === this.vi;
+        if (gz.kind === 'seal_bell' || gz.kind === 'herb_mist') {
+          const squad = on[zi] || [];
+          const healRate = gz.kind === 'herb_mist' ? 0.048 : 0.035;
+          for (const rv of squad) {
+            if (!rv.sx || rv.sx.ko) continue;
+            if (Math.hypot(rv.m.position.x - gz.x, rv.m.position.z - gz.z) <= gz.radius + 0.9) {
+              const mhp = this.maxHpOf(rv.sx);
+              const hGain = mhp * healRate;
+              const prevH = rv.sx.hp;
+              rv.sx.hp = Math.min(mhp, prevH + hGain);
+              if (gz.kind === 'seal_bell') rv.shieldT = Math.max(rv.shieldT || 0, 1.5);
+              if (owner && rv.sx.hp > prevH) this.addCombatHeal(owner, rv.sx.hp - prevH);
+            }
+          }
+          for (const m of (this.MN[zi] || [])) {
+            if (m.hp <= 0) continue;
+            const mm = this.mnm.find((x) => x.userData.i === zi && x.userData.k === m.k);
+            if (mm && Math.hypot(mm.position.x - gz.x, mm.position.z - gz.z) <= gz.radius + 0.5) {
+              m.weakenT = Math.max(m.weakenT || 0, 1.8);
+              m.weakenPct = Math.max(m.weakenPct || 0, gz.kind === 'herb_mist' ? 0.22 : 0.18);
+            }
+          }
+          for (const b of (this.bossHP[zi] || [])) {
+            if (b.hp <= 0) continue;
+            const bm = this.bms.find((x) => x.userData.i === zi);
+            if (bm && Math.hypot(bm.position.x - gz.x, bm.position.z - gz.z) <= gz.radius + 1.1) {
+              b.weakenT = Math.max(b.weakenT || 0, 1.8);
+              b.weakenPct = Math.max(b.weakenPct || 0, gz.kind === 'herb_mist' ? 0.22 : 0.18);
+            }
+          }
+          if (vis) this.world.fx.wave(gz.x, gz.z, gz.kind === 'herb_mist' ? 0x34d399 : 0xfde047, gz.radius * 0.72, gz.y + 0.08);
+        } else {
+          // Elemental fire_pool / storm_field damage ticks
+          const col = gz.kind === 'fire_pool' ? 0xff6b2b : 0x38bdf8;
+          const ic = gz.kind === 'fire_pool' ? '🔥' : '⚡';
+          for (const m of (this.MN[zi] || [])) {
+            if (m.hp <= 0) continue;
+            const mm = this.mnm.find((x) => x.userData.i === zi && x.userData.k === m.k);
+            if (!mm || Math.hypot(mm.position.x - gz.x, mm.position.z - gz.z) > gz.radius + 0.6) continue;
+            const dealt = Math.min(m.hp, gz.power);
+            m.hp = Math.max(0, m.hp - gz.power);
+            m.lastCombatT = this.frTime;
+            if (gz.kind === 'storm_field') {
+              m.vulnT = Math.max(m.vulnT || 0, 1.6);
+              m.vulnPct = Math.max(m.vulnPct || 0, 0.16);
+            }
+            if (owner) this.addCombatDmg(owner, dealt);
+            if (m.hp <= 0) {
+              m.rs = getMinionRespawnSec(zi);
+              this.recordSectProgress('slay', 1);
+            }
+            if (vis) this.cb.dmg(mm.position.x, gz.y + 0.85, mm.position.z, `${ic}${Math.round(dealt)}`, 'skill');
+          }
+          for (const b of (this.bossHP[zi] || [])) {
+            if (b.hp <= 0) continue;
+            const bm = this.bms.find((x) => x.userData.i === zi);
+            if (!bm || Math.hypot(bm.position.x - gz.x, bm.position.z - gz.z) > gz.radius + 1.15) continue;
+            const dealt = Math.min(b.hp, gz.power);
+            b.hp = Math.max(0, b.hp - gz.power);
+            b.lastCombatT = this.frTime;
+            if (gz.kind === 'storm_field') {
+              b.vulnT = Math.max(b.vulnT || 0, 1.6);
+              b.vulnPct = Math.max(b.vulnPct || 0, 0.16);
+            }
+            if (owner) this.addCombatDmg(owner, dealt);
+            if (vis) this.cb.dmg(bm.position.x, gz.y + 1.5, bm.position.z, `${ic}${Math.round(dealt)}`, 'skill');
+          }
+          if (vis) this.world.fx.wave(gz.x, gz.z, col, gz.radius * 0.65, gz.y + 0.08);
+          if (this.bossHP[zi]?.length && this.bossHP[zi].every((b) => b.hp <= 0 && b.rs === 0)) {
+            this.handleBossDefeated(zi);
+          }
+        }
+      }
+    }
+
+    // Tick active Raid hovering companions (turret / repair drone)
+    if (this.activeCompanions.length > 0) {
+      for (let ci = this.activeCompanions.length - 1; ci >= 0; ci--) {
+        const comp = this.activeCompanions[ci];
+        comp.rem -= 1;
+        if (comp.rem <= 0) {
+          this.activeCompanions.splice(ci, 1);
+          continue;
+        }
+        const zi = Number(comp.islandKey);
+        const owner = this.world.vs[comp.ownerVsIdx]?.sx || null;
+        const vis = this.v === 1 && !this.FAR && zi === this.vi;
+        if (comp.kind === 'drone') {
+          const squad = on[zi] || [];
+          let lowV: VillagerEntity | null = null;
+          let lowPct = 2;
+          for (const rv of squad) {
+            if (!rv.sx || rv.sx.ko) continue;
+            const pct = rv.sx.hp / Math.max(1, this.maxHpOf(rv.sx));
+            if (pct < lowPct) {
+              lowPct = pct;
+              lowV = rv;
+            }
+          }
+          if (lowV?.sx) {
+            const mhp = this.maxHpOf(lowV.sx);
+            const prevH = lowV.sx.hp;
+            lowV.sx.hp = Math.min(mhp, prevH + mhp * 0.05);
+            if (owner && lowV.sx.hp > prevH) this.addCombatHeal(owner, lowV.sx.hp - prevH);
+            if (vis) {
+              this.world.fx.bolt(comp.x, comp.y + 1.0, comp.z, lowV.m.position.x, comp.y + 0.55, lowV.m.position.z, 0x34d399, 0.045, 16, false);
+            }
+          }
+        }
+        const liveM = (this.MN[zi] || []).find((m) => m.hp > 0);
+        const liveB = (this.bossHP[zi] || []).find((b) => b.hp > 0);
+        if (liveM) {
+          const mm = this.mnm.find((x) => x.userData.i === zi && x.userData.k === liveM.k);
+          const dmgVal = comp.kind === 'drone' ? comp.power * 0.55 : comp.power;
+          const dealt = Math.min(liveM.hp, dmgVal);
+          liveM.hp = Math.max(0, liveM.hp - dmgVal);
+          liveM.lastCombatT = this.frTime;
+          if (owner) this.addCombatDmg(owner, dealt);
+          if (liveM.hp <= 0) {
+            liveM.rs = getMinionRespawnSec(zi);
+            this.recordSectProgress('slay', 1);
+          }
+          if (vis && mm) {
+            this.world.fx.aimCompanionUnit(comp.id, mm.position.x, mm.position.z);
+            this.world.fx.bolt(
+              comp.x,
+              comp.y + (comp.kind === 'turret' ? 0.6 : 1.05),
+              comp.z,
+              mm.position.x,
+              comp.y + 0.45,
+              mm.position.z,
+              comp.kind === 'turret' ? 0xfbbf24 : comp.kind === 'swords' ? 0x67e8f9 : 0x34d399,
+              comp.kind === 'swords' ? 0.042 : 0.05,
+              comp.kind === 'swords' ? 22 : 18,
+              false,
+              { kind: 'cannon' }
+            );
+            this.cb.dmg(
+              mm.position.x,
+              comp.y + 0.9,
+              mm.position.z,
+              `${comp.kind === 'turret' ? '⚙️' : comp.kind === 'swords' ? '🗡️' : '🤖'}${Math.round(dealt)}`,
+              'skill'
+            );
+          }
+        } else if (liveB) {
+          const bm = this.bms.find((x) => x.userData.i === zi);
+          const dmgVal = comp.kind === 'drone' ? comp.power * 0.55 : comp.power;
+          const dealt = Math.min(liveB.hp, dmgVal);
+          liveB.hp = Math.max(0, liveB.hp - dmgVal);
+          liveB.lastCombatT = this.frTime;
+          if (owner) this.addCombatDmg(owner, dealt);
+          if (vis && bm) {
+            this.world.fx.aimCompanionUnit(comp.id, bm.position.x, bm.position.z);
+            this.world.fx.bolt(
+              comp.x,
+              comp.y + (comp.kind === 'turret' ? 0.6 : 1.05),
+              comp.z,
+              bm.position.x,
+              comp.y + 0.85,
+              bm.position.z,
+              comp.kind === 'turret' ? 0xfbbf24 : comp.kind === 'swords' ? 0x67e8f9 : 0x34d399,
+              comp.kind === 'swords' ? 0.045 : 0.055,
+              comp.kind === 'swords' ? 22 : 18,
+              false,
+              { kind: 'cannon' }
+            );
+            this.cb.dmg(
+              bm.position.x,
+              comp.y + 1.5,
+              bm.position.z,
+              `${comp.kind === 'turret' ? '⚙️' : comp.kind === 'swords' ? '🗡️' : '🤖'}${Math.round(dealt)}`,
+              'skill'
+            );
+          }
+          if (this.bossHP[zi]?.length && this.bossHP[zi].every((b) => b.hp <= 0 && b.rs === 0)) {
+            this.handleBossDefeated(zi);
+          }
+        }
+      }
+    }
+
     const curSectCp = this.sectCP();
     for (const zKey of Object.keys(this.zoneRetreatNeed)) {
       const zi = Number(zKey);
@@ -12243,6 +12484,9 @@ export class SectSystem {
           v.dodgeBuffT = Math.max(0, (v.dodgeBuffT || 0) - dt);
           if (v.dodgeBuffT <= 0) v.dodgeBuffPct = 0;
         }
+        if ((v.stealthT || 0) > 0) {
+          v.stealthT = Math.max(0, (v.stealthT || 0) - dt);
+        }
         if ((v.reflectT || 0) > 0) {
           v.reflectT = Math.max(0, (v.reflectT || 0) - dt);
           if (v.reflectT <= 0) v.reflectPct = 0;
@@ -12410,7 +12654,7 @@ export class SectSystem {
       if (a.w !== ti || a.ln !== d.ln) {
         this.orb(v);
       }
-      if (d.ko && v.hold && (d.st === 'raid' || d.st === 'tower')) {
+      if (d.ko && v.hold && (d.st === 'raid' || d.st === 'tower' || d.st === 'abyss')) {
         a.chargeHold = false;
         a.chargeT = 0;
         a.chargeDur = 0;
@@ -16381,6 +16625,8 @@ export class SectSystem {
       towerArenaEnemies: this.towerArenaEnemies,
       towerWantRaid: this.towerWantRaid,
       towerSlainOpts: this._towerSlainOpts,
+      activeGroundZones: this.towerGroundZones,
+      activeCompanions: this.towerCompanions,
       cb: this.cb,
       mkAv: (v) => this.mkAv(v),
       toolOf: (rig, kind) => this.toolOf(rig, kind),
@@ -16466,6 +16712,8 @@ export class SectSystem {
       frTime: this.frTime,
       raidBossSlainOpts: this._raidBossSlainOpts,
       raidMinionSlainOpts: this._raidMinionSlainOpts,
+      activeGroundZones: this.activeGroundZones,
+      activeCompanions: this.activeCompanions,
       cb: this.cb,
       eid: (v) => this.eid(v),
       lodOf: (rig, col) => this.lodOf(rig, col),
@@ -17147,8 +17395,10 @@ export class SectSystem {
     const rig = v.av2;
     v.hulkFormT = 0;
     v.hulkScale = 1;
+    v.stealthT = 0;
     if (!rig) return;
     setHulkAvatarTint(rig, false);
+    setStealthAvatarVisual(rig, false);
     rig.hulkVisualMul = 1;
     rig.grp.scale.setScalar(0.37);
     rig.grp.rotation.set(0, 0, 0);

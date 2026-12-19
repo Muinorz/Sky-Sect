@@ -234,6 +234,36 @@ export class FxSystem {
   private basicMatPool: THREE.MeshBasicMaterial[] = [];
   private pbrMatPool: THREE.MeshStandardMaterial[] = [];
   private meshPool: THREE.Mesh[] = [];
+  private gimmickZones = new Map<
+    string,
+    {
+      grp: THREE.Group;
+      kind: 'fire_pool' | 'storm_field' | 'seal_bell' | 'herb_mist';
+      radius: number;
+      y: number;
+      rem: number;
+      maxLife: number;
+      ring?: THREE.Object3D;
+      dome?: THREE.Mesh;
+      disc?: THREE.Mesh;
+      sparkCd: number;
+      age: number;
+    }
+  >();
+  private gimmickCompanions = new Map<
+    string,
+    {
+      grp: THREE.Group;
+      head: THREE.Group;
+      kind: 'turret' | 'drone' | 'swords';
+      baseY: number;
+      rem: number;
+      maxLife: number;
+      age: number;
+      recoil: number;
+      targetYaw: number;
+    }
+  >();
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -5638,9 +5668,392 @@ export class FxSystem {
     }
   }
 
+  public spawnGroundZone(
+    key: string,
+    kind: 'fire_pool' | 'storm_field' | 'seal_bell' | 'herb_mist',
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    duration: number
+  ): void {
+    const prev = this.gimmickZones.get(key);
+    if (prev) {
+      this.scene.remove(prev.grp);
+      this.disposeObjectTree(prev.grp);
+      this.gimmickZones.delete(key);
+    }
+    const grp = new THREE.Group();
+    grp.position.set(x, y + 0.04, z);
+    let ring: THREE.Object3D | undefined;
+    let dome: THREE.Mesh | undefined;
+    let disc: THREE.Mesh | undefined;
+
+    if (kind === 'fire_pool') {
+      const dGeo = new THREE.CircleGeometry(radius, 24);
+      dGeo.rotateX(-Math.PI / 2);
+      const dMat = new THREE.MeshBasicMaterial({
+        color: 0xff5a1f,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      });
+      disc = new THREE.Mesh(dGeo, dMat);
+      grp.add(disc);
+      const rGeo = new THREE.RingGeometry(radius * 0.72, radius, 28);
+      rGeo.rotateX(-Math.PI / 2);
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xffb347,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const rMesh = new THREE.Mesh(rGeo, rMat);
+      rMesh.position.y = 0.02;
+      grp.add(rMesh);
+      ring = rMesh;
+    } else if (kind === 'storm_field') {
+      const tex = this.getCultivationTexture('bagua');
+      const dGeo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+      dGeo.rotateX(-Math.PI / 2);
+      const dMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      disc = new THREE.Mesh(dGeo, dMat);
+      grp.add(disc);
+      const rGeo = new THREE.TorusGeometry(radius * 0.94, 0.045, 6, 28);
+      rGeo.rotateX(Math.PI / 2);
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const rMesh = new THREE.Mesh(rGeo, rMat);
+      rMesh.position.y = 0.08;
+      grp.add(rMesh);
+      ring = rMesh;
+    } else if (kind === 'herb_mist') {
+      // Jade & blossom herbal mist sanctuary circle
+      const tex = this.getCultivationTexture('lotus');
+      const dGeo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+      dGeo.rotateX(-Math.PI / 2);
+      const dMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.56,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      disc = new THREE.Mesh(dGeo, dMat);
+      grp.add(disc);
+      const rGeo = new THREE.TorusGeometry(radius * 0.92, 0.045, 6, 28);
+      rGeo.rotateX(Math.PI / 2);
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xf472b6,
+        transparent: true,
+        opacity: 0.78,
+      });
+      const rMesh = new THREE.Mesh(rGeo, rMat);
+      rMesh.position.y = 0.08;
+      grp.add(rMesh);
+      ring = rMesh;
+    } else {
+      // seal_bell golden sanctuary ring + translucent bell dome
+      const tex = this.getCultivationTexture('bagua');
+      const dGeo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+      dGeo.rotateX(-Math.PI / 2);
+      const dMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        color: 0xffd24c,
+        transparent: true,
+        opacity: 0.58,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      disc = new THREE.Mesh(dGeo, dMat);
+      grp.add(disc);
+      const domeGeo = new THREE.SphereGeometry(radius * 0.92, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      const domeMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      dome = new THREE.Mesh(domeGeo, domeMat);
+      grp.add(dome);
+      const rGeo = new THREE.TorusGeometry(radius * 0.85, 0.045, 6, 28);
+      rGeo.rotateX(Math.PI / 2);
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xffe066,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const rMesh = new THREE.Mesh(rGeo, rMat);
+      rMesh.position.y = radius * 0.42;
+      grp.add(rMesh);
+      ring = rMesh;
+    }
+
+    this.scene.add(grp);
+    this.gimmickZones.set(key, {
+      grp,
+      kind,
+      radius,
+      y,
+      rem: duration,
+      maxLife: duration,
+      ring,
+      dome,
+      disc,
+      sparkCd: 0.08,
+      age: 0,
+    });
+  }
+
+  public spawnCompanionUnit(
+    key: string,
+    kind: 'turret' | 'drone' | 'swords',
+    x: number,
+    y: number,
+    z: number,
+    duration: number
+  ): void {
+    const prev = this.gimmickCompanions.get(key);
+    if (prev) {
+      this.scene.remove(prev.grp);
+      this.disposeObjectTree(prev.grp);
+      this.gimmickCompanions.delete(key);
+    }
+    const grp = new THREE.Group();
+    const baseY = y + (kind === 'turret' ? 0.58 : kind === 'swords' ? 0.98 : 1.15);
+    grp.position.set(x, baseY, z);
+    const head = new THREE.Group();
+    grp.add(head);
+
+    if (kind === 'turret') {
+      const haloGeo = new THREE.TorusGeometry(0.32, 0.03, 6, 16);
+      haloGeo.rotateX(Math.PI / 2);
+      const halo = new THREE.Mesh(
+        haloGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85 })
+      );
+      halo.position.y = -0.22;
+      grp.add(halo);
+      const body = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.22, 0),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, emissive: 0xd97706, emissiveIntensity: 0.45, roughness: 0.35 })
+      );
+      head.add(body);
+      const brlGeo = new THREE.BoxGeometry(0.065, 0.065, 0.48);
+      const brlMat = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xf59e0b, emissiveIntensity: 0.3, roughness: 0.4 });
+      const b1 = new THREE.Mesh(brlGeo, brlMat);
+      b1.position.set(-0.11, 0.02, 0.18);
+      const b2 = new THREE.Mesh(brlGeo, brlMat);
+      b2.position.set(0.11, 0.02, 0.18);
+      head.add(b1, b2);
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.09, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffe066 })
+      );
+      core.position.set(0, 0.18, 0);
+      head.add(core);
+    } else if (kind === 'swords') {
+      // Orbiting 4-blade cyan-gold flying sword array
+      const bladeGeo = new THREE.BoxGeometry(0.05, 0.018, 0.56);
+      const hiltGeo = new THREE.BoxGeometry(0.16, 0.03, 0.045);
+      const bladeMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+      const hiltMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      for (let bi = 0; bi < 4; bi++) {
+        const ang = (bi / 4) * Math.PI * 2;
+        const sw = new THREE.Group();
+        sw.position.set(Math.cos(ang) * 0.72, Math.sin(ang * 2) * 0.08, Math.sin(ang) * 0.72);
+        sw.rotation.y = -ang;
+        const b = new THREE.Mesh(bladeGeo, bladeMat);
+        const h = new THREE.Mesh(hiltGeo, hiltMat);
+        h.position.z = -0.18;
+        sw.add(b, h);
+        head.add(sw);
+      }
+      const ringGeo = new THREE.TorusGeometry(0.72, 0.018, 6, 24);
+      ringGeo.rotateX(Math.PI / 2);
+      const ring = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.48 })
+      );
+      grp.add(ring);
+    } else {
+      // Repair / guardian drone
+      const ringGeo = new THREE.TorusGeometry(0.28, 0.028, 6, 18);
+      ringGeo.rotateX(Math.PI / 2);
+      const ring = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9 })
+      );
+      head.add(ring);
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.16, 0),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x6ee7b7, emissiveIntensity: 0.75, roughness: 0.25 })
+      );
+      head.add(core);
+      const finGeo = new THREE.BoxGeometry(0.12, 0.04, 0.26);
+      const finMat = new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0x059669, emissiveIntensity: 0.25, roughness: 0.4 });
+      const f1 = new THREE.Mesh(finGeo, finMat);
+      f1.position.set(-0.3, 0, 0);
+      const f2 = new THREE.Mesh(finGeo, finMat);
+      f2.position.set(0.3, 0, 0);
+      head.add(f1, f2);
+    }
+
+    this.scene.add(grp);
+    this.wave(x, z, kind === 'turret' ? 0xfbbf24 : kind === 'swords' ? 0x67e8f9 : 0x34d399, 0.72, y + 0.08);
+    this.gimmickCompanions.set(key, {
+      grp,
+      head,
+      kind,
+      baseY,
+      rem: duration,
+      maxLife: duration,
+      age: 0,
+      recoil: 0,
+      targetYaw: 0,
+    });
+  }
+
+  public aimCompanionUnit(key: string, targetX: number, targetZ: number): void {
+    const c = this.gimmickCompanions.get(key);
+    if (!c) return;
+    c.targetYaw = Math.atan2(targetX - c.grp.position.x, targetZ - c.grp.position.z);
+    c.recoil = 1;
+  }
+
+  public lightningDashStreak(
+    fromX: number,
+    fromZ: number,
+    toX: number,
+    toZ: number,
+    y: number,
+    color = 0x38bdf8
+  ): void {
+    const dx = toX - fromX;
+    const dz = toZ - fromZ;
+    const len = Math.max(0.25, Math.hypot(dx, dz));
+    const midX = (fromX + toX) * 0.5;
+    const midZ = (fromZ + toZ) * 0.5;
+    const yaw = Math.atan2(dx, dz);
+    const geo = new THREE.BoxGeometry(0.14, 0.055, len);
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(midX, y + 0.48, midZ);
+    m.rotation.y = yaw;
+    this.scene.add(m);
+    this.fx.push({ m, mt: m, t: 0.34, l: 0.34, disposeGroup: true });
+    this.wave(toX, toZ, color, 0.95, y + 0.08);
+    this.burst(midX, y + 0.48, midZ, 0xe0f2fe, 7, 1.8, 0.07);
+  }
+
   public update(rawDt: number): void {
     const dt = Math.min(Math.max(0, Number.isFinite(rawDt) ? rawDt : 0), 0.05);
     const deferredBoltImpacts: { x: number; y: number; z: number; c: number; yaw: number }[] = [];
+
+    if (this.gimmickZones.size > 0) {
+      for (const [k, zObj] of this.gimmickZones.entries()) {
+        zObj.rem -= dt;
+        zObj.age += dt;
+        if (zObj.rem <= 0) {
+          this.scene.remove(zObj.grp);
+          this.disposeObjectTree(zObj.grp);
+          this.gimmickZones.delete(k);
+          continue;
+        }
+        const fadeOut = Math.min(1, zObj.rem / 0.7);
+        const fadeIn = Math.min(1, zObj.age / 0.25);
+        const env = fadeIn * fadeOut;
+        if (zObj.disc) {
+          (zObj.disc.material as THREE.MeshBasicMaterial).opacity =
+            (zObj.kind === 'fire_pool' ? 0.34 : zObj.kind === 'storm_field' ? 0.5 : 0.56) *
+            env *
+            (0.9 + 0.1 * Math.sin(zObj.age * 5));
+          if (zObj.kind !== 'fire_pool') zObj.disc.rotation.z += dt * (zObj.kind === 'seal_bell' ? 0.55 : -1.1);
+        }
+        if (zObj.ring) {
+          zObj.ring.rotation.z += dt * (zObj.kind === 'storm_field' ? 1.8 : 0.9);
+          (zObj.ring as THREE.Mesh).material &&
+            (((zObj.ring as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.82 * env);
+        }
+        if (zObj.dome) {
+          (zObj.dome.material as THREE.MeshBasicMaterial).opacity =
+            (0.11 + 0.04 * Math.sin(zObj.age * 4)) * env;
+        }
+        zObj.sparkCd -= dt;
+        if (zObj.sparkCd <= 0) {
+          zObj.sparkCd = zObj.kind === 'storm_field' ? 0.22 : zObj.kind === 'fire_pool' ? 0.2 : 0.36;
+          const ang = Math.random() * Math.PI * 2;
+          const rr = Math.sqrt(Math.random()) * zObj.radius * 0.82;
+          const sx = zObj.grp.position.x + Math.cos(ang) * rr;
+          const sz = zObj.grp.position.z + Math.sin(ang) * rr;
+          const col =
+            zObj.kind === 'fire_pool'
+              ? 0xff7b29
+              : zObj.kind === 'storm_field'
+              ? 0x7dd3fc
+              : zObj.kind === 'herb_mist'
+              ? Math.random() < 0.5
+                ? 0x6ee7b7
+                : 0xf472b6
+              : 0xfde047;
+          this.burst(sx, zObj.y + 0.12, sz, col, 2, zObj.kind === 'seal_bell' || zObj.kind === 'herb_mist' ? 0.65 : 1.05, 0.055);
+        }
+      }
+    }
+
+    if (this.gimmickCompanions.size > 0) {
+      for (const [k, c] of this.gimmickCompanions.entries()) {
+        c.rem -= dt;
+        c.age += dt;
+        if (c.rem <= 0) {
+          this.burst(
+            c.grp.position.x,
+            c.grp.position.y,
+            c.grp.position.z,
+            c.kind === 'turret' ? 0xfbbf24 : c.kind === 'swords' ? 0x67e8f9 : 0x34d399,
+            6,
+            1.2,
+            0.07
+          );
+          this.scene.remove(c.grp);
+          this.disposeObjectTree(c.grp);
+          this.gimmickCompanions.delete(k);
+          continue;
+        }
+        c.recoil = Math.max(0, c.recoil - dt * 5);
+        c.grp.position.y = c.baseY + Math.sin(c.age * 3.8) * 0.09;
+        if (c.kind === 'turret') {
+          c.head.rotation.y = c.targetYaw;
+          c.head.position.z = -c.recoil * 0.08;
+        } else if (c.kind === 'swords') {
+          c.head.rotation.y += dt * 4.4;
+        } else {
+          c.head.rotation.y += dt * 1.9;
+        }
+        const env = Math.min(1, c.age / 0.22) * Math.min(1, c.rem / 0.5);
+        c.grp.scale.setScalar(Math.max(0.05, env));
+      }
+    }
 
     this.fx = this.fx.filter((f) => {
       if (!Number.isFinite(f.t) || !Number.isFinite(f.l) || f.l <= 0) {
@@ -6393,5 +6806,15 @@ export class FxSystem {
       this.recycleOrDisposeMesh(q.m);
     }
     this.ps = [];
+    for (const zObj of this.gimmickZones.values()) {
+      this.scene.remove(zObj.grp);
+      this.disposeObjectTree(zObj.grp);
+    }
+    this.gimmickZones.clear();
+    for (const c of this.gimmickCompanions.values()) {
+      this.scene.remove(c.grp);
+      this.disposeObjectTree(c.grp);
+    }
+    this.gimmickCompanions.clear();
   }
 }

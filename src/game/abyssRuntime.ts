@@ -13,6 +13,7 @@ import type {
   SkillSlotKey,
   VillagerEntity,
 } from '../types/game';
+import { KO_HP_THRESHOLD_RATIO } from './sectActorMeta';
 import {
   ABYSS_ALTAR_RADIUS,
   ABYSS_CHEST_RADIUS,
@@ -69,7 +70,17 @@ import {
   stepHulkRigVisual,
   syncTacticianTurret,
   type ChargedComboStep,
+  computeBackstepPos,
+  computeBlinkBehindPos,
+  computeDashThroughPos,
 } from './discipleRigAnimator';
+import {
+  pointToSegmentDistSq,
+  upsertCompanion,
+  upsertGroundZone,
+  type ActiveCompanion,
+  type ActiveGroundZone,
+} from './combatGimmicks';
 import {
   ARMOR_SLOTS,
   evalManualDashSpeedMul,
@@ -124,7 +135,6 @@ const STEER_RAY_FRACS: readonly number[] = [0.32, 0.66, 1.0];
 const STEER_SWEEP_ANGLES: readonly number[] = [0.42, 0.82, 1.24, 1.66, 2.08, 2.5, 2.88];
 const STEER_SIGNS: readonly (1 | -1)[] = [1, -1];
 const SKILL_PRIORITY_SLOTS: readonly number[] = [1, 0];
-const ABYSS_KO_EVAC_SEC = 2.0;
 const ABYSS_LOW_HP_RETREAT_RATIO = 0.25;
 const ABYSS_AUTO_REFILL_SEC = 2.2;
 const ABYSS_AUTO_CHEST_SEC = 2.5;
@@ -262,7 +272,8 @@ export interface AbyssSquadMember {
   strafeDir?: 1 | -1;
   strafeT?: number;
   targetObeliskId?: number | null;
-  downT: number; // brief sanctuary recovery timer (keeps AFK farm smooth)
+  riftEnterT?: number;
+  riftEnterDur?: number;
   roamX: number;
   roamZ: number;
   roamT: number;
@@ -324,12 +335,13 @@ export interface AbyssHost {
   st: SectState;
   getVillagers: () => VillagerEntity[];
   getManualControl: () => ManualControlState;
+  getFrTime: () => number;
   isFar: () => boolean;
   getSectLevel: () => number;
   ensureAvatar: (v: VillagerEntity) => AvatarRig;
   detachFromOtherActivity: (vsIdx: number) => void;
   returnToSectHome: (vsIdx: number) => void;
-  onDiscipleKoReturnToRest: (vsIdx: number) => void;
+  onDiscipleKoReturnToRest: (vsIdx: number, isLowHpRetreat?: boolean) => void;
   isRitualLocked: (v: VillagerEntity | null | undefined) => boolean;
   getEffectiveStats: (d: DiscipleData) => number[];
   getCombatAtk: (d: DiscipleData, eff?: number[]) => number;
@@ -385,6 +397,8 @@ export class AbyssRuntime {
   private recentKoCount = 0;
   private enemyGroup: THREE.Group;
   private dyingEnemies: AbyssDyingEnemy[] = [];
+  private activeZones: ActiveGroundZone[] = [];
+  private activeCompanions: ActiveCompanion[] = [];
   private lastVisible = false;
   private readonly weaponPts = createWeaponFxPoints();
   private readonly combatFxCtx: CombatFxContext;
@@ -596,6 +610,8 @@ export class AbyssRuntime {
       disposeNonSharedSubtree(d.mesh);
     }
     this.dyingEnemies.length = 0;
+    this.activeZones.length = 0;
+    this.activeCompanions.length = 0;
   }
 
   public restoreSavedSquad(): void {
@@ -848,7 +864,7 @@ export class AbyssRuntime {
     let paz = 0;
     if (isSquad) {
       for (const peer of this.squad.values()) {
-        if (peer.vsIdx === selfVsIdx || peer.downT > 0) continue;
+        if (peer.vsIdx === selfVsIdx) continue;
         const pdx = x - peer.x;
         const pdz = z - peer.z;
         const pd = Math.hypot(pdx, pdz);
@@ -1031,6 +1047,7 @@ export class AbyssRuntime {
       return { ok: false, msg: `🌑 ทีมเกาะสุริยคราสเต็มแล้ว (${ABYSS_MAX_SQUAD} คน)` };
     }
     if (d.ko) return { ok: false, msg: '🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวก่อน' };
+    if (d.dao || d.as) return { ok: false, msg: '✨ ศิษย์กำลังทำพิธีตรัสรู้/จุติ รอให้เสร็จก่อน' };
     if (this.host.isRitualLocked(v)) {
       return { ok: false, msg: '☯️ กำลังเข้าพิธีเปลี่ยนสาย รอให้พิธีเสร็จก่อน' };
     }
@@ -1117,7 +1134,8 @@ export class AbyssRuntime {
       strafeDir: slot % 2 === 0 ? 1 : -1,
       strafeT: randRange(2.4, 4.2),
       targetObeliskId: null,
-      downT: 0,
+      riftEnterT: 0.62,
+      riftEnterDur: 0.62,
       roamX: clamped.x,
       roamZ: clamped.z,
       roamT: 0.8 + Math.random() * 1.5,
@@ -1216,7 +1234,7 @@ export class AbyssRuntime {
       const idx = pref[pi];
       const v = vs[idx];
       const d = v?.sx;
-      if (!v || v.wk || !d || d.ko || this.squad.has(idx) || this.host.isRitualLocked(v)) continue;
+      if (!v || v.wk || !d || d.ko || d.dao || d.as || this.squad.has(idx) || this.host.isRitualLocked(v)) continue;
       if (d.st === 'raid' || d.st === 'tower' || d.st === 'heal') continue;
       const mhp = Math.max(1, this.host.maxHpOf(d));
       if (d.hp < mhp * 0.7) continue;
@@ -1232,9 +1250,11 @@ export class AbyssRuntime {
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
       const d = v?.sx;
-      if (!v || v.wk || !d || d.ko || this.squad.has(i) || this.host.isRitualLocked(v)) continue;
+      if (!v || v.wk || !d || d.ko || d.dao || d.as || this.squad.has(i) || this.host.isRitualLocked(v)) continue;
       if (d.st === 'raid' || d.st === 'tower' || d.st === 'heal') continue;
       if (d.ln === 5) continue;
+      const mhp = Math.max(1, this.host.maxHpOf(d));
+      if (d.hp < mhp * 0.7) continue;
       const eff = this.host.getEffectiveStats(d);
       const score = eff[0] * 0.25 + eff[1] * 2.2 + eff[2] * 1.4 + eff[4] * 1.3;
       if (score > bestScore) {
@@ -1258,9 +1278,11 @@ export class AbyssRuntime {
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
       const d = v?.sx;
-      if (!v || v.wk || !d || d.ko || this.squad.has(i) || this.host.isRitualLocked(v)) continue;
+      if (!v || v.wk || !d || d.ko || d.dao || d.as || this.squad.has(i) || this.host.isRitualLocked(v)) continue;
       if (d.st === 'raid' || d.st === 'tower' || d.st === 'heal') continue;
       if (d.ln === 5) continue; // keep stewards tending the sect by default
+      const mhp = Math.max(1, this.host.maxHpOf(d));
+      if (d.hp <= 0 || d.hp < mhp * 0.35) continue;
       const eff = this.host.getEffectiveStats(d);
       const score = eff[0] * 0.25 + eff[1] * 2.2 + eff[2] * 1.4 + eff[4] * 1.3;
       candidates.push({ idx: i, score });
@@ -1388,7 +1410,6 @@ export class AbyssRuntime {
     const vs = this.host.getVillagers();
     let firstAliveV: VillagerEntity | null = null;
     for (const [vsIdx, mem] of this.squad.entries()) {
-      if (mem.downT > 0) continue;
       const cand = vs[vsIdx];
       if (cand && cand.sx && cand.sx.hp > 0) {
         firstAliveV = cand;
@@ -1666,7 +1687,7 @@ export class AbyssRuntime {
 
   public triggerNearestInteract(vsIdx: number): boolean {
     const m = this.squad.get(vsIdx);
-    if (!m || m.downT > 0) return false;
+    if (!m) return false;
     const prompt = this.getNearbyInteract(m.x, m.z);
     if (!prompt) return false;
     const v = this.host.getVillagers()[vsIdx];
@@ -1768,7 +1789,6 @@ export class AbyssRuntime {
   private hasActiveTeamAtkBuff(): boolean {
     const vs = this.host.getVillagers();
     for (const mem of this.squad.values()) {
-      if (mem.downT > 0) continue;
       if ((vs[mem.vsIdx]?.teamAtkBuffT || 0) > 0) return true;
     }
     return false;
@@ -2095,7 +2115,7 @@ export class AbyssRuntime {
     aliveIds.length = 0;
     const mcNow = this.host.getManualControl();
     for (const m of this.squad.values()) {
-      if (m.downT <= 0) aliveIds.push(m.vsIdx);
+      aliveIds.push(m.vsIdx);
       if (m.targetEnemyId === en.id) {
         m.targetEnemyId = null;
         const otherClose = this.getNearestEnemyInto(m.x, m.z);
@@ -2263,6 +2283,124 @@ export class AbyssRuntime {
         this.chestSpawnCd = this.getPhaseId() === 'void' ? 22 : 38;
       }
 
+      // Tick Abyss ground zones (fire_pool, storm_field, seal_bell)
+      if (this.activeZones.length > 0) {
+        for (let zi = this.activeZones.length - 1; zi >= 0; zi--) {
+          const gz = this.activeZones[zi];
+          gz.rem -= safeDt;
+          if (gz.rem <= 0) {
+            this.activeZones.splice(zi, 1);
+            continue;
+          }
+          gz.tickCd -= safeDt;
+          if (gz.tickCd > 0) continue;
+          gz.tickCd = gz.kind === 'seal_bell' || gz.kind === 'herb_mist' ? 1.15 : 0.95;
+          const ownerV = vs[gz.ownerVsIdx];
+          if (gz.kind === 'seal_bell' || gz.kind === 'herb_mist') {
+            const healRate = gz.kind === 'herb_mist' ? 0.048 : 0.035;
+            for (const m of this.squad.values()) {
+              const mv = vs[m.vsIdx];
+              if (!mv || !mv.sx || mv.sx.ko) continue;
+              if (Math.hypot(m.x - gz.x, m.z - gz.z) <= gz.radius + 1.0) {
+                const mhp = this.host.maxHpOf(mv.sx);
+                const prevH = mv.sx.hp;
+                mv.sx.hp = Math.min(mhp, prevH + mhp * healRate);
+                if (gz.kind === 'seal_bell') mv.shieldT = Math.max(mv.shieldT || 0, 1.5);
+                if (ownerV?.sx && mv.sx.hp > prevH) {
+                  const cs = (ownerV.sx.cStats ||= { dmg: 0, taken: 0, heal: 0, combatSec: 0 });
+                  cs.heal += mv.sx.hp - prevH;
+                }
+              }
+            }
+            for (const en of this.enemies) {
+              if (en.hp <= 0) continue;
+              if (Math.hypot(en.x - gz.x, en.z - gz.z) <= gz.radius + (en.isBoss ? 1.1 : 0.5)) {
+                en.weakenT = Math.max(en.weakenT || 0, 1.8);
+                en.weakenPct = Math.max(en.weakenPct || 0, gz.kind === 'herb_mist' ? 0.22 : 0.18);
+              }
+            }
+            if (visible && !far) this.host.fx.wave(gz.x, gz.z, gz.kind === 'herb_mist' ? 0x34d399 : 0xfde047, gz.radius * 0.72, this.surfaceY + 0.08);
+          } else {
+            const col = gz.kind === 'fire_pool' ? 0xff6b2b : 0x38bdf8;
+            for (const en of this.enemies) {
+              if (en.hp <= 0) continue;
+              if (Math.hypot(en.x - gz.x, en.z - gz.z) > gz.radius + (en.isBoss ? 1.2 : 0.6)) continue;
+              if (gz.kind === 'storm_field') {
+                en.vulnT = Math.max(en.vulnT || 0, 1.6);
+                en.vulnPct = Math.max(en.vulnPct || 0, 0.16);
+              }
+              this.damageEnemy(en, gz.power, ownerV, true, visible, 0.1);
+            }
+            if (visible && !far) this.host.fx.wave(gz.x, gz.z, col, gz.radius * 0.64, this.surfaceY + 0.08);
+          }
+        }
+      }
+
+      // Tick Abyss hovering companions (turret / repair drone)
+      if (this.activeCompanions.length > 0) {
+        for (let ci = this.activeCompanions.length - 1; ci >= 0; ci--) {
+          const comp = this.activeCompanions[ci];
+          comp.rem -= safeDt;
+          if (comp.rem <= 0) {
+            this.activeCompanions.splice(ci, 1);
+            continue;
+          }
+          comp.fireCd -= safeDt;
+          if (comp.fireCd > 0) continue;
+          comp.fireCd = comp.kind === 'turret' ? 0.9 : 1.15;
+          const ownerV = vs[comp.ownerVsIdx];
+          if (comp.kind === 'drone') {
+            let lowM: AbyssSquadMember | null = null;
+            let lowPct = 2;
+            for (const m of this.squad.values()) {
+              const mv = vs[m.vsIdx];
+              if (!mv || !mv.sx || mv.sx.ko) continue;
+              const pct = mv.sx.hp / Math.max(1, this.host.maxHpOf(mv.sx));
+              if (pct < lowPct) {
+                lowPct = pct;
+                lowM = m;
+              }
+            }
+            if (lowM) {
+              const lv = vs[lowM.vsIdx];
+              if (lv?.sx) {
+                const mhp = this.host.maxHpOf(lv.sx);
+                const prevH = lv.sx.hp;
+                lv.sx.hp = Math.min(mhp, prevH + mhp * 0.05);
+                if (ownerV?.sx && lv.sx.hp > prevH) {
+                  const cs = (ownerV.sx.cStats ||= { dmg: 0, taken: 0, heal: 0, combatSec: 0 });
+                  cs.heal += lv.sx.hp - prevH;
+                }
+                if (visible && !far) {
+                  this.host.fx.bolt(comp.x, comp.y + 1.0, comp.z, lowM.x, this.surfaceY + 0.55, lowM.z, 0x34d399, 0.045, 16, false);
+                }
+              }
+            }
+          }
+          const liveEn = this.enemies.find((e) => e.hp > 0);
+          if (liveEn) {
+            const dmgVal = comp.kind === 'drone' ? comp.power * 0.55 : comp.power;
+            this.damageEnemy(liveEn, dmgVal, ownerV, true, visible, 0.12);
+            if (visible && !far) {
+              this.host.fx.aimCompanionUnit(comp.id, liveEn.x, liveEn.z);
+              this.host.fx.bolt(
+                comp.x,
+                comp.y + (comp.kind === 'turret' ? 0.6 : 1.05),
+                comp.z,
+                liveEn.x,
+                this.surfaceY + 0.55,
+                liveEn.z,
+                comp.kind === 'turret' ? 0xfbbf24 : comp.kind === 'swords' ? 0x67e8f9 : 0x34d399,
+                comp.kind === 'swords' ? 0.042 : 0.05,
+                comp.kind === 'swords' ? 22 : 18,
+                false,
+                { kind: 'cannon' }
+              );
+            }
+          }
+        }
+      }
+
       // 2b. Effortless Auto-Play loop (refill remembered/best slots, open chests, light obelisks, summon boss & optional auto-relic)
       if (this.state.autoPlay !== false) {
         if ((visible || this.squad.size > 0) && this.squad.size < ABYSS_MAX_SQUAD) {
@@ -2276,7 +2414,6 @@ export class AbyssRuntime {
           let firstAliveV: VillagerEntity | null = null;
           let firstAliveName: string | undefined;
           for (const [vsIdx, mem] of this.squad.entries()) {
-            if (mem.downT > 0) continue;
             const cand = vs[vsIdx];
             if (cand && cand.sx && cand.sx.hp > 0) {
               firstAliveV = cand;
@@ -2434,19 +2571,34 @@ export class AbyssRuntime {
         v.m.rotation.y = m.yaw;
 
         const hMulAbyss = stepHulkRigVisual(v, rig, safeDt, 0.37);
-        rig.grp.position.set(m.x, wy, m.z);
+        let riftLiftY = 0;
+        let riftScaleMul = 1;
+        if ((m.riftEnterT || 0) > 0) {
+          const prevRE = m.riftEnterT || 0;
+          const rDur = Math.max(0.1, m.riftEnterDur || 0.62);
+          m.riftEnterT = Math.max(0, prevRE - safeDt);
+          const u = Math.min(1, 1 - m.riftEnterT / rDur);
+          const easeOut = 1 - Math.pow(1 - u, 2.2);
+          riftLiftY = (1 - easeOut) * 0.42;
+          riftScaleMul = 0.25 + 0.75 * easeOut;
+          if (m.riftEnterT <= 0 && visible && !far) {
+            this.host.fx.jumpWind(m.x, this.surfaceY + 0.03, m.z, 0xd8b4fe, 0.56, 'land');
+          }
+        }
+        rig.grp.position.set(m.x, wy + riftLiftY, m.z);
         rig.grp.rotation.set(0, m.yaw, 0);
+        rig.grp.scale.setScalar(0.37 * hMulAbyss * riftScaleMul);
         rig.grp.visible = visible && !far;
         rig.landT = Math.max(0, (rig.landT || 0) - safeDt);
         if (m.landT && m.landT > 0) {
           m.landT = Math.max(0, m.landT - safeDt);
         }
         if (rig.bar) {
-          rig.bar.visible = visible && !far && m.downT <= 0;
+          rig.bar.visible = visible && !far && !d.ko && (m.riftEnterT || 0) <= 0;
         }
         if (rig.lod) {
-          rig.lod.position.set(m.x, wy, m.z);
-          rig.lod.scale.setScalar(0.76);
+          rig.lod.position.set(m.x, wy + riftLiftY, m.z);
+          rig.lod.scale.setScalar(0.76 * riftScaleMul);
           rig.lod.visible = visible && far;
         }
         if (!visible || far) {
@@ -2457,7 +2609,7 @@ export class AbyssRuntime {
 
         const isGuard = (v.guardT || 0) > 0;
         const showWeapon =
-          m.downT <= 0 &&
+          !d.ko &&
           (!isManual ||
             (m.swt || 0) > 0 ||
             isGuard ||
@@ -2467,30 +2619,9 @@ export class AbyssRuntime {
         if (rig.sw) rig.sw.visible = showWeapon;
         if (rig.swL) rig.swL.visible = showWeapon;
 
-        if (m.downT > 0) {
+        if (d.ko) {
           hideRigTurret(rig);
           this.host.fx.cancelUltimateAura(`u:${vsIdx}`);
-          const koP = Math.max(0, Math.min(1, 1 - m.downT / ABYSS_KO_EVAC_SEC));
-          const dropU = Math.min(1, koP / 0.35);
-          const fadeU = koP > 0.65 ? (koP - 0.65) / 0.35 : 0;
-          if (rig.body) {
-            rig.body.position.y = -0.32 * dropU;
-            rig.body.rotation.set(0.54 * dropU, 0, Math.sin(time * 9 + vsIdx) * 0.04 * (1 - fadeU));
-          }
-          rig.grp.scale.setScalar(0.37 * (1 - 0.72 * fadeU));
-          rig.grp.rotation.z = 0;
-          rig.leg[0].rotation.set(-0.92 * dropU, 0, 0);
-          rig.leg[1].rotation.set(0.72 * dropU, 0, 0);
-          rig.arm[0].rotation.set(-0.34 * dropU, 0, 0);
-          rig.arm[1].rotation.set(-0.34 * dropU, 0, 0);
-          if (rig.blob) {
-            rig.blob.visible = fadeU < 0.92;
-            rig.blob.scale.setScalar(0.84 * (1 - fadeU * 0.7));
-          }
-          if (koP > 0.55 && Math.random() < safeDt * 12) {
-            const col = d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xc084fc;
-            this.host.fx.burst(m.x, this.surfaceY + 0.38, m.z, col, 1, 0.75, 0.055);
-          }
           continue;
         }
 
@@ -2702,12 +2833,17 @@ export class AbyssRuntime {
       m.postCombatPauseT = Math.max(0, (m.postCombatPauseT || 0) - dt);
     }
 
-    // Smooth KO / low-HP auto-retreat -> rift evacuation back to sect resting quarters
+    // Delegate KO / low-HP auto-retreat to the exact same shared koAnimHelper system used by Raid & Tower
+    const hitKoThreshold =
+      (v.berserkImmuneT || 0) <= 0 && d.hp <= maxHp * KO_HP_THRESHOLD_RATIO;
     const shouldAutoRetreat =
-      this.state.autoPlay !== false && !isManual && d.hp > 0 && d.hp < maxHp * ABYSS_LOW_HP_RETREAT_RATIO;
-    if (d.hp <= 0 || m.downT > 0 || shouldAutoRetreat) {
+      !hitKoThreshold &&
+      this.state.autoPlay !== false &&
+      !isManual &&
+      d.hp > 0 &&
+      d.hp < maxHp * ABYSS_LOW_HP_RETREAT_RATIO;
+    if (hitKoThreshold || shouldAutoRetreat) {
       const isLowHpRetreat = shouldAutoRetreat && d.hp > 0;
-      if (!isLowHpRetreat && d.hp <= 0) d.hp = 0;
       m.vx = 0;
       m.vz = 0;
       m.chargeHold = false;
@@ -2715,69 +2851,15 @@ export class AbyssRuntime {
       m.chargeStepIdx = 0;
       m.pendingCharge = false;
       hideRigTurret(v.av2);
-      this.host.fx.cancelUltimateAura(`u:${m.vsIdx}`);
-      if (isManual) {
-        mc.reqAtkT = 0;
-        mc.reqSkillT = 0;
-        mc.reqGuardT = 0;
-        mc.dashT = 0;
-        mc.crossLeap = null;
-        mc.warpCast = null;
-        mc.turnLagT = 0;
-        mc.combatPhase = 'idle';
-        mc.lateRecoveryCancel = false;
-      }
-
-      if (m.downT <= 0) {
-        m.downT = ABYSS_KO_EVAC_SEC;
-        m.targetEnemyId = null;
-        const heroName = this.host.getHeroName(v, m.vsIdx);
-        const col = d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xc084fc;
-        if (visible) {
-          this.host.fx.wave(m.x, m.z, isLowHpRetreat ? 0x38bdf8 : 0xf43f5e, 1.45, this.surfaceY + 0.08);
-          this.host.fx.dimensionalRift(m.x, this.surfaceY + 0.58, m.z, m.yaw, col, 1.05, 1.4, 0.08);
-          this.host.pop(
-            m.x,
-            m.z,
-            isLowHpRetreat ? '💨 เลือดต่ำ · ถอยไปพักฟื้น' : '🤕 บาดเจ็บหนัก · เปิดรอยแยกกลับสำนัก'
-          );
-          this.host.sfx('ko', m.x, m.z, { vol: isLowHpRetreat ? 0.42 : 0.65 });
-        }
-        this.host.toast(
-          isLowHpRetreat
-            ? `💨 ${heroName} เลือดต่ำกว่า 25% ถอยกลับไปพักฟื้นก่อนล้ม (หายแล้วจะกลับมาเอง)`
-            : `🤕 ${heroName} บาดเจ็บหนักบนเกาะสุริยคราส กำลังเปิดรอยแยกกลับไปพักฟื้นที่สำนัก`
-        );
-        this.host.onUiSync();
-        return;
-      }
-
-      m.downT = Math.max(0, m.downT - dt);
-      if (m.downT > 0) {
-        return;
-      }
-
-      if (visible) {
-        this.host.fx.wave(m.x, m.z, 0x7c3aed, 1.35, this.surfaceY + 0.1);
-      }
-      if (v.av2) {
-        v.av2.grp.scale.setScalar(0.37);
-        if (v.av2.body) {
-          v.av2.body.position.y = 0;
-          v.av2.body.rotation.set(0, 0, 0);
-        }
-        v.av2.leg[0].rotation.set(0, 0, 0);
-        v.av2.leg[1].rotation.set(0, 0, 0);
-        v.av2.arm[0].rotation.set(0, 0, 0);
-        v.av2.arm[1].rotation.set(0, 0, 0);
-        if (v.av2.blob) {
-          v.av2.blob.visible = true;
-          v.av2.blob.scale.setScalar(0.84);
-        }
-      }
+      v.m.position.set(m.x, this.surfaceY, m.z);
+      v.m.rotation.y = m.yaw;
       this.squad.delete(m.vsIdx);
       this.syncSavedSquadIndices();
-      this.host.onDiscipleKoReturnToRest(m.vsIdx);
+      const heroName = this.host.getHeroName(v, m.vsIdx);
+      this.host.onDiscipleKoReturnToRest(m.vsIdx, isLowHpRetreat);
+      if (isLowHpRetreat) {
+        this.host.toast(`💨 ${heroName} เลือดต่ำกว่า 25% กำลังคลานเปิดรอยแยกกลับพักฟื้น`);
+      }
       if (this.state.autoPlay !== false) {
         this.recentKoCount += 1;
         if (this.state.depth > 1 && (this.squad.size === 0 || this.recentKoCount >= 3)) {
@@ -3183,7 +3265,7 @@ export class AbyssRuntime {
           if (en.hp <= 0) continue;
           let crowd = 0;
           for (const peer of this.squad.values()) {
-            if (peer.vsIdx !== m.vsIdx && peer.downT <= 0 && peer.targetEnemyId === en.id) {
+            if (peer.vsIdx !== m.vsIdx && peer.targetEnemyId === en.id) {
               crowd++;
             }
           }
@@ -3212,7 +3294,7 @@ export class AbyssRuntime {
         const myDist = Math.hypot(ox - m.x, oz - m.z);
         let takenByCloserPeer = false;
         for (const peer of this.squad.values()) {
-          if (peer.vsIdx === m.vsIdx || peer.downT > 0) continue;
+          if (peer.vsIdx === m.vsIdx) continue;
           if (peer.targetObeliskId === spec.id) {
             takenByCloserPeer = true;
             break;
@@ -3236,6 +3318,19 @@ export class AbyssRuntime {
       if ((m.comboPause || 0) > 0) m.comboPause = Math.max(0, (m.comboPause || 0) - dt);
       if ((m.readyT || 0) > 0) m.readyT = Math.max(0, (m.readyT || 0) - dt);
     };
+
+    // Move helper allies (healer/tactician) beside a downed comrade being rescued via shared koAnimHelper
+    const rescueTarget =
+      !holdFooting && v.rsT && this.host.getFrTime() - v.rsT.k < 0.35 && !d.ko ? v.rsT : null;
+    if (rescueTarget) {
+      const rDist = Math.hypot(rescueTarget.x - m.x, rescueTarget.z - m.z);
+      if (rDist > 1.35) {
+        tickIdleCombatTimers();
+        this.moveToward(m, rescueTarget.x, rescueTarget.z, aiMoveSpd * 1.1, dt);
+        syncAv2Hud();
+        return;
+      }
+    }
 
     if (assignedObelisk >= 0) {
       tickIdleCombatTimers();
@@ -3614,7 +3709,6 @@ export class AbyssRuntime {
       let lowMem: VillagerEntity | null = null;
       let lowRatio = 1.01;
       for (const mem of this.squad.values()) {
-        if (mem.downT > 0) continue;
         const mv = vs[mem.vsIdx];
         if (!mv?.sx) continue;
         const mmhp = this.host.maxHpOf(mv.sx);
@@ -3758,7 +3852,6 @@ export class AbyssRuntime {
       if (spec.teamHealPct) {
         const vs = this.host.getVillagers();
         for (const mem of this.squad.values()) {
-          if (mem.downT > 0) continue;
           const mv = vs[mem.vsIdx];
           if (!mv?.sx) continue;
           const tmhp = this.host.maxHpOf(mv.sx);
@@ -3773,7 +3866,6 @@ export class AbyssRuntime {
       if (spec.teamAtkBuffSec) {
         const vs = this.host.getVillagers();
         for (const mem of this.squad.values()) {
-          if (mem.downT > 0) continue;
           const mv = vs[mem.vsIdx];
           if (mv?.sx) mv.teamAtkBuffT = Math.max(mv.teamAtkBuffT || 0, spec.teamAtkBuffSec);
         }
@@ -3802,7 +3894,6 @@ export class AbyssRuntime {
     const vs = this.host.getVillagers();
     let minTeamHpPct = selfHpPct;
     for (const mem of this.squad.values()) {
-      if (mem.downT > 0) continue;
       const mv = vs[mem.vsIdx];
       if (!mv?.sx) continue;
       const ratio = mv.sx.hp / Math.max(1, this.host.maxHpOf(mv.sx));
@@ -3955,7 +4046,6 @@ export class AbyssRuntime {
     const activeVs = this._activeVScratch;
     activeVs.length = 0;
     for (const mem of this.squad.values()) {
-      if (mem.downT > 0) continue;
       const mv = vs[mem.vsIdx];
       if (mv?.sx) activeVs.push(mv);
     }
@@ -4038,6 +4128,13 @@ export class AbyssRuntime {
       v.dodgeBuffPct = Math.max(v.dodgeBuffPct || 0, sk.dodgeBonusPct);
       if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, `💨 เร้นเงาหลบ +${Math.round(sk.dodgeBonusPct * 100)}%`);
     }
+    if (sk.stealthSec) {
+      v.stealthT = Math.max(v.stealthT || 0, sk.stealthSec);
+      if (visible && !this.host.isFar()) {
+        this.host.fx.burst(m.x, this.surfaceY + 0.45, m.z, 0x4c1d95, 8, 1.25, 0.085);
+        this.host.pop(m.x, m.z, `👻 เร้นเงาหายตัว ${sk.stealthSec.toFixed(1)} วิ`);
+      }
+    }
     if (sk.reflectPct && sk.reflectSec) {
       v.reflectT = Math.max(v.reflectT || 0, sk.reflectSec);
       v.reflectPct = Math.max(v.reflectPct || 0, sk.reflectPct);
@@ -4045,7 +4142,11 @@ export class AbyssRuntime {
     }
     if (sk.berserkImmuneSec) {
       v.berserkImmuneT = Math.max(v.berserkImmuneT || 0, sk.berserkImmuneSec);
-      if (visible && !this.host.isFar()) this.host.pop(m.x, m.z, '🔥 อมตะคลั่ง!');
+      if (visible && !this.host.isFar()) {
+        this.host.fx.wave(m.x, m.z, 0xff4d1c, 1.35, this.surfaceY + 0.1);
+        this.host.fx.burst(m.x, this.surfaceY + 0.5, m.z, 0xff6b35, 10, 1.7, 0.08);
+        this.host.pop(m.x, m.z, '🔥 อมตะคลั่ง!');
+      }
     }
     if (sk.cdRefundAllPct) {
       for (let ai = 0; ai < activeVs.length; ai++) {
@@ -4082,6 +4183,181 @@ export class AbyssRuntime {
       const e = this.enemies[i];
       if (e.hp > 0 && Math.hypot(e.x - cx, e.z - cz) <= aoeR + (e.isBoss ? 0.9 : 0.2)) {
         targets.push(e);
+      }
+    }
+    if (sk.blinkBehind && targets.length > 0) {
+      const blinkTarget = targets[0];
+      const fromX = m.x;
+      const fromZ = m.z;
+      const bp = computeBlinkBehindPos(fromX, fromZ, blinkTarget.x, blinkTarget.z, blinkTarget.isBoss ? 1.55 : 1.05);
+      this.clampToIslandInto(bp.x, bp.z, 0.45, this._clampOut);
+      m.x = this._clampOut.x;
+      m.z = this._clampOut.z;
+      m.yaw = Math.atan2(blinkTarget.x - m.x, blinkTarget.z - m.z);
+      v.m.position.set(m.x, this.surfaceY, m.z);
+      v.m.rotation.y = m.yaw;
+      if (v.av2) {
+        v.av2.grp.position.set(m.x, this.surfaceY, m.z);
+        v.av2.grp.rotation.y = m.yaw;
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.fx.wave(fromX, fromZ, 0x7c3aed, 0.9, this.surfaceY + 0.08);
+        this.host.fx.burst(fromX, this.surfaceY + 0.45, fromZ, 0x3b0764, 7, 1.35, 0.08);
+        this.host.fx.wave(m.x, m.z, 0xc084fc, 0.95, this.surfaceY + 0.08);
+        this.host.fx.burst(m.x, this.surfaceY + 0.45, m.z, 0xa855f7, 7, 1.35, 0.075);
+        this.host.sfx('warp', m.x, m.z, { vol: 0.48, pitch: 1.38 });
+        this.host.pop(m.x, m.z, '🌑 วาปเงา!');
+      }
+    }
+    if (sk.dashThrough && targets.length > 0) {
+      const dashTgt = targets[0];
+      const fromX = m.x;
+      const fromZ = m.z;
+      const dp = computeDashThroughPos(fromX, fromZ, dashTgt.x, dashTgt.z, dashTgt.isBoss ? 2.1 : 1.65);
+      this.clampToIslandInto(dp.x, dp.z, 0.45, this._clampOut);
+      m.x = this._clampOut.x;
+      m.z = this._clampOut.z;
+      m.yaw = Math.atan2(dashTgt.x - m.x, dashTgt.z - m.z);
+      v.m.position.set(m.x, this.surfaceY, m.z);
+      v.m.rotation.y = m.yaw;
+      if (v.av2) {
+        v.av2.grp.position.set(m.x, this.surfaceY, m.z);
+        v.av2.grp.rotation.y = m.yaw;
+      }
+      const lineDmg = this.host.getSkillPower(d) * 0.65 * teamAtkMul;
+      for (const eLine of this.enemies) {
+        if (eLine.hp <= 0) continue;
+        if (pointToSegmentDistSq(eLine.x, eLine.z, fromX, fromZ, m.x, m.z) <= (eLine.isBoss ? 1.55 : 1.0) ** 2) {
+          this.damageEnemy(eLine, lineDmg, v, true, visible, 0.25);
+        }
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.fx.lightningDashStreak(fromX, fromZ, m.x, m.z, this.surfaceY, 0x38bdf8);
+        this.host.sfx('warp', m.x, m.z, { vol: 0.46, pitch: 1.58 });
+        this.host.pop(m.x, m.z, '⚡ พุ่งทวนทะลวง!');
+      }
+    }
+    if (sk.zoneKind && sk.zoneSec) {
+      const zAnchor = sk.zoneKind === 'seal_bell' || sk.zoneKind === 'herb_mist' ? m : targets[0] || m;
+      const zr = sk.zoneRadius || (sk.zoneKind === 'seal_bell' || sk.zoneKind === 'herb_mist' ? 2.5 : 2.0);
+      const zId = `abyss:${sk.zoneKind}:${m.vsIdx}`;
+      upsertGroundZone(this.activeZones, {
+        id: zId,
+        kind: sk.zoneKind,
+        islandKey: 'abyss',
+        ownerVsIdx: m.vsIdx,
+        x: zAnchor.x,
+        y: this.surfaceY,
+        z: zAnchor.z,
+        radius: zr,
+        rem: sk.zoneSec,
+        tickCd: 0.4,
+        power: this.host.getSkillPower(d) * 0.42 * teamAtkMul,
+      });
+      if (visible && !this.host.isFar()) {
+        this.host.fx.spawnGroundZone(zId, sk.zoneKind, zAnchor.x, this.surfaceY, zAnchor.z, zr, sk.zoneSec);
+        this.host.pop(
+          zAnchor.x,
+          zAnchor.z,
+          sk.zoneKind === 'fire_pool'
+            ? '🔥 บ่อเพลิง!'
+            : sk.zoneKind === 'storm_field'
+            ? '⚡ วงพายุสายฟ้า!'
+            : sk.zoneKind === 'herb_mist'
+            ? '🌸 หมอกโอสถหยก!'
+            : '🔔 โดมระฆังทอง!'
+        );
+      }
+    }
+    if (sk.summonKind && sk.summonSec) {
+      const sx =
+        sk.summonKind === 'swords'
+          ? m.x
+          : m.x + (sk.summonKind === 'turret' ? 0.9 : -0.8);
+      const sz = sk.summonKind === 'swords' ? m.z : m.z + 0.55;
+      const cId = `abyss-c:${sk.summonKind}:${m.vsIdx}`;
+      upsertCompanion(this.activeCompanions, {
+        id: cId,
+        kind: sk.summonKind,
+        islandKey: 'abyss',
+        ownerVsIdx: m.vsIdx,
+        x: sx,
+        y: this.surfaceY,
+        z: sz,
+        rem: sk.summonSec,
+        fireCd: 0.5,
+        power: this.host.getSkillPower(d) * 0.48 * teamAtkMul,
+      });
+      if (visible && !this.host.isFar()) {
+        this.host.fx.spawnCompanionUnit(cId, sk.summonKind, sx, this.surfaceY, sz, sk.summonSec);
+        this.host.pop(
+          sx,
+          sz,
+          sk.summonKind === 'turret'
+            ? '⚙️ ป้อมกล!'
+            : sk.summonKind === 'swords'
+            ? '🗡️ กระบี่บิน!'
+            : '🤖 โดรนซ่อม!'
+        );
+      }
+    }
+    if (sk.tauntPull) {
+      for (const eP of this.enemies) {
+        if (eP.hp <= 0 || eP.isBoss) continue;
+        const dx = m.x - eP.x;
+        const dz = m.z - eP.z;
+        const dd = Math.hypot(dx, dz);
+        if (dd > 1.3 && dd <= 5.2) {
+          const pull = Math.min(dd - 1.05, 1.65);
+          this.clampToIslandInto(eP.x + (dx / dd) * pull, eP.z + (dz / dd) * pull, 0.5, this._clampOut);
+          eP.x = this._clampOut.x;
+          eP.z = this._clampOut.z;
+        }
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.fx.wave(m.x, m.z, 0xfbbf24, 2.75, this.surfaceY + 0.12);
+        this.host.fx.burst(m.x, this.surfaceY + 0.55, m.z, 0xfde047, 8, 1.65, 0.075);
+        this.host.pop(m.x, m.z, '🛡️ ดึงดูดยั่วยุ!');
+      }
+    }
+    if (sk.backstepBarrage && targets.length > 0) {
+      const bt = targets[0];
+      const fromX = m.x;
+      const fromZ = m.z;
+      const bp = computeBackstepPos(fromX, fromZ, bt.x, bt.z, 1.45);
+      this.clampToIslandInto(bp.x, bp.z, 0.45, this._clampOut);
+      m.x = this._clampOut.x;
+      m.z = this._clampOut.z;
+      m.yaw = Math.atan2(bt.x - m.x, bt.z - m.z);
+      v.m.position.set(m.x, this.surfaceY, m.z);
+      v.m.rotation.y = m.yaw;
+      if (v.av2) {
+        v.av2.grp.position.set(m.x, this.surfaceY, m.z);
+        v.av2.grp.rotation.y = m.yaw;
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.fx.burst(fromX, this.surfaceY + 0.35, fromZ, 0xf59e0b, 6, 1.5, 0.07);
+        this.host.fx.wave(fromX, fromZ, 0xfb923c, 0.85, this.surfaceY + 0.08);
+        this.host.pop(m.x, m.z, '🔫 ถอยฉากยิงรัว!');
+      }
+    }
+    if (sk.counterShockwave) {
+      for (const eK of this.enemies) {
+        if (eK.hp <= 0 || eK.isBoss) continue;
+        const dx = eK.x - m.x;
+        const dz = eK.z - m.z;
+        const dd = Math.hypot(dx, dz);
+        if (dd > 0.05 && dd <= 2.8) {
+          const push = 0.78 * (1 - dd / 3.2);
+          this.clampToIslandInto(eK.x + (dx / dd) * push, eK.z + (dz / dd) * push, 0.5, this._clampOut);
+          eK.x = this._clampOut.x;
+          eK.z = this._clampOut.z;
+        }
+      }
+      if (visible && !this.host.isFar()) {
+        this.host.fx.wave(m.x, m.z, 0xfbbf24, 1.65, this.surfaceY + 0.1);
+        this.host.fx.burst(m.x, this.surfaceY + 0.45, m.z, 0xfde68a, 7, 1.9, 0.07);
+        this.host.pop(m.x, m.z, '💥 คลื่นหมัดกระแทก!');
       }
     }
     const soloBoost = sk.soloBossBoostPct && targets.length === 1 && targets[0].isBoss ? 1 + sk.soloBossBoostPct : 1;
@@ -4231,7 +4507,7 @@ export class AbyssRuntime {
       en.swingT = 0.1 + 0.42 * wProg;
       const lockedMem =
         en.windupTargetVsIdx != null ? this.squad.get(en.windupTargetVsIdx) ?? null : null;
-      if (lockedMem && lockedMem.downT <= 0) {
+      if (lockedMem) {
         en.yaw += clampAngleDiff(en.yaw, Math.atan2(lockedMem.x - en.x, lockedMem.z - en.z)) * Math.min(1, dt * 8);
       }
       if (en.windupT <= 0) {
@@ -4244,12 +4520,11 @@ export class AbyssRuntime {
             this.host.onShake(0.28);
           }
           for (const m of this.squad.values()) {
-            if (m.downT > 0) continue;
             if (Math.hypot(m.x - en.x, m.z - en.z) <= 5.2) {
               this.damageDisciple(m, vs[m.vsIdx], en.atk * 1.15 * weakenMul, visible, en);
             }
           }
-        } else if (lockedMem && lockedMem.downT <= 0) {
+        } else if (lockedMem) {
           const hitDist = Math.hypot(lockedMem.x - en.x, lockedMem.z - en.z);
           if (visible && !this.host.isFar()) {
             if (en.kind === 'lantern_wraith') {
@@ -4294,12 +4569,19 @@ export class AbyssRuntime {
       return;
     }
 
-    // Find closest living squad member with aggro stickiness so enemies don't jitter between melee disciples
+    // Find closest living squad member (prefer non-stealthed allies while Shadow disciples vanish)
+    let hasVisibleAlly = false;
+    for (const m of this.squad.values()) {
+      if ((vs[m.vsIdx]?.stealthT || 0) <= 0) {
+        hasVisibleAlly = true;
+        break;
+      }
+    }
     let target: AbyssSquadMember | null = null;
     let targetScore = Infinity;
     let targetD = Infinity;
     for (const m of this.squad.values()) {
-      if (m.downT > 0) continue;
+      if (hasVisibleAlly && (vs[m.vsIdx]?.stealthT || 0) > 0) continue;
       const d = Math.hypot(m.x - en.x, m.z - en.z);
       const sc = d + (en.targetVsIdx === m.vsIdx ? -2.2 : 0);
       if (sc < targetScore) {
@@ -4413,7 +4695,7 @@ export class AbyssRuntime {
     const squadArr = this._squadIterScratch;
     squadArr.length = 0;
     for (const m of this.squad.values()) {
-      if (m.downT <= 0) squadArr.push(m);
+      squadArr.push(m);
     }
     const manualIdx = mc.active ? mc.vsIdx : -1;
 
@@ -4539,7 +4821,7 @@ export class AbyssRuntime {
     attacker?: AbyssEnemyRuntime
   ): void {
     const d = v?.sx;
-    if (!v || !d || m.downT > 0 || d.hp <= 0) return;
+    if (!v || !d || d.ko || d.hp <= 0) return;
     if ((v.berserkImmuneT || 0) > 0) return;
     const mc = this.host.getManualControl();
     if (mc.active && mc.dashT > 0 && mc.vsIdx === m.vsIdx) {
@@ -4551,7 +4833,11 @@ export class AbyssRuntime {
     }
 
     const defProf = this.host.getDefenseProfile(d);
-    const dodgeChance = Math.min(0.75, defProf.dodgeChance + ((v.dodgeBuffT || 0) > 0 ? v.dodgeBuffPct || 0 : 0));
+    const isStealthed = (v.stealthT || 0) > 0;
+    const dodgeChance = Math.min(
+      isStealthed ? 0.9 : 0.75,
+      defProf.dodgeChance + ((v.dodgeBuffT || 0) > 0 ? v.dodgeBuffPct || 0 : 0) + (isStealthed ? 0.55 : 0)
+    );
     if (Math.random() < dodgeChance) {
       if (v.av2) {
         v.av2.dodgeDur = 0.38;
@@ -4598,6 +4884,19 @@ export class AbyssRuntime {
           if (d.ln === 10) {
             const cAtk = this.host.getCombatAtk(d) * (this.hasActiveTeamAtkBuff() ? 1.28 : 1);
             this.damageEnemy(attacker, cAtk * 0.95, v, true, visible, 0.15);
+            if (!attacker.isBoss) {
+              const dxK = attacker.x - m.x;
+              const dzK = attacker.z - m.z;
+              const ddK = Math.hypot(dxK, dzK) || 1;
+              this.clampToIslandInto(attacker.x + (dxK / ddK) * 0.72, attacker.z + (dzK / ddK) * 0.72, 0.5, this._clampOut);
+              attacker.x = this._clampOut.x;
+              attacker.z = this._clampOut.z;
+            }
+            if (visible && !this.host.isFar()) {
+              this.host.fx.wave(m.x, m.z, 0xfbbf24, 1.45, this.surfaceY + 0.1);
+              this.host.sfx('proc_counter', m.x, m.z, { vol: 0.72 });
+              this.host.pop(m.x, m.z, '👊 สวนหมัดคลื่นกระแทก!');
+            }
           }
         }
         return;

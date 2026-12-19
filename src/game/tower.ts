@@ -123,6 +123,7 @@ export interface TowerPartyMember {
   combatStacks?: number;
   hulkFormT?: number;
   hulkScale?: number;
+  stealthT?: number;
   guardT: number;
   guardDur: number;
   guardCd: number;

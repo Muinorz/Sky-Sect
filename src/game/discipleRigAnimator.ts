@@ -417,6 +417,214 @@ export function setHulkAvatarTint(rig: AvatarRig, active: boolean): void {
   });
 }
 
+function tintSingleStealthMat(mat: THREE.Material, active: boolean): THREE.Material {
+  if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+  const saved = mat.userData?.__origStealth as
+    | { opacity: number; transparent: boolean; depthWrite: boolean; em: number; emI: number }
+    | undefined;
+  if (active) {
+    let targetMat = mat;
+    if (targetMat.userData?.sharedMat) {
+      targetMat = targetMat.clone();
+      targetMat.userData = { ...targetMat.userData, sharedMat: false };
+    }
+    if (!targetMat.userData) targetMat.userData = {};
+    if (!targetMat.userData.__origStealth) {
+      targetMat.userData.__origStealth = {
+        opacity: targetMat.opacity,
+        transparent: targetMat.transparent,
+        depthWrite: targetMat.depthWrite,
+        em: targetMat.emissive.getHex(),
+        emI: targetMat.emissiveIntensity,
+      };
+    }
+    targetMat.transparent = true;
+    targetMat.depthWrite = false;
+    targetMat.opacity = Math.min(targetMat.opacity, 0.28);
+    targetMat.emissive.setHex(0x4c1d95);
+    targetMat.emissiveIntensity = Math.max(targetMat.emissiveIntensity, 0.42);
+    targetMat.needsUpdate = true;
+    return targetMat;
+  }
+  if (saved) {
+    mat.opacity = saved.opacity;
+    mat.transparent = saved.transparent;
+    mat.depthWrite = saved.depthWrite;
+    mat.emissive.setHex(saved.em);
+    mat.emissiveIntensity = saved.emI;
+    mat.needsUpdate = true;
+    delete mat.userData.__origStealth;
+  }
+  return mat;
+}
+
+export function setStealthAvatarVisual(rig: AvatarRig, active: boolean): void {
+  if (Boolean(rig.stealthTintActive) === active) return;
+  rig.stealthTintActive = active;
+  rig.grp.traverse((obj) => {
+    if (obj === rig.lod || obj === rig.bar || obj === rig.blob) return;
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material) return;
+    if (Array.isArray(mesh.material)) {
+      for (let i = 0; i < mesh.material.length; i++) {
+        mesh.material[i] = tintSingleStealthMat(mesh.material[i], active);
+      }
+    } else {
+      mesh.material = tintSingleStealthMat(mesh.material, active);
+    }
+  });
+}
+
+export function computeBlinkBehindPos(
+  fromX: number,
+  fromZ: number,
+  targetX: number,
+  targetZ: number,
+  dist = 1.05
+): { x: number; z: number; yaw: number } {
+  const dx = targetX - fromX;
+  const dz = targetZ - fromZ;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const x = targetX + ux * dist;
+  const z = targetZ + uz * dist;
+  // Face straight back at the target's back
+  const yaw = Math.atan2(targetX - x, targetZ - z);
+  return { x, z, yaw };
+}
+
+function tintSingleBerserkMat(mat: THREE.Material, level: 0 | 1 | 2): THREE.Material {
+  if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+  const saved = mat.userData?.__origBerserk as
+    | { em: number; emI: number }
+    | undefined;
+  if (level > 0) {
+    let targetMat = mat;
+    if (targetMat.userData?.sharedMat) {
+      targetMat = targetMat.clone();
+      targetMat.userData = { ...targetMat.userData, sharedMat: false };
+    }
+    if (!targetMat.userData) targetMat.userData = {};
+    if (!targetMat.userData.__origBerserk) {
+      targetMat.userData.__origBerserk = {
+        em: targetMat.emissive.getHex(),
+        emI: targetMat.emissiveIntensity,
+      };
+    }
+    targetMat.emissive.setHex(level === 2 ? 0xff4d1c : 0xb91c1c);
+    targetMat.emissiveIntensity = Math.max(targetMat.emissiveIntensity, level === 2 ? 0.72 : 0.36);
+    targetMat.needsUpdate = true;
+    return targetMat;
+  }
+  if (saved) {
+    mat.emissive.setHex(saved.em);
+    mat.emissiveIntensity = saved.emI;
+    mat.needsUpdate = true;
+    delete mat.userData.__origBerserk;
+  }
+  return mat;
+}
+
+export function setBerserkAvatarVisual(rig: AvatarRig, level: 0 | 1 | 2): void {
+  const prev: 0 | 1 | 2 = rig.berserkTintLevel ?? 0;
+  if (prev === level) return;
+  rig.berserkTintLevel = level;
+  rig.grp.traverse((obj) => {
+    if (obj === rig.lod || obj === rig.bar || obj === rig.blob) return;
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material) return;
+    if (Array.isArray(mesh.material)) {
+      for (let i = 0; i < mesh.material.length; i++) {
+        mesh.material[i] = tintSingleBerserkMat(mesh.material[i], level);
+      }
+    } else {
+      mesh.material = tintSingleBerserkMat(mesh.material, level);
+    }
+  });
+}
+
+export function computeDashThroughPos(
+  fromX: number,
+  fromZ: number,
+  targetX: number,
+  targetZ: number,
+  passDist = 1.65
+): { x: number; z: number; yaw: number } {
+  const dx = targetX - fromX;
+  const dz = targetZ - fromZ;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const x = targetX + ux * passDist;
+  const z = targetZ + uz * passDist;
+  const yaw = Math.atan2(targetX - x, targetZ - z);
+  return { x, z, yaw };
+}
+
+function tintSingleReflectMat(mat: THREE.Material, active: boolean): THREE.Material {
+  if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+  const saved = mat.userData?.__origReflect as { em: number; emI: number } | undefined;
+  if (active) {
+    let targetMat = mat;
+    if (targetMat.userData?.sharedMat) {
+      targetMat = targetMat.clone();
+      targetMat.userData = { ...targetMat.userData, sharedMat: false };
+    }
+    if (!targetMat.userData) targetMat.userData = {};
+    if (!targetMat.userData.__origReflect) {
+      targetMat.userData.__origReflect = {
+        em: targetMat.emissive.getHex(),
+        emI: targetMat.emissiveIntensity,
+      };
+    }
+    targetMat.emissive.setHex(0xfbbf24);
+    targetMat.emissiveIntensity = Math.max(targetMat.emissiveIntensity, 0.44);
+    targetMat.needsUpdate = true;
+    return targetMat;
+  }
+  if (saved) {
+    mat.emissive.setHex(saved.em);
+    mat.emissiveIntensity = saved.emI;
+    mat.needsUpdate = true;
+    delete mat.userData.__origReflect;
+  }
+  return mat;
+}
+
+export function setReflectAvatarVisual(rig: AvatarRig, active: boolean): void {
+  if (Boolean(rig.reflectTintActive) === active) return;
+  rig.reflectTintActive = active;
+  rig.grp.traverse((obj) => {
+    if (obj === rig.lod || obj === rig.bar || obj === rig.blob) return;
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material) return;
+    if (Array.isArray(mesh.material)) {
+      for (let i = 0; i < mesh.material.length; i++) {
+        mesh.material[i] = tintSingleReflectMat(mesh.material[i], active);
+      }
+    } else {
+      mesh.material = tintSingleReflectMat(mesh.material, active);
+    }
+  });
+}
+
+export function computeBackstepPos(
+  fromX: number,
+  fromZ: number,
+  targetX: number,
+  targetZ: number,
+  backDist = 1.45
+): { x: number; z: number; yaw: number } {
+  const dx = fromX - targetX;
+  const dz = fromZ - targetZ;
+  const len = Math.hypot(dx, dz) || 1;
+  const x = fromX + (dx / len) * backDist;
+  const z = fromZ + (dz / len) * backDist;
+  const yaw = Math.atan2(targetX - x, targetZ - z);
+  return { x, z, yaw };
+}
+
 export function stepHulkRigVisual(v: VillagerEntity, rig: AvatarRig, dt: number, baseScale = 0.37): number {
   const active = (v.hulkFormT || 0) > 0 && !v.sx?.ko;
   const targetMul = active ? v.hulkScale || 1.52 : 1;
@@ -425,6 +633,19 @@ export function stepHulkRigVisual(v: VillagerEntity, rig: AvatarRig, dt: number,
   if (Math.abs(nextMul - targetMul) < 0.004) nextMul = targetMul;
   rig.hulkVisualMul = nextMul;
   setHulkAvatarTint(rig, active);
+  setStealthAvatarVisual(rig, (v.stealthT || 0) > 0 && !v.sx?.ko);
+  setReflectAvatarVisual(rig, (v.reflectT || 0) > 0 && !v.sx?.ko);
+  const d = v.sx;
+  let berserkLv: 0 | 1 | 2 = 0;
+  if (d && !d.ko && d.ln === 6) {
+    const baseMaxHp = Math.max(1, d.s?.[0] || 1);
+    if ((v.berserkImmuneT || 0) > 0) {
+      berserkLv = 2;
+    } else if (d.hp / baseMaxHp < 0.65) {
+      berserkLv = 1;
+    }
+  }
+  setBerserkAvatarVisual(rig, berserkLv);
   rig.grp.scale.setScalar(baseScale * nextMul);
   if (rig.lod) rig.lod.scale.setScalar(0.76 * nextMul);
   return nextMul;
