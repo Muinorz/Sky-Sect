@@ -15333,7 +15333,7 @@ export class SectSystem {
       const inComboBurst = (a.swt || 0) > 0 || (a.readyT || 0) > 0 || !!a.chargeHold || (!!a.ch && (a.ci || 0) > 0 && (a.ci || 0) < a.ch.length);
       const combatMoveMul = getDiscipleMoveSpeed(d).totalMul;
       const inPostPauseRaid = (a.postCombatPauseT || 0) > 0;
-      const holdFooting = (a.swt || 0) > 0 || !!a.chargeHold || (a.guardT || 0) > 0 || inPostPauseRaid;
+      const holdFooting = (a.swt || 0) > 0 || (!!a.chargeHold && !!tt) || (a.guardT || 0) > 0 || inPostPauseRaid;
       if (!pz && tt && !a.lp && !onSect && !isManualHero) {
         this.addCombatTime(d, dt);
         a.strafeT -= dt;
@@ -15656,10 +15656,33 @@ export class SectSystem {
           }
         }
         const edgeAng = srcIsl ? Math.atan2(tgz - srcIsl.p[2], tgx - srcIsl.p[0]) : Math.atan2(tgz - p.z, tgx - p.x);
-        const edgeX = srcIsl ? srcIsl.p[0] + Math.cos(edgeAng) * 3.95 : p.x;
-        const edgeZ = srcIsl ? srcIsl.p[2] + Math.sin(edgeAng) * 3.95 : p.z;
+        let edgeX = srcIsl ? srcIsl.p[0] + Math.cos(edgeAng) * 3.95 : p.x;
+        let edgeZ = srcIsl ? srcIsl.p[2] + Math.sin(edgeAng) * 3.95 : p.z;
+        for (const col of islandCols) {
+          const cdx = edgeX - col.x;
+          const cdz = edgeZ - col.z;
+          const cd = Math.hypot(cdx, cdz);
+          const minC = col.r + 0.36;
+          if (cd < minC) {
+            if (cd < 1e-4) edgeX = col.x + minC;
+            else {
+              edgeX = col.x + (cdx / cd) * minC;
+              edgeZ = col.z + (cdz / cd) * minC;
+            }
+          }
+        }
+        if (tb) {
+          const bdx = edgeX - tb.position.x;
+          const bdz = edgeZ - tb.position.z;
+          const bd = Math.hypot(bdx, bdz);
+          const minB = 1.08;
+          if (bd < minB && bd > 1e-4) {
+            edgeX = tb.position.x + (bdx / bd) * minB;
+            edgeZ = tb.position.z + (bdz / bd) * minB;
+          }
+        }
         const distToEdge = Math.hypot(edgeX - p.x, edgeZ - p.z);
-        if (srcIsl && bestSrcD < 5.2 && distToEdge > 0.22) {
+        if (srcIsl && bestSrcD < 4.2 && distToEdge > 0.42) {
           a.ed = { x: edgeX, z: edgeZ };
           a.lpCoilT = 0;
           lpWalkEdge = true;
@@ -15982,12 +16005,22 @@ export class SectSystem {
         (!a.lp && !!curTarget && (!far || distToTarget <= combatR + 0.95));
       if (a.needReady == null) a.needReady = 1;
       if (!isManualHero) {
-        if (a.lp || (!inStrikeReach && far && dd > 0.95)) {
+        if (a.lp || (!inStrikeReach && far && dd > 1.25 && distToTarget > combatR + 1.3)) {
           a.needReady = 1;
-          if (a.lp || dd > 1.1) {
+          if (a.lp || dd > 1.25) {
             a.ch = undefined;
             a.ci = 0;
             a.comboPause = 0;
+            if ((a.swt || 0) <= 0 && (a.chargeHold || a.chargeSeq)) {
+              a.chargeHold = false;
+              a.chargeT = 0;
+              a.chargeDur = 0;
+              a.chargeFxCd = 0;
+              a.chargeSeq = null;
+              a.chargeStepIdx = 0;
+              a.pendingCharge = false;
+              this.world.fx.cancelUltimateAura(`u:${i}`);
+            }
           }
         } else if (curTarget !== a.lastTarget) {
           if (a.lastTarget != null && !curTarget) {
@@ -15997,6 +16030,16 @@ export class SectSystem {
           a.ch = undefined;
           a.ci = 0;
           a.comboPause = 0;
+          if ((a.swt || 0) <= 0 && (!curTarget || !inStrikeReach) && (a.chargeHold || a.chargeSeq)) {
+            a.chargeHold = false;
+            a.chargeT = 0;
+            a.chargeDur = 0;
+            a.chargeFxCd = 0;
+            a.chargeSeq = null;
+            a.chargeStepIdx = 0;
+            a.pendingCharge = false;
+            this.world.fx.cancelUltimateAura(`u:${i}`);
+          }
         }
       }
       a.lastTarget = curTarget;
@@ -16207,8 +16250,25 @@ export class SectSystem {
               a.jumpCd = rnd(5.0, 8.0);
             },
           });
-        } else if (a.chargeHold && v.atkMove?.isCharging) {
-          v.atkMove.t = Math.max(v.atkMove.t, 0.35);
+        } else {
+          if ((a.readyT || 0) > 0) a.readyT = Math.max(0, (a.readyT || 0) - dt);
+          if ((a.comboPause || 0) > 0) a.comboPause = Math.max(0, (a.comboPause || 0) - dt);
+          if ((a.cd || 0) > 0) a.cd = Math.max(0, (a.cd || 0) - dt);
+          if ((a.swt || 0) <= 0 && (!curTarget || distToTarget > combatR + 1.15)) {
+            if (a.chargeHold || a.chargeSeq) {
+              a.chargeHold = false;
+              a.chargeT = 0;
+              a.chargeDur = 0;
+              a.chargeFxCd = 0;
+              a.chargeSeq = null;
+              a.chargeStepIdx = 0;
+              a.pendingCharge = false;
+              this.world.fx.cancelUltimateAura(`u:${i}`);
+              if (v.atkMove?.isCharging) v.atkMove = null;
+            }
+          } else if (a.chargeHold && v.atkMove?.isCharging) {
+            v.atkMove.t = Math.max(v.atkMove.t, 0.35);
+          }
         }
         const animGroup = getWeaponAnimGroup(d);
         if (a.swt > 0) {

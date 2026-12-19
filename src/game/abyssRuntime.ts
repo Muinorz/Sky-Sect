@@ -3236,6 +3236,31 @@ export class AbyssRuntime {
       }
     }
 
+    // Clear stale chargeHold/chargeSeq if idle between swings and locked target is dead or missing
+    if ((m.swt || 0) <= 0 && (m.chargeHold || m.chargeSeq)) {
+      let lockedAliveDist = Infinity;
+      if (m.targetEnemyId != null) {
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
+          if (e.id === m.targetEnemyId && e.hp > 0) {
+            lockedAliveDist = Math.hypot(e.x - m.x, e.z - m.z);
+            break;
+          }
+        }
+      }
+      if (!Number.isFinite(lockedAliveDist) || lockedAliveDist > reach + 2.4) {
+        m.chargeHold = false;
+        m.chargeT = 0;
+        m.chargeDur = 0;
+        m.chargeFxCd = 0;
+        m.chargeSeq = null;
+        m.chargeStepIdx = 0;
+        m.pendingCharge = false;
+        this.host.fx.cancelUltimateAura(`u:${m.vsIdx}`);
+        if (v.atkMove?.isCharging) v.atkMove = null;
+      }
+    }
+
     const holdFooting = shouldHoldCombatFooting(m);
 
     // Pick target: keep locked target while mid-swing/guarding; Sovereign Boss first when alive; strong stickiness otherwise
@@ -3317,6 +3342,17 @@ export class AbyssRuntime {
       if ((m.cd || 0) > 0) m.cd = Math.max(0, (m.cd || 0) - dt);
       if ((m.comboPause || 0) > 0) m.comboPause = Math.max(0, (m.comboPause || 0) - dt);
       if ((m.readyT || 0) > 0) m.readyT = Math.max(0, (m.readyT || 0) - dt);
+      if ((m.swt || 0) <= 0 && !target && (m.chargeHold || m.chargeSeq)) {
+        m.chargeHold = false;
+        m.chargeT = 0;
+        m.chargeDur = 0;
+        m.chargeFxCd = 0;
+        m.chargeSeq = null;
+        m.chargeStepIdx = 0;
+        m.pendingCharge = false;
+        this.host.fx.cancelUltimateAura(`u:${m.vsIdx}`);
+        if (v.atkMove?.isCharging) v.atkMove = null;
+      }
     };
 
     // Move helper allies (healer/tactician) beside a downed comrade being rescued via shared koAnimHelper

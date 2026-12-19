@@ -2385,7 +2385,26 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
     p.duelEnemyId = slotEnemy.id;
     const primaryEnemy = slotEnemy;
     const targetEv = ctx.towerArenaEnemies.find((x) => x.id === primaryEnemy.id);
-    if (!targetEv) continue;
+    if (!targetEv) {
+      const sp = getEternalMonsterSpawnPointHelper(
+        ctx.towerArenaParties,
+        ctx.towerArenaEnemies,
+        pv.x,
+        pv.z,
+        pv.yaw,
+        cx,
+        cz,
+        p.duelSlot
+      );
+      ctx.spawnEternalEnemyVisual(primaryEnemy, true, {
+        x: sp.x,
+        z: sp.z,
+        faceX: pv.x,
+        faceZ: pv.z,
+        introFadeSec: 0.35,
+      });
+      continue;
+    }
 
     // Phase 2 after monster spawns: brief standoff pause so monster clearly appears before combat starts
     if (pv.introPhase === 'spawn_wait') {
@@ -2720,6 +2739,17 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
       pv.ch = undefined;
       pv.ci = 0;
       pv.comboPause = 0;
+      if (pv.swt <= 0 && (pv.chargeHold || pv.chargeSeq)) {
+        pv.chargeHold = false;
+        pv.chargeT = 0;
+        pv.chargeDur = 0;
+        pv.chargeFxCd = 0;
+        pv.chargeSeq = null;
+        pv.chargeStepIdx = 0;
+        pv.pendingCharge = false;
+        ctx.world.fx.cancelUltimateAura(`u:${pv.vsIdx}`);
+        if (v.atkMove?.isCharging) v.atkMove = null;
+      }
     }
     pv.lastTargetId = primaryEnemy.id;
 
@@ -2837,6 +2867,21 @@ export function stepTowerRunHelper(ctx: TowerRuntimeContext, dt: number): void {
           p.chargeCur = 0;
         },
       });
+    } else {
+      if ((pv.readyT || 0) > 0) pv.readyT = Math.max(0, (pv.readyT || 0) - dt);
+      if ((pv.comboPause || 0) > 0) pv.comboPause = Math.max(0, (pv.comboPause || 0) - dt);
+      if ((pv.cd || 0) > 0) pv.cd = Math.max(0, (pv.cd || 0) - dt);
+      if (pv.swt <= 0 && distToEnemy > towerOrbitReach + 0.95 && (pv.chargeHold || pv.chargeSeq)) {
+        pv.chargeHold = false;
+        pv.chargeT = 0;
+        pv.chargeDur = 0;
+        pv.chargeFxCd = 0;
+        pv.chargeSeq = null;
+        pv.chargeStepIdx = 0;
+        pv.pendingCharge = false;
+        ctx.world.fx.cancelUltimateAura(`u:${pv.vsIdx}`);
+        if (v.atkMove?.isCharging) v.atkMove = null;
+      }
     }
     rig.sectCombatHoldT = pv.sectCombatHoldT ?? rig.sectCombatHoldT;
 
