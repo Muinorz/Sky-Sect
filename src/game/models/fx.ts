@@ -152,6 +152,28 @@ export interface FxItem {
     pillar?: THREE.Object3D;
     subs?: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; spin: number; phase: number }[];
   };
+  skillSigFx?: {
+    ln: number;
+    slot: 's1' | 's2';
+    baseScale: number;
+    spinRing: boolean;
+    core: THREE.Object3D;
+    ring?: THREE.Object3D;
+    subs: {
+      mesh: THREE.Object3D;
+      kind: 'orbit' | 'rise' | 'drop' | 'lunge' | 'snapIn' | 'erupt';
+      baseX: number;
+      baseY: number;
+      baseZ: number;
+      bsx: number;
+      bsy: number;
+      bsz: number;
+      rad: number;
+      phase: number;
+      spin: number;
+      travel: number;
+    }[];
+  };
   disposeGroup?: boolean;
 }
 
@@ -537,6 +559,54 @@ export class FxSystem {
     return this.getCultSharedGeo('emfx_diamond_unit', () => this.buildDiamondPlateGeo(1.0, 1.0));
   }
 
+  private getCuteStarGeo(): THREE.BufferGeometry {
+    return this.getCultSharedGeo('cute_sparkle_star_4pt', () => {
+      const sh = new THREE.Shape();
+      const outer = 1.0;
+      const inner = 0.28;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? outer : inner;
+        const px = Math.cos(ang) * r;
+        const py = Math.sin(ang) * r;
+        if (i === 0) sh.moveTo(px, py);
+        else sh.lineTo(px, py);
+      }
+      sh.closePath();
+      const g = new THREE.ShapeGeometry(sh, 1);
+      g.center();
+      return g;
+    });
+  }
+
+  private getCuteHeartGeo(): THREE.BufferGeometry {
+    return this.getCultSharedGeo('cute_heart_flat', () => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, -0.82);
+      sh.bezierCurveTo(0.85, -0.18, 1.02, 0.72, 0.45, 0.84);
+      sh.bezierCurveTo(0.18, 0.89, 0.04, 0.68, 0, 0.5);
+      sh.bezierCurveTo(-0.04, 0.68, -0.18, 0.89, -0.45, 0.84);
+      sh.bezierCurveTo(-1.02, 0.72, -0.85, -0.18, 0, -0.82);
+      const g = new THREE.ShapeGeometry(sh, 6);
+      g.center();
+      return g;
+    });
+  }
+
+  private getCutePetalGeo(): THREE.BufferGeometry {
+    return this.getCultSharedGeo('cute_blossom_petal', () => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, -0.9);
+      sh.quadraticCurveTo(0.68, -0.1, 0.34, 0.78);
+      sh.quadraticCurveTo(0, 0.52, 0, 0.92);
+      sh.quadraticCurveTo(0, 0.52, -0.34, 0.78);
+      sh.quadraticCurveTo(-0.68, -0.1, 0, -0.9);
+      const g = new THREE.ShapeGeometry(sh, 5);
+      g.center();
+      return g;
+    });
+  }
+
   private acquireBasicMat(
     color: number,
     opacity: number,
@@ -750,8 +820,11 @@ export class FxSystem {
       this.flash(x, y, z, 0xfff8e2, 0.11 * pw, 0.065, this.octGeo);
       this.flash(x, y, z, c, 0.18 * pw, 0.085, this.octGeo);
       this.softRing(x, y, z, c, 0.075 * pw, 1.95 * pw, 0.11, 0.82, -Math.PI * 0.36, yaw, 0.8);
+      if (pw >= 1.0) {
+        this.softRing(x, y + 0.02, z, 0xfff8dc, 0.055 * pw, 2.35 * pw, 0.14, 0.78, -Math.PI * 0.5, yaw, 0.86);
+      }
 
-      // Sharp X-cross impact flare aligned along attack angle
+      // Sharp X-cross impact flare + bright cute sparkle star aligned along attack angle
       const starGrp = new THREE.Group();
       starGrp.position.set(x, y, z);
       starGrp.rotation.y = yaw;
@@ -776,12 +849,26 @@ export class FxSystem {
         outerM.renderOrder = 6;
         starGrp.add(outerM);
       }
+      const centerStar = new THREE.Mesh(
+        this.getCuteStarGeo(),
+        new THREE.MeshBasicMaterial({
+          color: pw >= 1.02 ? 0xfffbe6 : c,
+          transparent: true,
+          opacity: 0.94,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      centerStar.scale.setScalar(pw >= 1.02 ? 0.28 : 0.2);
+      centerStar.renderOrder = 7;
+      starGrp.add(centerStar);
       this.fx.push({
         m: starGrp,
-        l: 0.095,
-        t: 0.095,
+        l: pw >= 1.02 ? 0.12 : 0.095,
+        t: pw >= 1.02 ? 0.12 : 0.095,
         disposeGroup: true,
-        hitStar: { baseScale: 0.55 * pw, spin: 3.4 },
+        hitStar: { baseScale: 0.55 * pw, spin: pw >= 1.02 ? 4.4 : 3.4 },
       });
     }
     const nSparks = Math.round(3 + pw * 1.5);
@@ -4585,7 +4672,568 @@ export class FxSystem {
   }
 
   /**
-   * Cute bouncy star/bubble sparkle pop for skills & buffs ("สไตล์น่ารัก").
+   * Bespoke composite 3D signature effect for every lineage's s1 & s2 skills (13 x 2 = 26 unique visuals).
+   */
+  public lineageSkillSignature(
+    ln: number,
+    slot: 's1' | 's2',
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    c: number,
+    scale = 1
+  ): void {
+    if (this.fx.length >= this.maxFx + 35) return;
+    const sc = Math.max(0.68, Math.min(1.42, scale));
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    root.rotation.y = yaw;
+    this.scene.add(root);
+
+    const core = new THREE.Group();
+    root.add(core);
+    const ring = new THREE.Group();
+    ring.position.y = 0.08 * sc;
+    root.add(ring);
+
+    const rawSubs: {
+      mesh: THREE.Object3D;
+      kind: 'orbit' | 'rise' | 'drop' | 'lunge' | 'snapIn' | 'erupt';
+      baseX: number;
+      baseY: number;
+      baseZ: number;
+      rad: number;
+      phase: number;
+      spin: number;
+      travel: number;
+    }[] = [];
+    const subs = rawSubs;
+
+    const mkAdd = (
+      geo: THREE.BufferGeometry,
+      col: number,
+      op: number,
+      px = 0,
+      py = 0,
+      pz = 0,
+      parent: THREE.Object3D = core,
+      ro = 8,
+      sx = 1,
+      sy = 1,
+      sz = 1
+    ): THREE.Mesh => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: op,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      mat.userData.baseOp = op;
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      if (sx !== 1 || sy !== 1 || sz !== 1) m.scale.set(sx, sy, sz);
+      m.renderOrder = ro;
+      parent.add(m);
+      return m;
+    };
+
+    const mkTorus = (
+      rad: number,
+      tube: number,
+      col: number,
+      op: number,
+      py = 0,
+      parent: THREE.Object3D = ring,
+      arc = Math.PI * 2,
+      tSeg = 22
+    ) => {
+      const m = mkAdd(this.getSharedTorusGeo(rad, tube, 6, tSeg, arc), col, op, 0, py, 0, parent, 7, rad, rad, rad);
+      m.rotation.x = Math.PI * 0.5;
+      return m;
+    };
+
+    const mkBlade = (w: number, len: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.getSharedBladeGeo(), col, op, 0, 0, 0, parent, 9, w, len, Math.max(0.04, w * 0.4));
+
+    const mkDiamond = (w: number, len: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.getSharedDiamondGeo(), col, op, 0, 0, 0, parent, 9, w, len, Math.max(0.04, w * 0.45));
+
+    const mkCone = (r: number, h: number, seg: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.getSharedConeGeo(seg, false), col, op, 0, 0, 0, parent, 8, r, h, r);
+
+    const mkCyl = (rT: number, rB: number, h: number, seg: number, col: number, op: number, parent: THREE.Object3D = core) => {
+      const { geo, radiusScale } = this.getSharedCylGeo(rT, rB, seg, false);
+      return mkAdd(geo, col, op, 0, 0, 0, parent, 8, radiusScale, h, radiusScale);
+    };
+
+    const mkBox = (w: number, h: number, d: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.boxGeo, col, op, 0, 0, 0, parent, 8, w, h, d);
+
+    const mkOct = (r: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.getSharedOctGeo(0), col, op, 0, 0, 0, parent, 9, r, r, r);
+
+    const mkStar = (s: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.getCuteStarGeo(), col, op, 0, 0, 0, parent, 9, s, s, s);
+
+    const mkPetal = (s: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.getCutePetalGeo(), col, op, 0, 0, 0, parent, 9, s, s, s);
+
+    const mkHeart = (s: number, col: number, op: number, parent: THREE.Object3D = core) =>
+      mkAdd(this.getCuteHeartGeo(), col, op, 0, 0, 0, parent, 9, s, s, s);
+
+    const dur = slot === 's2' ? 0.62 : 0.48;
+
+    if (ln === 0) {
+      const col = c || 0xff5a4a;
+      if (slot === 's1') {
+        // ดรรชนีกระบี่ทลาย: 3 flying spirit swords piercing forward through twin golden rings
+        const r1 = mkTorus(0.42 * sc, 0.032 * sc, 0xffe490, 0.85, 0.48 * sc, ring);
+        r1.rotation.set(0, 0, 0);
+        r1.position.z = 0.05 * sc;
+        const r2 = mkTorus(0.28 * sc, 0.025 * sc, col, 0.78, 0.48 * sc, ring);
+        r2.rotation.set(0, 0, 0);
+        r2.position.z = 0.36 * sc;
+        for (let i = 0; i < 3; i++) {
+          const g = new THREE.Group();
+          const ox = (i - 1) * 0.22 * sc;
+          const oy = (i === 1 ? 0.56 : 0.42) * sc;
+          g.position.set(ox, oy, -0.35 * sc);
+          g.rotation.x = Math.PI * 0.5;
+          mkBlade(0.08 * sc, 0.92 * sc, i === 1 ? 0xfff6d0 : col, 0.92, g);
+          const guard = mkBox(0.22 * sc, 0.04 * sc, 0.05 * sc, 0xffd258, 0.85, g);
+          guard.position.y = -0.34 * sc;
+          core.add(g);
+          subs.push({ mesh: g, kind: 'lunge', baseX: ox, baseY: oy, baseZ: -0.35 * sc, rad: 0, phase: i * 0.4, spin: 0, travel: (i === 1 ? 1.55 : 1.25) * sc });
+        }
+      } else {
+        // พายุกระบี่เงาจันทร์: Crescent moon halo + 6 orbiting spirit blades rising in a vortex
+        mkTorus(0.95 * sc, 0.045 * sc, 0xb8f4ff, 0.82, 0.14 * sc, ring, Math.PI * 1.65);
+        mkTorus(0.68 * sc, 0.028 * sc, col, 0.7, 0.22 * sc, ring);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const g = new THREE.Group();
+          g.position.set(Math.sin(ang) * 0.78 * sc, 0.22 * sc, Math.cos(ang) * 0.78 * sc);
+          g.rotation.y = ang + Math.PI * 0.35;
+          g.rotation.z = 0.25;
+          mkBlade(0.085 * sc, 0.78 * sc, i % 2 === 0 ? 0xc8f8ff : col, 0.9, g);
+          const st = mkStar(0.11 * sc, 0xfff6d0, 0.92, g);
+          st.position.y = 0.34 * sc;
+          core.add(g);
+          subs.push({ mesh: g, kind: 'orbit', baseX: 0, baseY: 0.22 * sc, baseZ: 0, rad: 0.82 * sc, phase: ang, spin: 5.5, travel: 0.85 * sc });
+        }
+      }
+    } else if (ln === 1) {
+      const col = c || 0x54e888;
+      if (slot === 's1') {
+        // โล่ผ่าศิลา: Composite hexagonal iron-jade shield wall slamming downward
+        mkTorus(0.84 * sc, 0.05 * sc, 0xffd966, 0.85, 0.04 * sc, ring, Math.PI * 2, 6);
+        const sh = new THREE.Group();
+        sh.position.set(0, 1.35 * sc, 0.28 * sc);
+        const plate = mkCyl(0.56 * sc, 0.44 * sc, 0.1 * sc, 6, col, 0.76, sh);
+        plate.rotation.x = Math.PI * 0.5;
+        const rim = mkTorus(0.56 * sc, 0.045 * sc, 0xffd966, 0.92, 0, sh, Math.PI * 2, 6);
+        rim.rotation.set(0, 0, 0);
+        const crest = mkDiamond(0.28 * sc, 0.52 * sc, 0xfff3b0, 0.92, sh);
+        crest.position.z = 0.08 * sc;
+        core.add(sh);
+        subs.push({ mesh: sh, kind: 'drop', baseX: 0, baseY: 1.35 * sc, baseZ: 0.28 * sc, rad: 0, phase: 0, spin: 0, travel: 0.88 * sc });
+      } else {
+        // ขุนเขากวาดแปดทิศ: 8 emerald rock monolith pillars erupting radially around caster
+        mkTorus(1.12 * sc, 0.05 * sc, 0xffe07d, 0.84, 0.04 * sc, ring, Math.PI * 2, 8);
+        mkTorus(0.72 * sc, 0.036 * sc, col, 0.72, 0.08 * sc, ring, Math.PI * 2, 8);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const r = 0.96 * sc;
+          const pillar = mkCone(0.16 * sc, (i % 2 === 0 ? 0.92 : 0.68) * sc, 5, i % 2 === 0 ? col : 0xffe07d, 0.88, core);
+          pillar.position.set(Math.sin(ang) * r, 0.05 * sc, Math.cos(ang) * r);
+          pillar.rotation.set(Math.cos(ang) * 0.18, ang, -Math.sin(ang) * 0.18);
+          subs.push({ mesh: pillar, kind: 'erupt', baseX: pillar.position.x, baseY: 0.05 * sc, baseZ: pillar.position.z, rad: r, phase: i * 0.18, spin: 0, travel: (i % 2 === 0 ? 0.42 : 0.28) * sc });
+        }
+      }
+    } else if (ln === 2) {
+      if (slot === 's1') {
+        // ศรอัคคีเผาผลาญ: Blazing solar triangle array + 3 fiery diamond spears lunging forward
+        const tri = mkTorus(0.46 * sc, 0.038 * sc, 0xffbd38, 0.86, 0.52 * sc, ring, Math.PI * 2, 3);
+        tri.rotation.set(0, 0, 0);
+        const ember = mkOct(0.18 * sc, 0xfff0a0, 0.92, core);
+        ember.position.set(0, 0.52 * sc, 0.05 * sc);
+        subs.push({ mesh: ember, kind: 'orbit', baseX: 0, baseY: 0.52 * sc, baseZ: 0.05 * sc, rad: 0.04 * sc, phase: 0, spin: 8, travel: 0.08 * sc });
+        for (let i = 0; i < 3; i++) {
+          const ang = (i / 3) * Math.PI * 2 + Math.PI * 0.5;
+          const sp = new THREE.Group();
+          const ox = Math.cos(ang) * 0.34 * sc;
+          const oy = 0.52 * sc + Math.sin(ang) * 0.28 * sc;
+          sp.position.set(ox, oy, -0.15 * sc);
+          sp.rotation.x = Math.PI * 0.5;
+          mkDiamond(0.13 * sc, 0.72 * sc, i === 0 ? 0xfff0a0 : 0xff6b2e, 0.92, sp);
+          core.add(sp);
+          subs.push({ mesh: sp, kind: 'lunge', baseX: ox, baseY: oy, baseZ: -0.15 * sc, rad: 0, phase: i * 0.35, spin: 0, travel: 1.4 * sc });
+        }
+      } else {
+        // สายฟ้าเบญจธาตุ: 5-element orbiting prism halo dropping 5 sky bolts onto target
+        const elemCols = [0xff5a38, 0x48e0ff, 0x54e888, 0xffd23a, 0xc874ff];
+        mkTorus(0.92 * sc, 0.036 * sc, 0x58e8ff, 0.85, 1.55 * sc, ring, Math.PI * 2, 5);
+        mkTorus(0.86 * sc, 0.042 * sc, 0xfff0a0, 0.72, 0.05 * sc, ring, Math.PI * 2, 5);
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2;
+          const g = new THREE.Group();
+          const px = Math.sin(ang) * 0.72 * sc;
+          const pz = Math.cos(ang) * 0.72 * sc;
+          g.position.set(px, 1.85 * sc, pz);
+          mkCyl(0.04 * sc, 0.095 * sc, 1.5 * sc, 5, elemCols[i], 0.86, g);
+          const gem = mkOct(0.16 * sc, elemCols[i], 0.95, g);
+          gem.position.y = 0.75 * sc;
+          core.add(g);
+          subs.push({ mesh: g, kind: 'drop', baseX: px, baseY: 1.85 * sc, baseZ: pz, rad: 0, phase: i * 0.25, spin: 6, travel: 1.25 * sc });
+        }
+      }
+    } else if (ln === 3) {
+      if (slot === 's1') {
+        // ปราณหยกบริสุทธิ์: Blooming 6-petal jade lotus rising beneath caster with hearts
+        mkTorus(0.94 * sc, 0.034 * sc, 0xffe490, 0.78, 0.06 * sc, ring);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const p = mkPetal(0.36 * sc, i % 2 === 0 ? 0x68ffb8 : 0xff94d2, 0.86, core);
+          p.position.set(Math.sin(ang) * 0.52 * sc, 0.14 * sc, Math.cos(ang) * 0.52 * sc);
+          p.rotation.set(-Math.PI * 0.34, ang, 0);
+          subs.push({ mesh: p, kind: 'rise', baseX: p.position.x, baseY: 0.14 * sc, baseZ: p.position.z, rad: 0.52 * sc, phase: ang, spin: 1.2, travel: 0.62 * sc });
+        }
+        const h1 = mkHeart(0.22 * sc, 0xff94d2, 0.92, core);
+        h1.position.set(0, 0.45 * sc, 0);
+        subs.push({ mesh: h1, kind: 'rise', baseX: 0, baseY: 0.45 * sc, baseZ: 0, rad: 0, phase: 0, spin: 2.5, travel: 0.75 * sc });
+      } else {
+        // หมอกบุปผากดข่ม: Floating pink-jade blossom canopy + swirling lotus petals
+        mkTorus(1.06 * sc, 0.04 * sc, 0xff94d2, 0.76, 0.88 * sc, ring);
+        mkTorus(0.76 * sc, 0.03 * sc, 0x68ffb8, 0.7, 0.12 * sc, ring);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const pt = i % 3 === 0 ? mkHeart(0.16 * sc, 0xffb8e4, 0.88, core) : mkPetal(0.28 * sc, i % 2 === 0 ? 0xff94d2 : 0x7effbe, 0.86, core);
+          pt.position.set(Math.sin(ang) * 0.72 * sc, 0.25 * sc, Math.cos(ang) * 0.72 * sc);
+          core.add(pt);
+          subs.push({ mesh: pt, kind: 'orbit', baseX: 0, baseY: 0.25 * sc, baseZ: 0, rad: 0.78 * sc, phase: ang, spin: 2.8, travel: 0.72 * sc });
+        }
+      }
+    } else if (ln === 4) {
+      if (slot === 's1') {
+        // ศรกลคู่พิฆาต: Twin rotating golden runic targeting rings + twin spirit arrow lances
+        for (const rOff of [0.12, 0.56]) {
+          const rt = mkTorus((rOff === 0.12 ? 0.48 : 0.34) * sc, 0.028 * sc, rOff === 0.12 ? 0xffcf48 : 0x6ceeff, 0.88, 0.52 * sc, ring, Math.PI * 2, 6);
+          rt.rotation.set(0, 0, 0);
+          rt.position.z = rOff * sc;
+        }
+        for (const ox of [-0.22 * sc, 0.22 * sc]) {
+          const ar = new THREE.Group();
+          ar.position.set(ox, 0.52 * sc, -0.2 * sc);
+          ar.rotation.x = Math.PI * 0.5;
+          mkCyl(0.02 * sc, 0.032 * sc, 0.72 * sc, 6, 0xffe066, 0.9, ar);
+          const tip = mkCone(0.08 * sc, 0.24 * sc, 4, 0x6ceeff, 0.95, ar);
+          tip.position.y = 0.42 * sc;
+          core.add(ar);
+          subs.push({ mesh: ar, kind: 'lunge', baseX: ox, baseY: 0.52 * sc, baseZ: -0.2 * sc, rad: 0, phase: ox > 0 ? 0.2 : 0, spin: 0, travel: 1.45 * sc });
+        }
+      } else {
+        // ค่ายกลพายุฝนศร: Overhead golden sky-array raining 7 angled luminous arrows downward
+        mkTorus(1.02 * sc, 0.038 * sc, 0xffcf48, 0.88, 1.9 * sc, ring, Math.PI * 2, 8);
+        mkTorus(0.65 * sc, 0.026 * sc, 0x6ceeff, 0.78, 1.9 * sc, ring, Math.PI * 2, 6);
+        for (let i = 0; i < 7; i++) {
+          const ang = (i / 7) * Math.PI * 2;
+          const r = (i === 0 ? 0 : 0.62) * sc;
+          const ar = new THREE.Group();
+          const px = Math.sin(ang) * r;
+          const pz = Math.cos(ang) * r;
+          ar.position.set(px, 2.05 * sc, pz);
+          ar.rotation.x = Math.PI;
+          mkCyl(0.022 * sc, 0.034 * sc, 0.64 * sc, 5, 0xffcf48, 0.9, ar);
+          const tip = mkCone(0.075 * sc, 0.2 * sc, 4, i % 2 === 0 ? 0x6ceeff : 0xfff3b0, 0.95, ar);
+          tip.position.y = 0.36 * sc;
+          core.add(ar);
+          subs.push({ mesh: ar, kind: 'drop', baseX: px, baseY: 2.05 * sc, baseZ: pz, rad: 0, phase: i * 0.14, spin: 0, travel: 1.68 * sc });
+        }
+      }
+    } else if (ln === 5) {
+      const col = c || 0xd88838;
+      if (slot === 's1') {
+        // กระสุนสนิมทะลวงศึก: Spinning cogwheel muzzle ring + heavy brass armor-piercing drill cone
+        const gear = new THREE.Group();
+        gear.position.set(0, 0.52 * sc, 0.08 * sc);
+        const rim = mkTorus(0.4 * sc, 0.045 * sc, col, 0.9, 0, gear, Math.PI * 2, 12);
+        rim.rotation.set(0, 0, 0);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const tooth = mkBox(0.1 * sc, 0.12 * sc, 0.06 * sc, 0xffb444, 0.88, gear);
+          tooth.position.set(Math.cos(a) * 0.45 * sc, Math.sin(a) * 0.45 * sc, 0);
+          tooth.rotation.z = a;
+        }
+        ring.add(gear);
+        const drill = new THREE.Group();
+        drill.position.set(0, 0.52 * sc, -0.1 * sc);
+        drill.rotation.x = Math.PI * 0.5;
+        mkCone(0.18 * sc, 0.68 * sc, 6, 0xffb444, 0.94, drill);
+        const back = mkCyl(0.18 * sc, 0.14 * sc, 0.28 * sc, 6, col, 0.88, drill);
+        back.position.y = -0.36 * sc;
+        core.add(drill);
+        subs.push({ mesh: drill, kind: 'lunge', baseX: 0, baseY: 0.52 * sc, baseZ: -0.1 * sc, rad: 0, phase: 0, spin: 12, travel: 1.42 * sc });
+      } else {
+        // ป้อมหุ่นกลซ่อมบำรุง: Floating clockwork hex-gear halo + 3 orbiting repair drone cores
+        mkTorus(0.9 * sc, 0.04 * sc, 0x58e2c4, 0.85, 0.12 * sc, ring, Math.PI * 2, 6);
+        mkTorus(0.62 * sc, 0.028 * sc, 0xffb444, 0.78, 0.85 * sc, ring, Math.PI * 2, 6);
+        for (let i = 0; i < 3; i++) {
+          const ang = (i / 3) * Math.PI * 2;
+          const bot = new THREE.Group();
+          bot.position.set(Math.sin(ang) * 0.72 * sc, 0.62 * sc, Math.cos(ang) * 0.72 * sc);
+          mkOct(0.15 * sc, 0x58e2c4, 0.94, bot);
+          const haloB = mkTorus(0.22 * sc, 0.024 * sc, 0xffb444, 0.86, 0, bot, Math.PI * 2, 8);
+          haloB.rotation.x = Math.PI * 0.5;
+          core.add(bot);
+          subs.push({ mesh: bot, kind: 'orbit', baseX: 0, baseY: 0.62 * sc, baseZ: 0, rad: 0.76 * sc, phase: ang, spin: 4.5, travel: 0.28 * sc });
+        }
+      }
+    } else if (ln === 6) {
+      const col = c || 0xd44030;
+      if (slot === 's1') {
+        // สะบั้นปฐพี: Towering molten-gold fissure crest blade tearing through ground + magma shards
+        mkBox(0.16 * sc, 0.06 * sc, 1.85 * sc, 0xffb848, 0.88, ring);
+        const crest = mkBlade(0.42 * sc, 1.35 * sc, 0xffb848, 0.9, core);
+        crest.position.set(0, 0.08 * sc, 0.25 * sc);
+        subs.push({ mesh: crest, kind: 'erupt', baseX: 0, baseY: 0.08 * sc, baseZ: 0.25 * sc, rad: 0, phase: 0, spin: 0, travel: 0.52 * sc });
+        for (let i = 0; i < 4; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          const pz = (i < 2 ? -0.1 : 0.45) * sc;
+          const shard = mkCone(0.14 * sc, 0.72 * sc, 4, i < 2 ? col : 0xffb848, 0.88, core);
+          shard.position.set(side * 0.28 * sc, 0.05 * sc, pz);
+          shard.rotation.z = -side * 0.28;
+          subs.push({ mesh: shard, kind: 'erupt', baseX: shard.position.x, baseY: 0.05 * sc, baseZ: pz, rad: 0, phase: i * 0.14, spin: 0, travel: 0.4 * sc });
+        }
+      } else {
+        // พายุควงดาบมังกร: Dual sweeping crimson-gold dragon-fang greatsword arcs spinning upward
+        mkTorus(1.12 * sc, 0.05 * sc, col, 0.82, 0.12 * sc, ring);
+        for (let i = 0; i < 2; i++) {
+          const ang = i * Math.PI;
+          const sw = new THREE.Group();
+          sw.position.set(Math.sin(ang) * 0.76 * sc, 0.34 * sc, Math.cos(ang) * 0.76 * sc);
+          sw.rotation.set(0, ang, Math.PI * 0.36);
+          mkBlade(0.24 * sc, 1.32 * sc, i === 0 ? 0xffb848 : col, 0.92, sw);
+          const star = mkStar(0.18 * sc, 0xfff3b0, 0.9, sw);
+          star.position.y = 0.52 * sc;
+          core.add(sw);
+          subs.push({ mesh: sw, kind: 'orbit', baseX: 0, baseY: 0.34 * sc, baseZ: 0, rad: 0.84 * sc, phase: ang, spin: 8.5, travel: 0.62 * sc });
+        }
+      }
+    } else if (ln === 7) {
+      const col = c || 0x40b8e8;
+      if (slot === 's1') {
+        // ทวนเจ็ดดารา: 7-star cyan constellation arc firing 7 sharp lance tips forward
+        mkTorus(0.54 * sc, 0.025 * sc, 0xa8f0ff, 0.76, 0.54 * sc, ring, Math.PI * 1.15);
+        for (let i = 0; i < 7; i++) {
+          const u = (i - 3) / 3;
+          const ox = u * 0.52 * sc;
+          const oy = (0.62 - Math.abs(u) * 0.22) * sc;
+          const oz = (-Math.abs(u) * 0.28) * sc;
+          const sp = new THREE.Group();
+          sp.position.set(ox, oy, oz);
+          sp.rotation.x = Math.PI * 0.5;
+          mkDiamond(0.085 * sc, 0.68 * sc, i === 3 ? 0xffffff : i % 2 === 0 ? col : 0xa8f0ff, 0.92, sp);
+          const st = mkStar(0.11 * sc, 0xe8fbff, 0.9, sp);
+          st.position.y = -0.25 * sc;
+          core.add(sp);
+          subs.push({ mesh: sp, kind: 'lunge', baseX: ox, baseY: oy, baseZ: oz, rad: 0, phase: Math.abs(u) * 0.22, spin: 0, travel: 1.5 * sc });
+        }
+      } else {
+        // ค่ายทวนแปดทิศ: 8 azure spirit spears bursting upright in a symmetrical phalanx ring
+        mkTorus(1.06 * sc, 0.04 * sc, col, 0.84, 0.08 * sc, ring, Math.PI * 2, 8);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const r = 0.88 * sc;
+          const sp = new THREE.Group();
+          sp.position.set(Math.sin(ang) * r, 0.1 * sc, Math.cos(ang) * r);
+          sp.rotation.set(Math.cos(ang) * 0.16, ang, -Math.sin(ang) * 0.16);
+          mkCyl(0.02 * sc, 0.028 * sc, 1.05 * sc, 5, 0xa8f0ff, 0.82, sp);
+          const head = mkDiamond(0.13 * sc, 0.42 * sc, i % 2 === 0 ? col : 0xffffff, 0.94, sp);
+          head.position.y = 0.58 * sc;
+          core.add(sp);
+          subs.push({ mesh: sp, kind: 'erupt', baseX: sp.position.x, baseY: 0.1 * sc, baseZ: sp.position.z, rad: r, phase: i * 0.1, spin: 0, travel: 0.48 * sc });
+        }
+      }
+    } else if (ln === 8) {
+      const col = c || 0x4ad0ff;
+      if (slot === 's1') {
+        // ยิงรัวเจาะเกราะ: Staggered twin muzzle rings + 4 high-speed brass rail streaks
+        for (let i = 0; i < 2; i++) {
+          const mz = mkTorus((0.28 + i * 0.14) * sc, 0.028 * sc, i === 0 ? 0xffe066 : col, 0.88, 0.52 * sc, ring);
+          mz.rotation.set(0, 0, 0);
+          mz.position.z = (0.1 + i * 0.34) * sc;
+        }
+        for (let i = 0; i < 4; i++) {
+          const ox = ((i % 2 === 0 ? -1 : 1) * (0.14 + (i > 1 ? 0.08 : 0))) * sc;
+          const oy = (0.48 + (i > 1 ? 0.12 : -0.04)) * sc;
+          const tracer = mkCyl(0.022 * sc, 0.045 * sc, 0.85 * sc, 5, i % 2 === 0 ? 0xffe066 : col, 0.92, core);
+          tracer.position.set(ox, oy, -0.15 * sc);
+          tracer.rotation.x = Math.PI * 0.5;
+          subs.push({ mesh: tracer, kind: 'lunge', baseX: ox, baseY: oy, baseZ: -0.15 * sc, rad: 0, phase: i * 0.18, spin: 0, travel: 1.7 * sc });
+        }
+      } else {
+        // ห่ากระสุนพิฆาต: Overhead crescent barrage fan dropping 6 glowing shells downward
+        mkTorus(0.98 * sc, 0.036 * sc, 0xffe066, 0.84, 0.08 * sc, ring);
+        for (let i = 0; i < 6; i++) {
+          const u = (i - 2.5) / 2.5;
+          const px = u * 0.82 * sc;
+          const pz = -Math.abs(u) * 0.32 * sc;
+          const sh = new THREE.Group();
+          sh.position.set(px, 1.9 * sc, pz);
+          sh.rotation.x = Math.PI;
+          mkCone(0.085 * sc, 0.48 * sc, 6, i % 2 === 0 ? col : 0xffe066, 0.94, sh);
+          core.add(sh);
+          subs.push({ mesh: sh, kind: 'drop', baseX: px, baseY: 1.9 * sc, baseZ: pz, rad: 0, phase: i * 0.14, spin: 0, travel: 1.56 * sc });
+        }
+      }
+    } else if (ln === 9) {
+      const col = c || 0xd8a8ff;
+      if (slot === 's1') {
+        // ยันต์ผนึกวิญญาณ: 4 golden-violet talisman plates orbiting & snapping inward
+        mkTorus(0.84 * sc, 0.032 * sc, 0xffe07d, 0.82, 0.1 * sc, ring, Math.PI * 2, 8);
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2;
+          const tl = new THREE.Group();
+          tl.position.set(Math.sin(ang) * 0.92 * sc, 0.56 * sc, Math.cos(ang) * 0.92 * sc);
+          tl.rotation.y = ang;
+          mkBox(0.24 * sc, 0.46 * sc, 0.03 * sc, i % 2 === 0 ? 0xffe07d : col, 0.9, tl);
+          const rune = mkStar(0.13 * sc, 0xffffff, 0.9, tl);
+          rune.position.z = 0.03 * sc;
+          core.add(tl);
+          subs.push({ mesh: tl, kind: 'snapIn', baseX: 0, baseY: 0.56 * sc, baseZ: 0, rad: 0.96 * sc, phase: ang, spin: 2.2, travel: 0.68 * sc });
+        }
+      } else {
+        // มณฑลระฆังแปดทิศ: Translucent golden Daoist bell descending softly with octagonal rune ring
+        mkTorus(1.06 * sc, 0.044 * sc, 0xffe07d, 0.86, 0.08 * sc, ring, Math.PI * 2, 8);
+        mkTorus(0.76 * sc, 0.03 * sc, col, 0.76, 0.14 * sc, ring, Math.PI * 2, 8);
+        const bell = new THREE.Group();
+        bell.position.set(0, 1.85 * sc, 0);
+        mkCyl(0.32 * sc, 0.62 * sc, 0.96 * sc, 8, 0xffe07d, 0.54, bell);
+        const crown = mkTorus(0.62 * sc, 0.04 * sc, col, 0.9, -0.44 * sc, bell, Math.PI * 2, 8);
+        crown.rotation.x = Math.PI * 0.5;
+        const finial = mkOct(0.18 * sc, 0xfff3b0, 0.92, bell);
+        finial.position.y = 0.56 * sc;
+        core.add(bell);
+        subs.push({ mesh: bell, kind: 'drop', baseX: 0, baseY: 1.85 * sc, baseZ: 0, rad: 0, phase: 0, spin: 2.2, travel: 1.24 * sc });
+      }
+    } else if (ln === 10) {
+      const col = c || 0xff9838;
+      if (slot === 's1') {
+        // หมัดปราณทลายหิน: Giant sculpted golden dragon-fist gauntlet lunging forward
+        const sr = mkTorus(0.48 * sc, 0.04 * sc, 0xffe07d, 0.88, 0.5 * sc, ring);
+        sr.rotation.set(0, 0, 0);
+        const fist = new THREE.Group();
+        fist.position.set(0, 0.5 * sc, -0.1 * sc);
+        mkBox(0.38 * sc, 0.34 * sc, 0.44 * sc, col, 0.88, fist);
+        const knk = mkBox(0.4 * sc, 0.16 * sc, 0.14 * sc, 0xffe07d, 0.95, fist);
+        knk.position.set(0, 0.08 * sc, 0.22 * sc);
+        const wrist = mkTorus(0.24 * sc, 0.04 * sc, 0xfff3b0, 0.86, 0, fist);
+        wrist.position.z = -0.22 * sc;
+        core.add(fist);
+        subs.push({ mesh: fist, kind: 'lunge', baseX: 0, baseY: 0.5 * sc, baseZ: -0.1 * sc, rad: 0, phase: 0, spin: 0, travel: 1.38 * sc });
+      } else {
+        // พายุหมัดพยัคฆ์คำราม: 6 staggered tiger-amber fist shock-cones hammering around target
+        mkTorus(0.98 * sc, 0.042 * sc, 0xffe07d, 0.85, 0.1 * sc, ring);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const r = 0.72 * sc;
+          const grp = new THREE.Group();
+          grp.position.set(Math.sin(ang) * r, 0.5 * sc, Math.cos(ang) * r);
+          grp.rotation.y = ang;
+          const cone = mkCone(0.22 * sc, 0.68 * sc, 5, i % 2 === 0 ? col : 0xffe07d, 0.86, grp);
+          cone.rotation.x = -Math.PI * 0.5;
+          core.add(grp);
+          subs.push({ mesh: grp, kind: 'snapIn', baseX: 0, baseY: 0.5 * sc, baseZ: 0, rad: r, phase: ang, spin: 0, travel: 0.42 * sc });
+        }
+      }
+    } else if (ln === 11) {
+      const col = c || 0xb058ff;
+      if (slot === 's1') {
+        // มีดเงาปลิดชีพ: Twin intersecting violet-rose X-execution crescents
+        for (const tilt of [Math.PI * 0.25, -Math.PI * 0.25]) {
+          const xBlade = mkBlade(0.18 * sc, 1.48 * sc, tilt > 0 ? 0xff5ca8 : col, 0.92, core);
+          xBlade.position.set(0, 0.58 * sc, 0.18 * sc);
+          xBlade.rotation.z = tilt;
+          subs.push({ mesh: xBlade, kind: 'erupt', baseX: 0, baseY: 0.58 * sc, baseZ: 0.18 * sc, rad: 0, phase: tilt > 0 ? 0 : 0.15, spin: 0, travel: 0.12 * sc });
+        }
+        const pt = mkPetal(0.26 * sc, 0xff80c8, 0.88, core);
+        pt.position.set(0, 0.58 * sc, 0.22 * sc);
+        subs.push({ mesh: pt, kind: 'rise', baseX: 0, baseY: 0.58 * sc, baseZ: 0.22 * sc, rad: 0, phase: 0, spin: 7, travel: 0.65 * sc });
+      } else {
+        // พายุจันทร์เสี้ยวราตรี: Spinning violet eclipse moon ring + 5 dark-pink crescent blades slicing inward
+        mkTorus(0.94 * sc, 0.044 * sc, col, 0.86, 0.58 * sc, ring, Math.PI * 1.7);
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2;
+          const bl = mkBlade(0.14 * sc, 0.78 * sc, i % 2 === 0 ? 0xff5ca8 : col, 0.92, core);
+          bl.position.set(Math.sin(ang) * 0.98 * sc, 0.58 * sc, Math.cos(ang) * 0.98 * sc);
+          bl.rotation.set(Math.PI * 0.5, ang, 0.3);
+          subs.push({ mesh: bl, kind: 'snapIn', baseX: 0, baseY: 0.58 * sc, baseZ: 0, rad: 1.02 * sc, phase: ang, spin: 4.5, travel: 0.78 * sc });
+        }
+      }
+    } else if (ln === 12) {
+      const col = c || 0x22d86e;
+      if (slot === 's1') {
+        // หมัดยักษ์ปฐพี: Massive emerald crystal fist rising & slamming forward + jade debris
+        mkTorus(0.68 * sc, 0.046 * sc, 0xffdf6a, 0.86, 0.08 * sc, ring);
+        const fist = new THREE.Group();
+        fist.position.set(0, 0.56 * sc, -0.05 * sc);
+        mkBox(0.52 * sc, 0.44 * sc, 0.54 * sc, col, 0.88, fist);
+        const cr1 = mkOct(0.2 * sc, 0x7effaa, 0.94, fist);
+        cr1.position.set(-0.14 * sc, 0.14 * sc, 0.28 * sc);
+        const cr2 = mkOct(0.18 * sc, 0xffdf6a, 0.94, fist);
+        cr2.position.set(0.14 * sc, 0.12 * sc, 0.28 * sc);
+        core.add(fist);
+        subs.push({ mesh: fist, kind: 'lunge', baseX: 0, baseY: 0.56 * sc, baseZ: -0.05 * sc, rad: 0, phase: 0, spin: 0, travel: 1.42 * sc });
+      } else {
+        // กระโดดทุบแผ่นดินไหว: Triple concentric emerald tectonic rings + 6 jagged jade quake spikes
+        mkTorus(1.32 * sc, 0.056 * sc, col, 0.84, 0.05 * sc, ring);
+        mkTorus(0.92 * sc, 0.046 * sc, 0xffdf6a, 0.86, 0.09 * sc, ring);
+        mkTorus(0.54 * sc, 0.038 * sc, 0x7effaa, 0.9, 0.13 * sc, ring);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const r = 0.84 * sc;
+          const sp = mkCone(0.22 * sc, (i % 2 === 0 ? 1.05 : 0.78) * sc, 5, i % 2 === 0 ? col : 0x7effaa, 0.9, core);
+          sp.position.set(Math.sin(ang) * r, 0.04 * sc, Math.cos(ang) * r);
+          sp.rotation.set(Math.cos(ang) * 0.24, ang, -Math.sin(ang) * 0.24);
+          subs.push({ mesh: sp, kind: 'erupt', baseX: sp.position.x, baseY: 0.04 * sc, baseZ: sp.position.z, rad: r, phase: i * 0.12, spin: 0, travel: 0.46 * sc });
+        }
+      }
+    }
+
+    const spinRing =
+      !(
+        (slot === 's1' && (ln === 0 || ln === 2 || ln === 4 || ln === 5 || ln === 6 || ln === 7 || ln === 8 || ln === 10 || ln === 11)) ||
+        (slot === 's2' && ln === 11)
+      );
+    const finalizedSubs = subs.map((s) => ({
+      ...s,
+      bsx: s.mesh.scale.x,
+      bsy: s.mesh.scale.y,
+      bsz: s.mesh.scale.z,
+    }));
+
+    this.fx.push({
+      m: root,
+      t: dur,
+      l: dur,
+      disposeGroup: true,
+      skillSigFx: {
+        ln,
+        slot,
+        baseScale: sc,
+        spinRing,
+        core,
+        ring,
+        subs: finalizedSubs,
+      },
+    });
+  }
+
+  /**
+   * Cute bouncy star/heart/petal/bubble sparkle pop for skills, combos & buffs ("เท่ๆ น่ารัก").
    */
   public cuteStarPop(
     x: number,
@@ -4593,30 +5241,102 @@ export class FxSystem {
     z: number,
     c: number,
     scale = 1,
-    count = 6
+    count = 6,
+    style: 'star' | 'heart' | 'petal' | 'spark' | 'bubble' | 'note' = 'star'
   ): void {
     const sc = Math.max(0.65, Math.min(1.6, scale));
     const cap = Math.min(count, 10);
+    if (cap >= 5 && this.fx.length < this.maxFx + 10) {
+      const ringTint = style === 'heart' || style === 'petal' ? 0xffe4f4 : style === 'bubble' ? 0xd8ffea : 0xfff6d0;
+      this.softRing(x, y + 0.16 * sc, z, ringTint, 0.08 * sc, 1.55 * sc, 0.18, 0.62, -Math.PI * 0.5, rnd(0, Math.PI), 0.84);
+    }
+    const starGeo = this.getCuteStarGeo();
+    const heartGeo = this.getCuteHeartGeo();
+    const petalGeo = this.getCutePetalGeo();
     for (let i = 0; i < cap && this.ps.length < this.maxParticles; i++) {
       const ang = (i / Math.max(1, cap)) * Math.PI * 2 + rnd(-0.28, 0.28);
-      const spd = rnd(0.8, 2.0) * sc;
-      const sz = rnd(0.028, 0.048) * sc;
-      const isBubble = i % 2 === 1;
+      const spd = (style === 'petal' ? rnd(0.55, 1.4) : style === 'heart' ? rnd(0.45, 1.15) : rnd(0.85, 2.05)) * sc;
+      const sz = (style === 'bubble' ? rnd(0.036, 0.062) : rnd(0.045, 0.078)) * sc;
+      const isAlt = i % 2 === 1;
+      let geo: THREE.BufferGeometry;
+      let sx = sz;
+      let sy = sz;
+      let szz = sz;
+      let grav = 2.0;
+      let vy = rnd(1.4, 3.0) * sc;
+      let col = isAlt ? 0xfff8dc : c;
+      let spin = 7;
+
+      if (style === 'heart') {
+        geo = isAlt ? starGeo : heartGeo;
+        col = isAlt ? 0xffe6f4 : c;
+        sx = isAlt ? sz * 0.85 : sz * 1.12;
+        sy = isAlt ? sz * 0.85 : sz * 1.12;
+        szz = sz * 0.6;
+        grav = -0.6;
+        vy = rnd(1.25, 2.25) * sc;
+        spin = isAlt ? 9 : 4;
+      } else if (style === 'petal') {
+        geo = isAlt ? this.sphGeo : petalGeo;
+        col = isAlt ? 0xfff0fa : c;
+        sx = isAlt ? sz * 0.48 : sz * 1.05;
+        sy = isAlt ? sz * 0.48 : sz * 1.2;
+        szz = isAlt ? sz * 0.48 : sz * 0.6;
+        grav = 0.65;
+        vy = rnd(1.0, 2.1) * sc;
+        spin = isAlt ? 3 : 8;
+      } else if (style === 'spark') {
+        geo = isAlt ? this.octGeo : starGeo;
+        col = isAlt ? 0xfffbe0 : c;
+        sx = isAlt ? sz * 0.36 : sz * 1.05;
+        sy = isAlt ? sz * 0.92 : sz * 1.05;
+        szz = isAlt ? sz * 0.36 : sz * 0.6;
+        grav = 3.2;
+        vy = rnd(1.5, 3.2) * sc;
+        spin = 13;
+      } else if (style === 'bubble') {
+        geo = isAlt ? starGeo : this.sphGeo;
+        col = isAlt ? 0xfff49a : c;
+        sx = isAlt ? sz * 0.95 : sz * 1.05;
+        sy = sx;
+        szz = isAlt ? sz * 0.6 : sx;
+        grav = isAlt ? 1.8 : -0.8;
+        vy = rnd(1.3, 2.6) * sc;
+        spin = isAlt ? 10 : 3;
+      } else if (style === 'note') {
+        geo = isAlt ? this.sphGeo : starGeo;
+        col = isAlt ? 0xffe488 : c;
+        sx = isAlt ? sz * 0.56 : sz * 1.08;
+        sy = sx;
+        szz = sz * 0.6;
+        grav = 0.4;
+        vy = rnd(1.5, 2.7) * sc;
+        spin = 9;
+      } else {
+        geo = isAlt ? this.sphGeo : starGeo;
+        col = isAlt ? 0xfff8dc : c;
+        sx = isAlt ? sz * 0.52 : sz * 1.15;
+        sy = sx;
+        szz = isAlt ? sz * 0.52 : sz * 0.6;
+        grav = 1.9;
+        spin = isAlt ? 4 : 11;
+      }
+
       this.spawnParticle(
-        isBubble ? this.sphGeo : this.octGeo,
+        geo,
         x + Math.sin(ang) * 0.14 * sc,
-        y + rnd(0.18, 0.55) * sc,
+        y + rnd(0.18, 0.52) * sc,
         z + Math.cos(ang) * 0.14 * sc,
-        isBubble ? 0xfff8dc : c,
+        col,
         c,
-        sz,
-        isBubble ? sz : sz * 1.35,
-        sz,
+        sx,
+        sy,
+        szz,
         Math.sin(ang) * spd,
-        rnd(1.4, 3.1) * sc,
+        vy,
         Math.cos(ang) * spd,
-        rnd(0.28, 0.46),
-        { opacity: 0.92, grav: 2.2, drag: 3.4, spin: isBubble ? 4 : 11, floor: y + 0.02 }
+        style === 'petal' || style === 'heart' ? rnd(0.36, 0.56) : rnd(0.28, 0.46),
+        { opacity: 0.94, grav, drag: style === 'petal' ? 2.4 : 3.4, spin, floor: y + 0.02 }
       );
     }
   }
@@ -4707,37 +5427,37 @@ export class FxSystem {
     }
     if (kind === 'armorBreak') {
       this.wave(x, z, 0xffcc44, 0.72 * sc, y + 0.05);
-      this.cuteStarPop(x, y + 0.25, z, 0xffd24a, 0.95 * sc, 6);
+      this.cuteStarPop(x, y + 0.25, z, 0xffd24a, 0.95 * sc, 6, 'spark');
       return;
     }
     if (kind === 'vuln') {
       this.wave(x, z, 0xff62b8, 0.72 * sc, y + 0.05);
-      this.cuteStarPop(x, y + 0.35, z, 0xff78c8, 0.9 * sc, 5);
+      this.cuteStarPop(x, y + 0.35, z, 0xff78c8, 0.9 * sc, 5, 'heart');
       return;
     }
     if (kind === 'weaken') {
       this.wave(x, z, 0x9e8cff, 0.68 * sc, y + 0.05);
-      this.cuteStarPop(x, y + 0.28, z, 0xb8a8ff, 0.85 * sc, 5);
+      this.cuteStarPop(x, y + 0.28, z, 0xb8a8ff, 0.85 * sc, 5, 'petal');
       return;
     }
     if (kind === 'counter') {
       this.wave(x, z, 0x62f2ff, 0.82 * sc, y + 0.06);
       this.guardDeflectCross(x, y + 0.42, z, 0x64f4ff, rnd(0, Math.PI));
-      this.cuteStarPop(x, y + 0.38, z, 0xffe47a, 1.05 * sc, 6);
+      this.cuteStarPop(x, y + 0.38, z, 0xffe47a, 1.05 * sc, 6, 'spark');
       return;
     }
     if (kind === 'detonate') {
       this.wave(x, z, 0xff58a8, 1.05 * sc, y + 0.06);
       this.wave(x, z, 0xb866ff, 0.74 * sc, y + 0.09);
       this.flash(x, y + 0.42, z, 0xfff0fa, 0.88 * sc, 0.16);
-      this.cuteStarPop(x, y + 0.4, z, 0xff66ba, 1.25 * sc, 8);
+      this.cuteStarPop(x, y + 0.4, z, 0xff66ba, 1.25 * sc, 8, 'petal');
       return;
     }
     // 'hulkTransform': Giant cute emerald Hulk power-up burst!
     this.wave(x, z, 0x34e86a, 1.38 * sc, y + 0.05);
     this.wave(x, z, 0xffe066, 0.96 * sc, y + 0.08);
     this.skillBurst(x, y, z, 0x34e86a, 1.32 * sc, 0, true);
-    this.cuteStarPop(x, y + 0.45, z, 0x52ff88, 1.45 * sc, 10);
+    this.cuteStarPop(x, y + 0.45, z, 0x52ff88, 1.45 * sc, 10, 'bubble');
   }
 
   /**
@@ -6058,7 +6778,7 @@ export class FxSystem {
     this.fx = this.fx.filter((f) => {
       if (!Number.isFinite(f.t) || !Number.isFinite(f.l) || f.l <= 0) {
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.hitStar || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.hitStar || f.martialFx || f.eternalFx || f.bossUltFx || f.skillSigFx || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -6708,6 +7428,67 @@ export class FxSystem {
             mat.opacity = baseOp * envOp;
           }
         });
+      } else if (f.skillSigFx) {
+        const sf = f.skillSigFx;
+        const ease = 1 - Math.pow(1 - k, 3);
+        const fadeIn = Math.min(1, k / 0.14);
+        const fadeOut = k > 0.62 ? Math.pow(Math.max(0, 1 - (k - 0.62) / 0.38), 1.45) : 1;
+        const envOp = fadeIn * fadeOut;
+
+        if (sf.ring) {
+          if (sf.spinRing) {
+            sf.ring.rotation.y += (sf.slot === 's2' ? 2.4 : 1.5) * dt;
+            const rSc = 0.72 + ease * (sf.slot === 's2' ? 0.56 : 0.42);
+            sf.ring.scale.set(rSc, 1, rSc);
+          } else {
+            const rSc = 0.82 + ease * 0.28;
+            sf.ring.scale.set(rSc, rSc, 1);
+          }
+        }
+
+        for (let i = 0; i < sf.subs.length; i++) {
+          const s = sf.subs[i];
+          const localK = Math.min(1, Math.max(0, (k - s.phase * 0.08) / Math.max(0.25, 1 - s.phase * 0.08)));
+          const localEase = 1 - Math.pow(1 - localK, 3);
+          if (s.kind === 'lunge') {
+            s.mesh.position.z = s.baseZ + localEase * s.travel;
+            if (s.spin !== 0) s.mesh.rotation.y += s.spin * dt;
+          } else if (s.kind === 'drop') {
+            const dropEase = Math.pow(localK, 2.0);
+            s.mesh.position.y = s.baseY - dropEase * s.travel;
+            if (s.spin !== 0) s.mesh.rotation.y += s.spin * dt;
+          } else if (s.kind === 'rise') {
+            s.mesh.position.y = s.baseY + localEase * s.travel;
+            if (s.spin !== 0) s.mesh.rotation.y += s.spin * dt;
+          } else if (s.kind === 'erupt') {
+            const eruptK = Math.min(1, localK / 0.38);
+            const eruptEase = 1 - Math.pow(1 - eruptK, 3);
+            const scMul = 0.38 + eruptEase * 0.76;
+            s.mesh.position.y = s.baseY + eruptEase * s.travel;
+            s.mesh.scale.set(s.bsx * scMul, s.bsy * scMul, s.bsz * scMul);
+          } else if (s.kind === 'snapIn') {
+            const snapT = Math.min(1, localK / 0.58);
+            const snapEase = 1 - Math.pow(1 - snapT, 2.6);
+            const curR = Math.max(0.14, s.rad - snapEase * s.travel);
+            const ang = s.phase + k * (s.spin * 0.9);
+            s.mesh.position.set(Math.sin(ang) * curR, s.baseY, Math.cos(ang) * curR);
+            s.mesh.rotation.y = ang;
+          } else if (s.kind === 'orbit') {
+            const ang = s.phase + k * s.spin;
+            const curR = s.rad * (0.86 + localEase * 0.24);
+            s.mesh.position.set(Math.sin(ang) * curR, s.baseY + localEase * s.travel, Math.cos(ang) * curR);
+            s.mesh.rotation.y = ang + Math.PI * 0.35;
+          }
+        }
+
+        f.m.traverse((ch) => {
+          const mesh = ch as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            const mat = mesh.material as THREE.MeshBasicMaterial;
+            const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.85;
+            mat.opacity = baseOp * envOp;
+          }
+        });
       } else {
         const m = f.m as THREE.Mesh;
         const ease = 1 - Math.pow(1 - k, 4);
@@ -6723,7 +7504,7 @@ export class FxSystem {
       }
       if (f.t <= 0) {
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.summonedWeaponFx || f.m.children.length > 0) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.summonedWeaponFx || f.skillSigFx || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -6793,7 +7574,7 @@ export class FxSystem {
   public clear(): void {
     for (const f of this.fx) {
       this.scene.remove(f.m);
-      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.summonedWeaponFx || f.m.children.length > 0) {
+      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.summonedWeaponFx || f.skillSigFx || f.m.children.length > 0) {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;

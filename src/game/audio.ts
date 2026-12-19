@@ -353,6 +353,29 @@ export class AudioEngine {
     }
   }
 
+  /** Crisp fairy sparkle flourish (alternating delicate star-glints) */
+  private sparkleTrail(
+    baseFreq: number,
+    count: number,
+    stepSec: number,
+    vol: number,
+    startDelay = 0
+  ): void {
+    const ratios = [1, 1.25, 1.5, 1.875, 2.25, 2.5];
+    for (let i = 0; i < count; i++) {
+      const f = baseFreq * ratios[i % ratios.length];
+      this.bell(f, 0.1 + (i % 2) * 0.04, vol * (0.95 - i * 0.08), startDelay + i * stepSec, 0.26);
+    }
+  }
+
+  /** Cute bright harmonic chord pop (warm triangle + celesta sparkle) */
+  private cutePopChord(freqs: number[], durSec: number, vol: number, delaySec = 0): void {
+    for (let i = 0; i < freqs.length; i++) {
+      this.tone(freqs[i], durSec, i === 0 ? 'triangle' : 'sine', vol, 0, false, delaySec + i * 0.008, 0.004);
+      this.tone(freqs[i] * 2, durSec * 0.55, 'sine', vol * 0.22, 0, false, delaySec + i * 0.008 + 0.004, 0.004);
+    }
+  }
+
   private noise(
     d: number,
     filterType: BiquadFilterType,
@@ -422,157 +445,172 @@ export class AudioEngine {
         break;
       }
       case 'slash': {
-        // Light crisp swish + cute blade glint
+        // Cool crisp wind-blade swish + cute fairy blade glint *shing-ting!*
         const j = jitter();
-        this.noise(0.095, 'bandpass', 2600 * p(j), 1100 * p(j), 0.065 * gVol, 1.6);
-        this.bubble(780 * p(j), 360 * p(j), 0.065, 0.048 * gVol, 0, 'triangle');
-        this.bell(1568 * p(j), 0.075, 0.026 * gVol, 0.012, 0.15);
+        this.noise(0.105, 'bandpass', 3000 * p(j), 1150 * p(j), 0.072 * gVol, 1.7);
+        this.bubble(920 * p(j), 390 * p(j), 0.068, 0.052 * gVol, 0, 'triangle');
+        this.bell(1760 * p(j), 0.085, 0.032 * gVol, 0.014, 0.24);
+        this.bell(2349 * p(j), 0.075, 0.018 * gVol, 0.028, 0.14);
         break;
       }
       case 'heavy': {
-        // Bouncy chunky bonk-thump!
+        // Stylish chunky bouncy *bwoom-BONK!* + bright bronze glint
         const j = jitter();
-        this.bubble(210 * p(j), 58 * p(j), 0.16, 0.14 * gVol, 0, 'sine');
-        this.bubble(340 * p(j), 120 * p(j), 0.11, 0.08 * gVol, 0, 'triangle');
-        this.noise(0.13, 'lowpass', 1100 * p(j), 220, 0.075 * gVol, 0.9);
+        this.bubble(230 * p(j), 54 * p(j), 0.18, 0.15 * gVol, 0, 'sine');
+        this.bubble(380 * p(j), 125 * p(j), 0.12, 0.088 * gVol, 0, 'triangle');
+        this.noise(0.14, 'lowpass', 1250 * p(j), 210, 0.082 * gVol, 0.9);
+        this.bell(587 * p(j), 0.14, 0.034 * gVol, 0.018, 0.3);
         break;
       }
       case 'laser': {
-        // Cute arcade pew-twinkle!
+        // Stylish retro-cute arcade *pew-zing!* with twin star sparkle
         const j = jitter();
-        this.bubble(1520 * p(j), 480 * p(j), 0.095, 0.065 * gVol);
-        this.bubble(1080 * p(j), 390 * p(j), 0.085, 0.04 * gVol, 0.008, 'triangle');
-        this.bell(2093 * p(j), 0.08, 0.028 * gVol, 0.015, 0.12);
+        this.bubble(1680 * p(j), 460 * p(j), 0.1, 0.068 * gVol);
+        this.bubble(1140 * p(j), 380 * p(j), 0.09, 0.044 * gVol, 0.008, 'triangle');
+        this.sparkleTrail(1175 * p(j), 2, 0.02, 0.028 * gVol, 0.016);
         break;
       }
       case 'bow': {
-        // Playful plucked string twang + crisp arrow zip
+        // Snappy harp-string twang + whistling star-arrow zip + tiny twinkle
         const j = jitter();
-        this.bubble(480 * p(j), 290 * p(j), 0.075, 0.07 * gVol, 0, 'triangle');
-        this.bubble(720 * p(j), 1040 * p(j), 0.045, 0.032 * gVol, 0.01);
-        this.noise(0.075, 'bandpass', 3200 * p(j), 1600 * p(j), 0.05 * gVol, 2.2, 0.01);
+        this.bubble(520 * p(j), 285 * p(j), 0.08, 0.074 * gVol, 0, 'triangle');
+        this.bubble(760 * p(j), 1180 * p(j), 0.048, 0.036 * gVol, 0.01);
+        this.noise(0.085, 'bandpass', 3400 * p(j), 1550 * p(j), 0.052 * gVol, 2.3, 0.01);
+        this.bell(1976 * p(j), 0.08, 0.022 * gVol, 0.024, 0.2);
         break;
       }
       case 'spell': {
-        // Fairy stardust sparkle shimmer
+        // Dreamy fairy stardust swirl + twinkling celesta cascade
         const j = jitter();
-        this.noise(0.12, 'bandpass', 1800 * p(j), 3800 * p(j), 0.04 * gVol, 2.2);
-        this.chimeSeq([659 * p(j), 988 * p(j), 1319 * p(j)], 0.028, 0.15, 0.048 * gVol, 0, 0.25);
+        this.noise(0.14, 'bandpass', 1800 * p(j), 4300 * p(j), 0.045 * gVol, 2.3);
+        this.chimeSeq([659 * p(j), 988 * p(j), 1319 * p(j), 1760 * p(j)], 0.026, 0.16, 0.048 * gVol, 0, 0.28);
         break;
       }
       case 'heal': {
-        // Warm soothing lotus chimes
+        // Warm soothing lotus wind-bell chord + gentle sparkle bloom
         const j = jitter();
-        this.chimeSeq([587 * p(j), 880 * p(j), 1175 * p(j), 1568 * p(j)], 0.045, 0.25, 0.055 * gVol, 0, 0.3);
+        this.heavenlyPad([587 * p(j), 880 * p(j)], 0.34, 0.018 * gVol, 0.01);
+        this.chimeSeq([587 * p(j), 880 * p(j), 1175 * p(j), 1568 * p(j)], 0.042, 0.27, 0.058 * gVol, 0, 0.32);
         break;
       }
       case 'shield': {
-        // Cute jade bell clink-boing
+        // Cute radiant jade bell *clink-boing!*
         const j = jitter();
-        this.bubble(460 * p(j), 620 * p(j), 0.085, 0.075 * gVol, 0, 'triangle');
-        this.bell(1175 * p(j), 0.16, 0.052 * gVol, 0.005, 0.25);
+        this.bubble(480 * p(j), 680 * p(j), 0.09, 0.078 * gVol, 0, 'triangle');
+        this.immortalBell(1175 * p(j), 0.2, 0.05 * gVol, 0.006);
+        this.bell(1760 * p(j), 0.12, 0.028 * gVol, 0.028, 0.2);
         break;
       }
       case 'guard_cast': {
-        // Shimmering jade bubble barrier
+        // Shimmering crystal dome barrier pop
         const j = jitter();
-        this.noise(0.12, 'bandpass', 1200 * p(j), 3400 * p(j), 0.042 * gVol, 2.0);
-        this.chimeSeq([523 * p(j), 784 * p(j), 1047 * p(j), 1568 * p(j)], 0.03, 0.18, 0.05 * gVol, 0, 0.28);
+        this.noise(0.14, 'bandpass', 1200 * p(j), 3600 * p(j), 0.046 * gVol, 2.0);
+        this.cutePopChord([523 * p(j), 784 * p(j), 1047 * p(j)], 0.22, 0.046 * gVol, 0.01);
+        this.chimeSeq([784 * p(j), 1047 * p(j), 1568 * p(j), 2093 * p(j)], 0.028, 0.18, 0.044 * gVol, 0.02, 0.28);
         break;
       }
       case 'guard_break': {
-        // Cute crystalline tinkle-pop shatter (gentle, not harsh)
+        // Cute crystalline tinkle-pop shatter (bright, playful, never harsh)
         const j = jitter();
-        this.bubble(340 * p(j), 115 * p(j), 0.15, 0.075 * gVol, 0, 'triangle');
-        this.bubble(1568 * p(j), 720 * p(j), 0.11, 0.055 * gVol);
-        this.bell(1175 * p(j), 0.13, 0.045 * gVol, 0.03, 0.22);
-        this.noise(0.16, 'highpass', 3200 * p(j), 1200, 0.065 * gVol, 1.4);
+        this.bubble(340 * p(j), 110 * p(j), 0.16, 0.078 * gVol, 0, 'triangle');
+        this.bubble(1680 * p(j), 680 * p(j), 0.12, 0.058 * gVol);
+        this.sparkleTrail(1047 * p(j), 3, 0.024, 0.036 * gVol, 0.022);
+        this.noise(0.17, 'highpass', 3400 * p(j), 1200, 0.068 * gVol, 1.4);
         break;
       }
       case 'skill_cast': {
         // Heroic yet bright xianxia spirit sparkle surge
         const j = jitter();
-        this.noise(0.18, 'bandpass', 1100 * p(j), 4000 * p(j), 0.055 * gVol, 1.7);
-        this.bubble(440 * p(j), 880 * p(j), 0.14, 0.065 * gVol, 0, 'triangle');
-        this.chimeSeq([587 * p(j), 880 * p(j), 1175 * p(j), 1568 * p(j)], 0.035, 0.2, 0.055 * gVol, 0.015, 0.3);
+        this.noise(0.2, 'bandpass', 1100 * p(j), 4400 * p(j), 0.058 * gVol, 1.8);
+        this.bubble(440 * p(j), 988 * p(j), 0.15, 0.068 * gVol, 0, 'triangle');
+        this.chimeSeq([587 * p(j), 880 * p(j), 1175 * p(j), 1568 * p(j), 1976 * p(j)], 0.032, 0.22, 0.054 * gVol, 0.015, 0.32);
         break;
       }
       case 'charge_tick': {
-        // Tiny rising crystal pip
-        this.bubble(523 * basePitch, 680 * basePitch, 0.1, 0.045 * gVol);
-        this.bell(1047 * basePitch, 0.11, 0.028 * gVol, 0.01, 0.22);
+        // Tiny rising crystal pip with soft fairy shimmer
+        this.bubble(523 * basePitch, 720 * basePitch, 0.1, 0.048 * gVol);
+        this.bell(1047 * basePitch, 0.12, 0.03 * gVol, 0.01, 0.25);
         break;
       }
       case 'charge_ready': {
-        // Bright cheerful ta-da sparkle!
-        this.noise(0.14, 'bandpass', 1400, 3800, 0.05 * gVol, 1.6);
-        this.chimeSeq([587 * basePitch, 880 * basePitch, 1175 * basePitch, 1760 * basePitch], 0.032, 0.22, 0.07 * gVol, 0, 0.32);
+        // Dazzling cheerful ta-da star sparkle!
+        this.noise(0.16, 'bandpass', 1500, 4400, 0.052 * gVol, 1.7);
+        this.cutePopChord([587 * basePitch, 880 * basePitch, 1175 * basePitch], 0.26, 0.042 * gVol, 0.035);
+        this.chimeSeq([587 * basePitch, 880 * basePitch, 1175 * basePitch, 1760 * basePitch, 2349 * basePitch], 0.028, 0.24, 0.068 * gVol, 0, 0.34);
         break;
       }
       case 'hit': {
-        // Crisp cute rounded pop-bonk
+        // Crisp juicy cute rounded *pop-bonk!* with tiny glint
         const j = jitter();
-        this.bubble(250 * p(j), 96 * p(j), 0.065, 0.08 * gVol);
-        this.bubble(440 * p(j), 180 * p(j), 0.04, 0.04 * gVol, 0, 'triangle');
-        this.noise(0.05, 'lowpass', 1500 * p(j), 360, 0.048 * gVol, 0.9);
+        this.bubble(275 * p(j), 92 * p(j), 0.068, 0.086 * gVol);
+        this.bubble(480 * p(j), 190 * p(j), 0.042, 0.046 * gVol, 0, 'triangle');
+        this.bell(1397 * p(j), 0.055, 0.016 * gVol, 0.006, 0.16);
+        this.noise(0.052, 'lowpass', 1650 * p(j), 360, 0.05 * gVol, 0.9);
         break;
       }
       case 'crit': {
-        // Snappy pow-sparkle!
+        // Super satisfying *POW-SHING-DING!* star burst
         const j = jitter();
-        this.bubble(320 * p(j), 92 * p(j), 0.1, 0.095 * gVol, 0, 'triangle');
-        this.bell(1319 * p(j), 0.12, 0.06 * gVol, 0, 0.35);
-        this.bell(1976 * p(j), 0.14, 0.045 * gVol, 0.025, 0.2);
-        this.noise(0.09, 'bandpass', 2600 * p(j), 900, 0.06 * gVol, 1.2);
+        this.bubble(340 * p(j), 84 * p(j), 0.11, 0.105 * gVol, 0, 'triangle');
+        this.noise(0.1, 'bandpass', 2800 * p(j), 920, 0.068 * gVol, 1.3);
+        this.immortalBell(1319 * p(j), 0.18, 0.062 * gVol, 0.004);
+        this.sparkleTrail(1319 * p(j), 3, 0.022, 0.042 * gVol, 0.018);
         break;
       }
       case 'kill': {
-        // Cheerful poof-ding!
+        // Cheerful chibi *poof-tada!* bounce + sparkle pop
         const j = jitter();
-        this.bubble(523 * p(j), 1047 * p(j), 0.085, 0.07 * gVol);
-        this.chimeSeq([784 * p(j), 1175 * p(j), 1568 * p(j)], 0.032, 0.14, 0.06 * gVol, 0.025, 0.28);
+        this.bubble(494 * p(j), 1047 * p(j), 0.09, 0.075 * gVol);
+        this.bubble(740 * p(j), 1319 * p(j), 0.075, 0.042 * gVol, 0.032, 'triangle');
+        this.chimeSeq([784 * p(j), 1047 * p(j), 1319 * p(j), 1568 * p(j)], 0.028, 0.16, 0.058 * gVol, 0.022, 0.3);
         break;
       }
       case 'boss_atk': {
-        // Deep cozy-dramatic boom-thud (rounded, zero harsh buzz)
+        // Deep cozy-dramatic boom-thud + low rumble chime
         const j = jitter();
-        this.bubble(135 * p(j), 38 * p(j), 0.26, 0.14 * gVol);
-        this.bubble(185 * p(j), 54 * p(j), 0.2, 0.09 * gVol, 0, 'triangle');
-        this.noise(0.2, 'lowpass', 880, 150, 0.095 * gVol, 0.85);
+        this.bubble(142 * p(j), 36 * p(j), 0.28, 0.145 * gVol);
+        this.bubble(196 * p(j), 52 * p(j), 0.22, 0.096 * gVol, 0, 'triangle');
+        this.noise(0.22, 'lowpass', 960, 140, 0.1 * gVol, 0.85);
+        this.bell(330 * p(j), 0.18, 0.028 * gVol, 0.02, 0.2);
         break;
       }
       case 'boss_ult_charge': {
-        this.bubble(190, 520, 0.38, 0.085 * gVol, 0, 'triangle');
-        this.bubble(380, 780, 0.34, 0.065 * gVol, 0.04);
-        this.noise(0.32, 'bandpass', 520, 2200, 0.065 * gVol, 1.8);
+        this.bubble(185, 560, 0.4, 0.09 * gVol, 0, 'triangle');
+        this.bubble(370, 880, 0.36, 0.07 * gVol, 0.04);
+        this.noise(0.34, 'bandpass', 520, 2500, 0.068 * gVol, 1.9);
+        this.sparkleTrail(659, 3, 0.08, 0.024 * gVol, 0.12);
         break;
       }
       case 'boss_ult': {
         const j = jitter();
-        this.bubble(145 * p(j), 30 * p(j), 0.44, 0.17 * gVol);
-        this.bubble(210 * p(j), 48 * p(j), 0.36, 0.12 * gVol, 0, 'triangle');
-        this.bell(880 * p(j), 0.24, 0.065 * gVol, 0.015, 0.25);
-        this.noise(0.38, 'lowpass', 1650, 120, 0.13 * gVol, 0.9);
+        this.bubble(152 * p(j), 28 * p(j), 0.46, 0.175 * gVol);
+        this.bubble(220 * p(j), 46 * p(j), 0.38, 0.125 * gVol, 0, 'triangle');
+        this.immortalBell(784 * p(j), 0.3, 0.066 * gVol, 0.014);
+        this.bell(1175 * p(j), 0.24, 0.046 * gVol, 0.04, 0.26);
+        this.noise(0.4, 'lowpass', 1800, 120, 0.135 * gVol, 0.9);
         break;
       }
       case 'boss_kill': {
-        // Warm temple gong + triumphant sparkling music-box cascade
-        this.bubble(130, 82, 0.55, 0.14 * gVol, 0, 'triangle');
-        this.noise(0.32, 'lowpass', 1400, 240, 0.09 * gVol, 0.75);
-        this.chimeSeq([523, 659, 784, 1047, 1319, 1568], 0.065, 0.32, 0.095 * gVol, 0.03, 0.35);
+        // Grand temple jade gong + triumphant music-box fireworks!
+        this.immortalBell(196, 0.65, 0.11 * gVol, 0);
+        this.heavenlyPad([523, 659, 784, 1047], 0.72, 0.032 * gVol, 0.03);
+        this.noise(0.32, 'lowpass', 1500, 240, 0.09 * gVol, 0.75);
+        this.chimeSeq([523, 659, 784, 1047, 1319, 1568, 2093], 0.056, 0.34, 0.095 * gVol, 0.028, 0.36);
         break;
       }
       case 'hurt': {
-        // Soft cartoon oops-pip (rounded, cute)
+        // Soft cartoon *boop-oops!* pip
         const j = jitter();
-        this.bubble(340 * p(j), 175 * p(j), 0.09, 0.065 * gVol, 0, 'triangle');
-        this.noise(0.055, 'lowpass', 820, 260, 0.038 * gVol, 1.0);
+        this.bubble(360 * p(j), 170 * p(j), 0.09, 0.068 * gVol, 0, 'triangle');
+        this.bubble(260 * p(j), 140 * p(j), 0.075, 0.038 * gVol, 0.025);
+        this.noise(0.055, 'lowpass', 840, 260, 0.038 * gVol, 1.0);
         break;
       }
       case 'ko': {
-        // Cute sleepy descending bloop-bloop
-        this.bubble(440, 240, 0.15, 0.085 * gVol);
-        this.bubble(310, 148, 0.22, 0.085 * gVol, 0.11);
+        // Cute sleepy descending *bloop-bloop-ding*
+        this.bubble(460, 230, 0.16, 0.088 * gVol);
+        this.bubble(320, 145, 0.24, 0.088 * gVol, 0.11);
+        this.bell(587, 0.18, 0.028 * gVol, 0.16, 0.22);
         break;
       }
       case 'jump': {
@@ -719,147 +757,156 @@ export class AudioEngine {
         break;
       }
       case 'sk_sword': {
-        // Cute wind-sword celesta trill + airy blade zip
+        // Heroic wind-sword *shing!* + soaring 5-note celesta flourish
         const j = jitter();
-        this.noise(0.14, 'bandpass', 2400 * p(j), 4800 * p(j), 0.048 * gVol, 2.1);
-        this.bubble(740 * p(j), 1480 * p(j), 0.08, 0.048 * gVol, 0, 'triangle');
-        this.chimeSeq([1047 * p(j), 1319 * p(j), 1568 * p(j), 2093 * p(j)], 0.024, 0.15, 0.052 * gVol, 0.01, 0.3);
+        this.noise(0.15, 'bandpass', 2600 * p(j), 5200 * p(j), 0.052 * gVol, 2.2);
+        this.bubble(760 * p(j), 1620 * p(j), 0.088, 0.054 * gVol, 0, 'triangle');
+        this.chimeSeq([1047 * p(j), 1319 * p(j), 1568 * p(j), 1976 * p(j), 2349 * p(j)], 0.022, 0.17, 0.052 * gVol, 0.01, 0.32);
         break;
       }
       case 'sk_shield': {
-        // Bouncy jade dome chime + warm temple guardian bell
+        // Radiant golden guardian dome *boing!* + resonant jade temple bell chord
         const j = jitter();
-        this.bubble(320 * p(j), 640 * p(j), 0.11, 0.085 * gVol, 0, 'triangle');
-        this.immortalBell(523 * p(j), 0.28, 0.068 * gVol, 0.01);
-        this.bell(1047 * p(j), 0.2, 0.045 * gVol, 0.04, 0.25);
+        this.bubble(300 * p(j), 680 * p(j), 0.12, 0.088 * gVol, 0, 'triangle');
+        this.immortalBell(523 * p(j), 0.32, 0.072 * gVol, 0.008);
+        this.cutePopChord([523 * p(j), 784 * p(j), 1047 * p(j)], 0.26, 0.044 * gVol, 0.026);
         break;
       }
       case 'sk_magic': {
-        // Fairy stardust swirl + twinkling music-box cascade
+        // Glittering stardust swirl + ascending fairy harp cascade
         const j = jitter();
-        this.noise(0.18, 'bandpass', 1500 * p(j), 4200 * p(j), 0.042 * gVol, 2.2);
-        this.chimeSeq([659 * p(j), 880 * p(j), 1175 * p(j), 1480 * p(j), 1976 * p(j)], 0.028, 0.18, 0.048 * gVol, 0, 0.32);
+        this.noise(0.2, 'bandpass', 1500 * p(j), 4600 * p(j), 0.046 * gVol, 2.3);
+        this.heavenlyPad([659 * p(j), 988 * p(j)], 0.32, 0.018 * gVol, 0.01);
+        this.chimeSeq([659 * p(j), 880 * p(j), 1175 * p(j), 1480 * p(j), 1976 * p(j)], 0.026, 0.2, 0.05 * gVol, 0, 0.34);
         break;
       }
       case 'sk_alchemy': {
-        // Cute potion cauldron bloop-bloop + lotus wind-bell sparkle
+        // Cute bubbling cauldron *bloop-bloop-pop!* + healing lotus chime
         const j = jitter();
-        this.bubble(360 * p(j), 780 * p(j), 0.08, 0.062 * gVol, 0);
-        this.bubble(520 * p(j), 1080 * p(j), 0.075, 0.054 * gVol, 0.045);
-        this.chimeSeq([784 * p(j), 1175 * p(j), 1568 * p(j)], 0.036, 0.22, 0.05 * gVol, 0.06, 0.28);
+        this.bubble(340 * p(j), 760 * p(j), 0.082, 0.066 * gVol, 0);
+        this.bubble(510 * p(j), 1080 * p(j), 0.076, 0.058 * gVol, 0.042);
+        this.bubble(680 * p(j), 1320 * p(j), 0.065, 0.042 * gVol, 0.08);
+        this.chimeSeq([784 * p(j), 1175 * p(j), 1568 * p(j), 1976 * p(j)], 0.032, 0.24, 0.05 * gVol, 0.06, 0.3);
         break;
       }
       case 'sk_bow': {
-        // Playful harp-string twang + triple fluttering star-arrow zips
+        // Crisp harp twang + triple fluttering star-arrow whistle!
         const j = jitter();
-        this.bubble(560 * p(j), 310 * p(j), 0.08, 0.072 * gVol, 0, 'triangle');
-        this.noise(0.11, 'bandpass', 3400 * p(j), 1700 * p(j), 0.048 * gVol, 2.2, 0.01);
-        this.bell(1397 * p(j), 0.1, 0.042 * gVol, 0.02, 0.2);
-        this.bell(1760 * p(j), 0.11, 0.038 * gVol, 0.055, 0.2);
+        this.bubble(580 * p(j), 305 * p(j), 0.082, 0.076 * gVol, 0, 'triangle');
+        this.noise(0.12, 'bandpass', 3600 * p(j), 1650 * p(j), 0.052 * gVol, 2.3, 0.008);
+        this.sparkleTrail(1175 * p(j), 3, 0.03, 0.042 * gVol, 0.018);
         break;
       }
       case 'sk_mech': {
-        // Adorable clockwork gear-wind clicks + brass bell ping!
+        // Adorable rapid clockwork *tick-whirr-click!* + cute brass piston *pop-ding!*
         const j = jitter();
-        this.bubble(880 * p(j), 1240 * p(j), 0.035, 0.05 * gVol, 0, 'triangle');
-        this.bubble(980 * p(j), 1380 * p(j), 0.035, 0.05 * gVol, 0.038, 'triangle');
-        this.bubble(320 * p(j), 120 * p(j), 0.1, 0.07 * gVol, 0.07);
-        this.bell(1568 * p(j), 0.18, 0.055 * gVol, 0.075, 0.3);
+        this.bubble(860 * p(j), 1240 * p(j), 0.032, 0.054 * gVol, 0, 'triangle');
+        this.bubble(1020 * p(j), 1460 * p(j), 0.032, 0.052 * gVol, 0.034, 'triangle');
+        this.bubble(1180 * p(j), 1680 * p(j), 0.03, 0.044 * gVol, 0.066, 'triangle');
+        this.bubble(340 * p(j), 115 * p(j), 0.105, 0.078 * gVol, 0.085);
+        this.immortalBell(1568 * p(j), 0.2, 0.056 * gVol, 0.09);
         break;
       }
       case 'sk_heavy': {
-        // Chunky bouncy chibi slam-thump + bronze chime ring
+        // Heroic bouncy chibi *THOOM-BONG!* + ringing golden anvil chime
         const j = jitter();
-        this.bubble(240 * p(j), 54 * p(j), 0.19, 0.13 * gVol, 0, 'sine');
-        this.bubble(380 * p(j), 110 * p(j), 0.12, 0.08 * gVol, 0, 'triangle');
-        this.noise(0.14, 'lowpass', 1200 * p(j), 210, 0.072 * gVol, 0.9);
-        this.immortalBell(392 * p(j), 0.24, 0.042 * gVol, 0.025);
+        this.bubble(245 * p(j), 50 * p(j), 0.21, 0.14 * gVol, 0, 'sine');
+        this.bubble(390 * p(j), 108 * p(j), 0.13, 0.088 * gVol, 0, 'triangle');
+        this.noise(0.15, 'lowpass', 1300 * p(j), 200, 0.078 * gVol, 0.9);
+        this.immortalBell(392 * p(j), 0.28, 0.048 * gVol, 0.02);
+        this.bell(784 * p(j), 0.2, 0.032 * gVol, 0.042, 0.28);
         break;
       }
       case 'sk_spear': {
-        // Snappy thunder-wind flutter + swift sky-lance chime
+        // Snappy azure sky-lance *zip-crack!* + bright lightning triplet
         const j = jitter();
-        this.noise(0.13, 'bandpass', 2800 * p(j), 1200 * p(j), 0.055 * gVol, 1.9);
-        this.bubble(980 * p(j), 420 * p(j), 0.085, 0.062 * gVol, 0, 'triangle');
-        this.chimeSeq([880 * p(j), 1319 * p(j), 1760 * p(j)], 0.022, 0.14, 0.048 * gVol, 0.015, 0.24);
+        this.noise(0.14, 'bandpass', 3200 * p(j), 1250 * p(j), 0.058 * gVol, 2.0);
+        this.bubble(1120 * p(j), 420 * p(j), 0.09, 0.066 * gVol, 0, 'triangle');
+        this.chimeSeq([988 * p(j), 1319 * p(j), 1760 * p(j), 2349 * p(j)], 0.02, 0.15, 0.048 * gVol, 0.012, 0.26);
         break;
       }
       case 'sk_gun': {
-        // Cheerful arcade pew-pew sparkle pop!
+        // Stylish twin-burst arcade *pew-pew-zing!* + bright shell-plink chime
         const j = jitter();
-        this.bubble(1480 * p(j), 440 * p(j), 0.075, 0.065 * gVol, 0);
-        this.bubble(1680 * p(j), 520 * p(j), 0.075, 0.055 * gVol, 0.048);
-        this.bell(1976 * p(j), 0.12, 0.042 * gVol, 0.06, 0.22);
+        this.bubble(1520 * p(j), 420 * p(j), 0.076, 0.068 * gVol, 0);
+        this.bubble(1760 * p(j), 500 * p(j), 0.076, 0.06 * gVol, 0.046);
+        this.sparkleTrail(1319 * p(j), 2, 0.028, 0.04 * gVol, 0.062);
         break;
       }
       case 'sk_daoist': {
-        // Crisp talisman flick + ethereal Bagua jade wind-bell
+        // Crisp paper talisman *fwhip!* + ethereal Bagua twin jade wind-bells
         const j = jitter();
-        this.noise(0.08, 'bandpass', 3000 * p(j), 1500 * p(j), 0.05 * gVol, 2.3);
-        this.immortalBell(659 * p(j), 0.28, 0.06 * gVol, 0.015);
-        this.immortalBell(988 * p(j), 0.26, 0.048 * gVol, 0.06);
+        this.noise(0.09, 'bandpass', 3200 * p(j), 1500 * p(j), 0.054 * gVol, 2.4);
+        this.heavenlyPad([659 * p(j), 988 * p(j)], 0.34, 0.016 * gVol, 0.015);
+        this.immortalBell(659 * p(j), 0.3, 0.062 * gVol, 0.012);
+        this.immortalBell(988 * p(j), 0.28, 0.052 * gVol, 0.056);
+        this.bell(1976 * p(j), 0.18, 0.026 * gVol, 0.095, 0.24);
         break;
       }
       case 'sk_fist': {
-        // Snappy comic martial flurry *bop-bop-pow!*
+        // Energetic comic martial flurry *bop-bop-pow-WHAM!* + star finisher ding
         const j = jitter();
-        this.bubble(340 * p(j), 120 * p(j), 0.055, 0.078 * gVol, 0, 'triangle');
-        this.bubble(420 * p(j), 140 * p(j), 0.055, 0.072 * gVol, 0.045, 'triangle');
-        this.bubble(560 * p(j), 170 * p(j), 0.085, 0.085 * gVol, 0.09);
-        this.bell(1319 * p(j), 0.13, 0.042 * gVol, 0.09, 0.25);
+        this.bubble(340 * p(j), 120 * p(j), 0.055, 0.08 * gVol, 0, 'triangle');
+        this.bubble(430 * p(j), 140 * p(j), 0.055, 0.076 * gVol, 0.042, 'triangle');
+        this.bubble(560 * p(j), 165 * p(j), 0.09, 0.09 * gVol, 0.084);
+        this.cutePopChord([784 * p(j), 1175 * p(j), 1568 * p(j)], 0.16, 0.036 * gVol, 0.092);
         break;
       }
       case 'sk_shadow': {
-        // Crisp stealth blade *shing-blink!* + sly high star-wink
+        // Sleek stealth blade *shing-vwip!* + mischievous high star-wink
         const j = jitter();
-        this.noise(0.09, 'highpass', 3600 * p(j), 1800 * p(j), 0.045 * gVol, 1.8);
-        this.bubble(1320 * p(j), 620 * p(j), 0.065, 0.048 * gVol, 0, 'triangle');
-        this.bell(1760 * p(j), 0.11, 0.045 * gVol, 0.025, 0.2);
-        this.bell(2349 * p(j), 0.13, 0.036 * gVol, 0.055, 0.18);
+        this.noise(0.1, 'highpass', 3800 * p(j), 1800 * p(j), 0.048 * gVol, 1.9);
+        this.bubble(1420 * p(j), 580 * p(j), 0.07, 0.052 * gVol, 0, 'triangle');
+        this.bell(1760 * p(j), 0.12, 0.048 * gVol, 0.02, 0.24);
+        this.bell(2349 * p(j), 0.14, 0.04 * gVol, 0.05, 0.22);
+        this.bell(2637 * p(j), 0.11, 0.024 * gVol, 0.078, 0.18);
         break;
       }
       case 'sk_hulk': {
-        // Giant cute emerald Hulk *BOING-STOMP!* + playful earth-roar chime
+        // Giant cute emerald Hulk *BOING-STOMP!* + triumphant emerald chord
         const j = jitter();
-        this.bubble(165 * p(j), 46 * p(j), 0.24, 0.15 * gVol, 0, 'sine');
-        this.bubble(260 * p(j), 88 * p(j), 0.18, 0.095 * gVol, 0.015, 'triangle');
-        this.noise(0.18, 'lowpass', 1050 * p(j), 180, 0.085 * gVol, 0.85);
-        this.chimeSeq([392 * p(j), 523 * p(j), 784 * p(j)], 0.03, 0.2, 0.045 * gVol, 0.02, 0.25);
+        this.bubble(172 * p(j), 44 * p(j), 0.26, 0.155 * gVol, 0, 'sine');
+        this.bubble(275 * p(j), 86 * p(j), 0.19, 0.1 * gVol, 0.015, 'triangle');
+        this.noise(0.19, 'lowpass', 1150 * p(j), 170, 0.09 * gVol, 0.85);
+        this.cutePopChord([392 * p(j), 523 * p(j), 659 * p(j), 784 * p(j)], 0.28, 0.042 * gVol, 0.022);
         break;
       }
       case 'proc_dot': {
-        // Tiny cute poison/fire bubble pop
+        // Tiny cute fizzy bubble pop
         const j = jitter();
-        this.bubble(520 * p(j), 960 * p(j), 0.055, 0.038 * gVol, 0);
+        this.bubble(540 * p(j), 1020 * p(j), 0.058, 0.042 * gVol, 0);
+        this.bell(1319 * p(j), 0.055, 0.016 * gVol, 0.016, 0.18);
         break;
       }
       case 'proc_debuff': {
-        // Playful downward crystal plink
+        // Playful downward crystal plink-wobble
         const j = jitter();
-        this.bubble(780 * p(j), 360 * p(j), 0.08, 0.045 * gVol, 0, 'triangle');
-        this.bell(659 * p(j), 0.09, 0.03 * gVol, 0.02, 0.18);
+        this.bubble(820 * p(j), 360 * p(j), 0.085, 0.048 * gVol, 0, 'triangle');
+        this.bell(659 * p(j), 0.1, 0.032 * gVol, 0.02, 0.22);
         break;
       }
       case 'proc_counter': {
-        // Bouncy jade guard deflect *boing-ding!*
+        // Bouncy jade guard deflect *boing-SHING!*
         const j = jitter();
-        this.bubble(480 * p(j), 920 * p(j), 0.07, 0.065 * gVol, 0, 'triangle');
-        this.bell(1319 * p(j), 0.14, 0.052 * gVol, 0.015, 0.28);
+        this.bubble(500 * p(j), 980 * p(j), 0.075, 0.07 * gVol, 0, 'triangle');
+        this.immortalBell(1319 * p(j), 0.18, 0.056 * gVol, 0.012);
+        this.bell(1976 * p(j), 0.12, 0.03 * gVol, 0.034, 0.24);
         break;
       }
       case 'proc_detonate': {
-        // Sparkling mark detonation *pop-twinkle!*
+        // Sparkling mark detonation *pop-twinkle-ding!*
         const j = jitter();
-        this.bubble(640 * p(j), 190 * p(j), 0.1, 0.08 * gVol, 0, 'triangle');
-        this.chimeSeq([1047 * p(j), 1568 * p(j), 2093 * p(j)], 0.022, 0.14, 0.055 * gVol, 0.01, 0.3);
+        this.bubble(680 * p(j), 180 * p(j), 0.105, 0.084 * gVol, 0, 'triangle');
+        this.chimeSeq([1047 * p(j), 1568 * p(j), 2093 * p(j), 2637 * p(j)], 0.02, 0.16, 0.056 * gVol, 0.01, 0.32);
         break;
       }
       case 'proc_hulk': {
-        // Hulk-style emerald giant power-up! Warm bouncy rumble + dazzling emerald chord
-        this.bubble(110, 330, 0.32, 0.13 * gVol, 0, 'triangle');
-        this.bubble(165, 495, 0.28, 0.095 * gVol, 0.04, 'sine');
-        this.noise(0.28, 'bandpass', 480, 2600, 0.068 * gVol, 1.4, 0.02);
-        this.chimeSeq([392, 523, 659, 784, 1047, 1319], 0.04, 0.28, 0.072 * gVol, 0.06, 0.32);
+        // Giant cute emerald power-up! Warm bouncy rumble + dazzling emerald fanfare
+        this.bubble(110, 350, 0.34, 0.135 * gVol, 0, 'triangle');
+        this.bubble(165, 520, 0.3, 0.1 * gVol, 0.04, 'sine');
+        this.noise(0.3, 'bandpass', 480, 2800, 0.07 * gVol, 1.5, 0.02);
+        this.cutePopChord([392, 523, 659, 784], 0.42, 0.042 * gVol, 0.05);
+        this.chimeSeq([523, 659, 784, 1047, 1319, 1568], 0.038, 0.3, 0.074 * gVol, 0.06, 0.34);
         break;
       }
     }
