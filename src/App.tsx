@@ -24,7 +24,6 @@ import type { EnhanceTarget } from './types/game';
 import {
   classifyToastTone,
   enterAppFullscreen,
-  enterManualLandscapeSession,
   exitAppFullscreen,
   exitManualLandscapeSession,
   fmtCompactRes,
@@ -1121,23 +1120,6 @@ export default function App() {
                     <span aria-hidden="true">{hud.camMode === 'pan' ? '✋' : '🔄'}</span>
                     <span className="quickToggleTxt">{hud.camMode === 'pan' ? 'เลื่อน' : 'หมุน'}</span>
                   </button>
-                  {!(hasFollowedActorBar && hud?.followedActor?.kind === 'disciple' && hud.followedActor.barKind === 'hp') && (
-                    <button
-                      type="button"
-                      className="quickHudBtn isQuickToggle isManualPlayBtn"
-                      title="เข้าไปควบคุมศิษย์เล่นเองในแนวนอน (สไตล์ RoV)"
-                      aria-label="เข้าไปควบคุมศิษย์เล่นเองในแนวนอน"
-                      onClick={() => {
-                        if (engine?.enterManualControl()) {
-                          enterManualLandscapeSession();
-                          forceRefresh();
-                        }
-                      }}
-                    >
-                      <span aria-hidden="true">🎮</span>
-                      <span className="quickToggleTxt">เล่นเอง</span>
-                    </button>
-                  )}
                 </div>
               </div>
             </div>

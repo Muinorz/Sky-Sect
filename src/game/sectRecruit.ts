@@ -31,7 +31,7 @@ export interface RecruitBoardContext {
 }
 
 export function getCandidateHireCostHelper(rarity: number): number {
-  return [50, 75, 110, 180][Math.max(0, Math.min(3, rarity | 0))] ?? 50;
+  return [0, 75, 110, 180][Math.max(0, Math.min(3, rarity | 0))] ?? 0;
 }
 
 export function ensureRecruitBoardHelper(ctx: RecruitBoardContext): RecruitBoardState {

@@ -6963,6 +6963,7 @@ export class SectSystem {
       d.ln >= 0 &&
       d.ln !== 5 &&
       !!this.st.raid &&
+      !this.st.rest &&
       this.IS.length > 0 &&
       d.lv >= 5 &&
       d.hp >= mhp * 0.72 &&
@@ -7088,9 +7089,9 @@ export class SectSystem {
           d.bf.cam = 1;
           this.cb.pop(p.x, p.z, '🤝 ร่วมแรงร่วมใจ');
         }
-        if (d.ln < 0) {
-          r.workMode = 'work';
-          r.workT = rnd(26, 36);
+        if (d.ln < 0 || !this.st.raid || this.st.rest) {
+          r.workMode = isSectWorker ? 'work' : undefined;
+          r.workT = isSectWorker ? rnd(26, 36) : undefined;
           this.rtNext(v, r, 1, rnd(46, 68));
         } else {
           this.rtNext(v, r, 3, 0);
@@ -7103,7 +7104,7 @@ export class SectSystem {
       }
       return;
     }
-    if (r.ph === 3 && ++r.w > 6) {
+    if (r.ph === 3 && (!this.st.raid || this.st.rest || ++r.w > 6)) {
       r.cam = 0;
       this.rtNext(v, r, 1, rnd(42, 62));
     }
@@ -8196,6 +8197,19 @@ export class SectSystem {
     v.ceremonyStill = false;
     v.ceremonyFloatY = 0;
     if (d.st === 'tower' && v.towerOnSect && !v.towerJumpIn && !v.towerJumpRet) {
+      if (!this.st.raid || this.st.rest) {
+        const vsIdx = this.world.vs.indexOf(v);
+        if (vsIdx >= 0) {
+          this.returnSingleTowerDisciple(vsIdx, d.hp < this.maxHpOf(d) * 0.35 ? 'heal' : 'home', 0);
+        } else {
+          v.towerWalk = null;
+          v.towerOnSect = false;
+          d.st = 'home';
+          v.zt = null;
+          v.zp = null;
+        }
+        return;
+      }
       v.tr = null;
       v.task = null;
       v.job = null;
@@ -17062,6 +17076,7 @@ export class SectSystem {
   }
 
   private getTowerFreeCandidateIndices(): number[] {
+    if (!this.st.raid || this.st.rest) return [];
     const hasBuildJob = !!this.world.job;
     const villagerCount = this.world.vs.filter((w) => w.wk === 1).length;
     let homeBuilderCount = 0;
@@ -17117,6 +17132,7 @@ export class SectSystem {
 
   private stepTowerAutoJoin(dt: number, showSect: boolean, showArena: boolean): void {
     this.towerSimTime += dt;
+    if (!this.st.raid || this.st.rest) return;
     const tw = this.getTowerState();
     if (!tw.autoClimb) return;
 
@@ -17885,7 +17901,7 @@ export class SectSystem {
     for (const pv of this.towerArenaParties) toRecall.add(pv.vsIdx);
     for (let i = 0; i < this.world.vs.length; i++) {
       const v = this.world.vs[i];
-      if (!v.wk && (v.towerJumpIn || v.sx?.st === 'tower')) toRecall.add(i);
+      if (!v.wk && (v.towerWalk || v.towerJumpIn || v.sx?.st === 'tower')) toRecall.add(i);
     }
 
     let retIdx = 0;

@@ -637,16 +637,20 @@ export function createFullBodyPreviewRig(
   const animGroup = getWeaponDef(resolvedStyle)?.animGroup ?? getDefaultWeaponAnimGroup(d.ln);
 
   if (!applyTwoHandShowcaseStance(rig, resolvedStyle, animGroup)) {
-    if (rig.arm[0]) {
-      rig.arm[0].rotation.set(rig.swL ? -0.48 : -0.08, rig.swL ? 0.08 : 0, rig.swL ? -0.22 : -0.18);
-      if (rig.swL) rig.swL.rotation.set(0, 0, 0);
-    }
-    if (rig.arm[1]) {
-      rig.arm[1].rotation.set(
-        animGroup === 'gauntlet' ? -0.62 : animGroup === 'shield' ? -0.52 : -0.48,
-        0,
-        0.22
-      );
+    if (!rig.sw && !rig.swL) {
+      if (rig.arm[0]) rig.arm[0].rotation.set(-0.08, 0, -0.14);
+      if (rig.arm[1]) rig.arm[1].rotation.set(-0.1, 0, 0.14);
+    } else {
+      if (rig.arm[0]) {
+        rig.arm[0].rotation.set(rig.swL ? -0.48 : -0.08, rig.swL ? 0.08 : 0, rig.swL ? -0.22 : -0.18);
+        if (rig.swL) rig.swL.rotation.set(0, 0, 0);
+      }
+      if (rig.arm[1]) {
+        rig.arm[1].rotation.set(
+          animGroup === 'gauntlet' ? -0.62 : animGroup === 'shield' ? -0.52 : -0.48,
+          0,
+          0.22
+        );
       if (rig.sw) {
         if (
           resolvedStyle === 'gauntlet_iron' ||
@@ -710,6 +714,7 @@ export function createFullBodyPreviewRig(
         }
       }
     }
+    }
   }
 
   let minY = Infinity;
@@ -748,17 +753,20 @@ export function createFullBodyPreviewRig(
 
 export function computeBottomAnchoredFraming(
   bounds: FullBodyBounds,
-  aspect: number
+  aspect: number,
+  tight = false
 ): { dist: number; lookY: number; tanHalfFov: number } {
   const safeAspect = Math.max(0.35, aspect);
   const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
-  const BASE_MIN_Y = -0.22;
-  const BASE_V_CENTER = 1.12;
+  const BASE_MIN_Y = tight ? Math.min(-0.08, bounds.minY - 0.08) : -0.22;
+  const BASE_V_CENTER = tight ? 0.96 : 1.12;
   const maxY = bounds.minY + bounds.heightY;
-  const neededSpan = maxY - BASE_MIN_Y + 0.14;
+  const neededSpan = maxY - BASE_MIN_Y + (tight ? 0.1 : 0.14);
   const vByHeight = neededSpan > BASE_V_CENTER * 2 ? neededSpan * 0.5 : BASE_V_CENTER;
   const vByWidth = bounds.maxHalfX > safeAspect * 1.04 ? (bounds.maxHalfX * 0.94) / safeAspect : BASE_V_CENTER;
-  const vNeeded = Math.max(BASE_V_CENTER, vByHeight, vByWidth);
+  const vNeeded = tight
+    ? Math.max(neededSpan * 0.5, bounds.maxHalfX > safeAspect * 0.92 ? (bounds.maxHalfX * 0.96) / safeAspect : 0.72)
+    : Math.max(BASE_V_CENTER, vByHeight, vByWidth);
   const dist = vNeeded / tanHalfFov;
   const lookY = BASE_MIN_Y + vNeeded;
   return { dist, lookY, tanHalfFov };
@@ -788,7 +796,7 @@ export function resolveDiscipleFullBody(
     slotVisKey(d.eq?.bracelet),
   ].join('|');
   const lkSig = discipleLookKey(ensureDiscipleLook(d, vsIdx ?? 0));
-  const key = `fb23|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+  const key = `fb24|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
 
   return {
     key,
@@ -807,7 +815,12 @@ export function resolveDiscipleFullBody(
       studio.subjectSlot.add(rig.grp);
       rig.grp.updateMatrixWorld(true);
 
-      const { dist, lookY } = computeBottomAnchoredFraming(bounds, FULL_BODY_W / FULL_BODY_H);
+      const useTightNoviceFrame = d.ln < 0 && !rig.sw && !rig.swL && bounds.heightY < 1.85;
+      const { dist, lookY } = computeBottomAnchoredFraming(
+        bounds,
+        FULL_BODY_W / FULL_BODY_H,
+        useTightNoviceFrame
+      );
       const camPos: [number, number, number] = [0, lookY, dist];
 
       const url = captureSnapshot(rimHex, camPos, [0, lookY, 0], FULL_BODY_W, FULL_BODY_H);

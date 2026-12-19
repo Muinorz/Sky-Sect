@@ -1214,6 +1214,12 @@
   user-select: none;
 }
 
+.sectPortraitPlaceholder.isFullBody {
+  font-size: clamp(2.4rem, 7vw, 3.6rem);
+  opacity: 0.72;
+  margin-bottom: 18%;
+}
+
 .heroRotateBtns {
   position: static;
   display: inline-flex;

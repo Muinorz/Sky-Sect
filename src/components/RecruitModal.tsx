@@ -338,7 +338,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                     (costInfo.type !== 'coin' || gems >= costInfo.cost);
                   const pickLabel = cand.hired
                     ? '✓ รับแล้ว'
-                    : costInfo.type === 'queue'
+                    : costInfo.type === 'queue' || costInfo.type === 'freeGrade'
                     ? '🎁 รับฟรี'
                     : costInfo.type === 'freePick'
                     ? '✨ รับฟรี'

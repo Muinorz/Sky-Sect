@@ -3290,8 +3290,9 @@ export class SkySectEngine {
     return this.sect.ensureRecruitBoard();
   }
 
-  public getRecruitHireCost(_cand: RecruitCandidate): { type: 'freePick' | 'queue' | 'coin'; cost: number } {
+  public getRecruitHireCost(cand: RecruitCandidate): { type: 'freePick' | 'queue' | 'freeGrade' | 'coin'; cost: number } {
     if (this.sect.q > 0 && !this.sect.st.freeRecruitUsed) return { type: 'queue', cost: 0 };
+    if (Math.max(0, Math.min(3, cand.d.r ?? 0)) === 0) return { type: 'freeGrade', cost: 0 };
     const board = this.sect.ensureRecruitBoard();
     if ((board.freePicks || 0) > 0) return { type: 'freePick', cost: 0 };
     return { type: 'coin', cost: RECRUIT_COIN_COST };
@@ -3398,6 +3399,8 @@ export class SkySectEngine {
       this.sect.q = 0;
       this.sect.st.freeRecruitUsed = true;
       board.freePicks = 0;
+    } else if (costInfo.type === 'freeGrade') {
+      // First-tier (สามัญ) disciples are always free without consuming coins or freePicks
     } else if (costInfo.type === 'freePick') {
       board.freePicks = Math.max(0, (board.freePicks || 0) - 1);
     } else {
@@ -4582,7 +4585,21 @@ export class SkySectEngine {
       this.toast('⚔️ สั่งบุกทันที');
     } else {
       this.sect.st.raid = this.sect.st.raid ? 0 : 1;
-      this.toast(this.sect.st.raid ? '⚔️ ส่งสายรบออกบุกอัตโนมัติ' : '🏠 เรียกศิษย์สายรบกลับสำนัก');
+      if (!this.sect.st.raid) {
+        for (const v of this.world.vs) {
+          if (!v.wk && v.sx?.rt && v.sx.rt.ph === 3) {
+            v.sx.rt.ph = 1;
+            v.sx.rt.w = 0;
+          }
+        }
+        const hasTowerActive =
+          this.sect.towerRun.party.length > 0 ||
+          this.world.vs.some((v) => !v.wk && (v.towerWalk || v.towerJumpIn || v.sx?.st === 'tower'));
+        if (hasTowerActive) {
+          this.sect.recallTowerDisciples('home');
+        }
+      }
+      this.toast(this.sect.st.raid ? '⚔️ ส่งสายรบออกบุกอัตโนมัติ' : '🏠 เรียกศิษย์กลับสำนักพักรบ');
     }
     this.sect.tick();
     this.emitHud();

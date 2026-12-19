@@ -25,15 +25,17 @@ function usePortraitTask(
   task: PortraitRenderTask | null,
   priority = 1,
   holdKey?: string | null
-): { url: string | null; isUpdating: boolean } {
+): { url: string | null; isUpdating: boolean; failed: boolean } {
   const [loaded, setLoaded] = useState<{
     key: string;
     holdKey: string | null;
     url: string | null;
+    failed?: boolean;
   }>({
     key: '',
     holdKey: null,
     url: null,
+    failed: false,
   });
 
   useEffect(() => {
@@ -42,7 +44,7 @@ function usePortraitTask(
       setLoaded((prev) =>
         prev.key === task.key && prev.url === task.cached
           ? prev
-          : { key: task.key, holdKey: holdKey ?? null, url: task.cached }
+          : { key: task.key, holdKey: holdKey ?? null, url: task.cached, failed: false }
       );
       return;
     }
@@ -51,7 +53,12 @@ function usePortraitTask(
       task,
       (url) => {
         if (!alive) return;
-        setLoaded({ key: task.key, holdKey: holdKey ?? null, url });
+        setLoaded({
+          key: task.key,
+          holdKey: holdKey ?? null,
+          url,
+          failed: !url,
+        });
       },
       priority
     );
@@ -61,15 +68,18 @@ function usePortraitTask(
     };
   }, [task?.key, task?.cached, priority, holdKey]);
 
-  if (!task) return { url: null, isUpdating: false };
-  if (task.cached) return { url: task.cached, isUpdating: false };
+  if (!task) return { url: null, isUpdating: false, failed: true };
+  if (task.cached) return { url: task.cached, isUpdating: false, failed: false };
   if (loaded.key === task.key && loaded.url) {
-    return { url: loaded.url, isUpdating: false };
+    return { url: loaded.url, isUpdating: false, failed: false };
+  }
+  if (loaded.key === task.key && loaded.failed) {
+    return { url: null, isUpdating: false, failed: true };
   }
   if (holdKey && loaded.holdKey === holdKey && loaded.url) {
-    return { url: loaded.url, isUpdating: true };
+    return { url: loaded.url, isUpdating: true, failed: false };
   }
-  return { url: null, isUpdating: false };
+  return { url: null, isUpdating: false, failed: false };
 }
 
 interface HeroPreviewCenterProps {
@@ -197,15 +207,17 @@ export function CharacterPortrait({
   const holdKey = fullBody
     ? `cp|${kind}|${vsIdx}|${resolvedGender}|${disciple?.t ?? 0}|${disciple?.name ?? ''}|${disciple?.ln ?? ln}|${charSkinId ?? ''}`
     : null;
-  const { url, isUpdating } = usePortraitTask(task, fullBody ? 10 : 2, holdKey);
+  const { url, isUpdating, failed } = usePortraitTask(task, fullBody ? 10 : 2, holdKey);
   const frameStyle = accentColor
     ? ({ '--art-glow': accentColor } as CSSProperties)
     : undefined;
+  const fallbackEmoji =
+    kind === 'master' ? '🧙' : kind === 'villager' ? '👷' : resolvedGender === 1 ? '👩' : '🧑';
 
   return (
     <span
       className={`sectPortraitFrame${fullBody ? ' isFullBody' : ''}${
-        !url ? ' isPending' : isUpdating ? ' isUpdating' : ''
+        !url ? (failed ? ' isFallback' : ' isPending') : isUpdating ? ' isUpdating' : ''
       } ${className}`.trim()}
       style={frameStyle}
       aria-label={alt}
@@ -217,11 +229,14 @@ export function CharacterPortrait({
           className={`sectPortraitImg${fullBody ? ' isFullBody' : ''}`}
           draggable={false}
         />
-      ) : fullBody ? (
+      ) : fullBody && !failed ? (
         <span className="sectPortraitLoadingOrb" aria-hidden="true" />
       ) : (
-        <span className="sectPortraitPlaceholder" aria-hidden="true">
-          {kind === 'master' ? '🧙' : kind === 'villager' ? '👷' : '🧑'}
+        <span
+          className={`sectPortraitPlaceholder${fullBody ? ' isFullBody' : ''}`}
+          aria-hidden="true"
+        >
+          {fallbackEmoji}
         </span>
       )}
     </span>
@@ -558,7 +573,7 @@ export function SkinArtwork({
       });
 
   const holdKey = fullBody ? `sk|char|${skinId}|${effectiveLn}` : null;
-  const { url, isUpdating } = usePortraitTask(task, fullBody ? 10 : 5, holdKey);
+  const { url, isUpdating, failed } = usePortraitTask(task, fullBody ? 10 : 5, holdKey);
   const label = alt ?? charDef?.name ?? skinId;
 
   if (fullBody) {
@@ -576,8 +591,12 @@ export function SkinArtwork({
             className="sectPortraitImg isFullBody"
             draggable={false}
           />
-        ) : (
+        ) : !failed ? (
           <span className="sectPortraitLoadingOrb" aria-hidden="true" />
+        ) : (
+          <span className="sectPortraitPlaceholder isFullBody" aria-hidden="true">
+            {gender ? '👩' : '🧑'}
+          </span>
         )}
       </div>
     );
