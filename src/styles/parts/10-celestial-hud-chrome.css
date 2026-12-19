@@ -3039,1595 +3039,537 @@
 /* Dark Obsidian Reveal Sheet */
 
 /* ==========================================================================
-   11. Fierce Dark Obsidian Forge Sanctum (BlacksmithWorkspace)
+   11. Stationary High-Readability Forge Sanctum (BlacksmithWorkspace)
    ========================================================================== */
 
 .ov .smBody.isForgeAltar {
   background:
-    radial-gradient(circle at 50% 18%, rgba(234, 88, 12, 0.14), transparent 52%),
-    radial-gradient(circle at 50% 62%, rgba(245, 158, 11, 0.08), transparent 62%),
+    radial-gradient(circle at 50% 16%, rgba(234, 88, 12, 0.12), transparent 52%),
     linear-gradient(180deg, #0b0f18 0%, #101624 100%);
-  padding: 9px 11px;
+  padding: 10px 12px;
   gap: 8px;
   overflow-x: hidden;
+  transition: background-color 0.18s ease;
 }
 
 .ov .smBody.isForgeAltar.isMode-armor {
   background:
-    radial-gradient(circle at 50% 18%, rgba(20, 184, 166, 0.14), transparent 54%),
-    radial-gradient(circle at 50% 62%, rgba(56, 189, 248, 0.08), transparent 64%),
+    radial-gradient(circle at 50% 16%, rgba(20, 184, 166, 0.12), transparent 52%),
     linear-gradient(180deg, #08111a 0%, #0d1724 100%);
 }
 
 .ov .smBody.isForgeAltar.isMode-ascend {
   background:
-    radial-gradient(circle at 50% 18%, rgba(139, 92, 246, 0.18), transparent 54%),
-    radial-gradient(circle at 50% 64%, rgba(251, 191, 36, 0.12), transparent 62%),
+    radial-gradient(circle at 50% 16%, rgba(251, 191, 36, 0.14), transparent 52%),
     linear-gradient(180deg, #0c0e1d 0%, #151428 100%);
 }
 
 .forgeTopBar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
-  min-height: 33px;
   width: 100%;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .forgeSeg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2.5px;
-  border-radius: 9px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
   background: #070b13;
   border: 1px solid #334155;
-  flex: 1 1 200px;
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
+  height: 40px;
+  box-sizing: border-box;
 }
 
 .forgeSeg > button {
-  flex: 1 1 0;
-  height: 28px;
+  height: 100%;
   min-width: 0;
-  padding: 0 7px;
+  padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 6.5px;
+  border-radius: 7px;
   background: transparent;
-  color: #94a3b8;
+  color: #cbd5e1;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.forgeSeg > button:hover:not(.on) {
+.forgeSeg > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.forgeSeg > button:hover:not(.on):not(:disabled) {
   color: #f8fafc;
   background: rgba(255, 255, 255, 0.06);
 }
 
 .forgeSeg > button.on {
-  background: linear-gradient(180deg, #b91c1c 0%, #7f1d1d 100%);
+  background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%);
   border-color: #f59e0b;
   color: #fef3c7;
-  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.35), 0 2px 8px rgba(185, 28, 28, 0.35);
 }
 
 .forgeSeg > button.on.isArmorTab {
   background: linear-gradient(180deg, #0f766e 0%, #115e59 100%);
   border-color: #2dd4bf;
   color: #ecfdf5;
-  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.38), 0 2px 8px rgba(13, 148, 136, 0.35);
 }
 
-.forgeInfoPill {
-  font-size: 10.4px;
-  font-weight: 700;
+.forgeTabName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forgeTabRank {
+  font-size: 11.5px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: #cbd5e1;
-  padding: 4px 8px;
-  border-radius: 7px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid #334155;
+  opacity: 0.92;
+  flex-shrink: 0;
+}
+
+.forgeResourceBar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: 36px;
+  border-radius: 9px;
+  background: rgba(9, 13, 22, 0.88);
+  border: 1px solid #283349;
+  overflow: hidden;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.forgeResCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 4px;
+  min-width: 0;
+  border-right: 1px solid #1e293b;
+}
+
+.forgeResCell:last-child {
+  border-right: 0;
+}
+
+.forgeResCell > span {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.forgeResCell > b {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 0 1 auto;
-  min-width: 0;
   max-width: 100%;
 }
 
+/* Stationary Hero Card — fixed height prevents any vertical shift */
 .ov .smBody.isForgeAltar .forgeAltarStage {
   position: relative;
-  overflow: hidden;
   display: grid;
-  grid-template-columns: 114px minmax(0, 1fr);
+  grid-template-columns: 98px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
-  min-height: 142px;
-  padding: 12px 13px;
+  height: 122px;
+  min-height: 122px;
+  max-height: 122px;
+  padding: 12px;
   border-radius: 12px;
-  border: 1.5px solid color-mix(in srgb, var(--sm-acc, #f59e0b) 52%, #334155);
-  background:
-    radial-gradient(
-      circle at 20% 52%,
-      color-mix(in srgb, var(--sm-acc, #f59e0b) 24%, #141c2c),
-      #0c111c 74%
-    );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 10px 26px rgba(2, 6, 23, 0.48);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-heating,
-.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-omen,
-.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-strike {
-  cursor: pointer;
-  border-color: #f59e0b;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(245, 158, 11, 0.3), #141b2b 72%),
-    #0b101b;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.24),
-    0 0 26px rgba(245, 158, 11, 0.24);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-omen {
-  border-color: #fb923c;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(251, 146, 60, 0.38), #191627 72%),
-    #0b101b;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.32),
-    0 0 32px rgba(249, 115, 22, 0.34);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-omen.isHighStakes {
-  border-color: #fde047;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 249, 195, 0.36),
-    0 0 34px rgba(251, 191, 36, 0.4);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-strike {
-  border-color: #fef08a;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(253, 224, 71, 0.42), #1c1926 70%),
-    #0b101b;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 251, 235, 0.48),
-    0 0 36px rgba(251, 191, 36, 0.45);
+  box-sizing: border-box;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid color-mix(in srgb, var(--sm-acc, #f59e0b) 48%, #334155);
+  background: radial-gradient(
+    circle at 18% 50%,
+    color-mix(in srgb, var(--sm-acc, #f59e0b) 20%, #141c2c),
+    #0c111c 72%
+  );
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage.isMode-armor {
-  border-color: rgba(45, 212, 191, 0.55);
-  background:
-    radial-gradient(circle at 20% 52%, rgba(20, 184, 166, 0.24), #0c1622 74%),
-    #081018;
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isMode-armor.isRitual-heating {
-  border-color: #2dd4bf;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(45, 212, 191, 0.32), #0d1d29 72%),
-    #081018;
-  box-shadow:
-    inset 0 1px 0 rgba(167, 243, 208, 0.26),
-    0 0 26px rgba(20, 184, 166, 0.28);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isMode-armor.isRitual-omen {
-  border-color: #38bdf8;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(56, 189, 248, 0.36), #0f2030 72%),
-    #081018;
-  box-shadow:
-    inset 0 1px 0 rgba(186, 230, 253, 0.34),
-    0 0 32px rgba(45, 212, 191, 0.36);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isMode-armor.isRitual-strike {
-  border-color: #a7f3d0;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(110, 231, 183, 0.42), #102530 70%),
-    #081018;
-  box-shadow:
-    inset 0 1px 0 rgba(236, 253, 245, 0.5),
-    0 0 36px rgba(45, 212, 191, 0.48);
+  border-color: rgba(45, 212, 191, 0.5);
+  background: radial-gradient(circle at 18% 50%, rgba(20, 184, 166, 0.18), #0c1622 72%);
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage.isMode-ascend {
-  border-color: rgba(251, 191, 36, 0.62);
-  background:
-    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.24), #18142b 72%),
-    #0c0f1d;
+  border-color: rgba(251, 191, 36, 0.58);
+  background: radial-gradient(circle at 18% 50%, rgba(251, 191, 36, 0.2), #18142b 72%);
 }
 
-.ov .smBody.isForgeAltar .forgeAltarStage.isAscendRitual-aligning,
-.ov .smBody.isForgeAltar .forgeAltarStage.isAscendRitual-converge,
-.ov .smBody.isForgeAltar .forgeAltarStage.isAscendRitual-ascendBurst {
-  cursor: pointer;
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isAscendRitual-aligning {
-  border-color: #a78bfa;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(167, 139, 250, 0.32), #181430 72%),
-    #0b0d1b;
-  box-shadow:
-    inset 0 1px 0 rgba(221, 214, 254, 0.28),
-    0 0 28px rgba(139, 92, 246, 0.32);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isAscendRitual-converge {
+.ov .smBody.isForgeAltar .forgeAltarStage.isStatus-isBusy {
   border-color: #fbbf24;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.38), #1f172b 70%),
-    #0d0f1d;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.36),
-    0 0 34px rgba(251, 191, 36, 0.38);
 }
 
-.ov .smBody.isForgeAltar .forgeAltarStage.isAscendRitual-ascendBurst {
-  border-color: #fef08a;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(254, 240, 138, 0.5), #281b2d 68%),
-    #111022;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 251, 235, 0.6),
-    0 0 42px rgba(251, 191, 36, 0.56);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isForge-success {
+.ov .smBody.isForgeAltar .forgeAltarStage.isStatus-isSuccess {
   border-color: #34d399;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(52, 211, 153, 0.28), #111b2a 70%),
-    #0b111c;
 }
 
-.ov .smBody.isForgeAltar .forgeAltarStage.isForge-success.isPeakMasterwork {
+.ov .smBody.isForgeAltar .forgeAltarStage.isStatus-isAscend {
   border-color: #fde047;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.36), #1f1b17 70%),
-    #10121b;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 249, 195, 0.42),
-    0 0 30px rgba(251, 191, 36, 0.36);
 }
 
-.ov .smBody.isForgeAltar .forgeAltarStage.isForge-ascend {
-  border-color: #fbbf24;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.34), #241926 70%),
-    #0e111a;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.32),
-    0 8px 28px rgba(245, 158, 11, 0.34);
-}
-
-.ov .smBody.isForgeAltar .forgeAltarStage.isForge-fail {
+.ov .smBody.isForgeAltar .forgeAltarStage.isStatus-isFail {
   border-color: #64748b;
-  background:
-    radial-gradient(circle at 20% 52%, rgba(100, 116, 139, 0.2), #121722 72%),
-    #0a0e16;
-  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.12);
-}
-
-.forgeArrayRing {
-  position: absolute;
-  left: 69px;
-  top: 50%;
-  width: 152px;
-  height: 152px;
-  color: var(--sm-acc, #f59e0b);
-  pointer-events: none;
-  animation: gachaSlowSpin 28s linear infinite;
-}
-
-.forgeArrayRing.isMode-armor {
-  color: #2dd4bf;
-}
-
-.forgeArrayRing.isMode-ascend {
-  color: #fbbf24;
-}
-
-.forgeArrayRing.isFast {
-  color: #fbbf24;
-  opacity: 0.92;
-  animation: gachaSlowSpin 2.8s linear infinite;
-}
-
-.forgeArrayRing.isMode-armor.isFast {
-  color: #5eead4;
-}
-
-.forgeArrayRing.isHyper {
-  color: #fef08a;
-  opacity: 1;
-  animation: gachaSlowSpin 0.95s linear infinite;
-}
-
-.forgeArrayRing.isMode-armor.isHyper {
-  color: #a7f3d0;
-}
-
-.forgeHeatSweep {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #b45309 0%, #f59e0b 45%, #fef08a 100%);
-  box-shadow: 0 0 12px rgba(251, 191, 36, 0.8);
-  transform-origin: left center;
-  pointer-events: none;
-  z-index: 3;
-  animation: forgeHeatCharge 1.16s cubic-bezier(0.22, 0.85, 0.38, 1) forwards;
-}
-
-.forgeHeatSweep.isMode-armor {
-  background: linear-gradient(90deg, #0f766e 0%, #2dd4bf 48%, #a7f3d0 100%);
-  box-shadow: 0 0 12px rgba(45, 212, 191, 0.85);
-}
-
-.ascendSkyBeam {
-  position: absolute;
-  left: 16px;
-  top: -12px;
-  bottom: -12px;
-  width: 108px;
-  pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(196, 181, 253, 0.28) 0%,
-    rgba(251, 191, 36, 0.18) 45%,
-    rgba(251, 191, 36, 0) 74%
-  );
-  animation: ascendBeamSwell 0.45s ease-out both;
-}
-
-.ascendSkyBeam.isPhase-converge {
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(254, 240, 138, 0.45) 0%,
-    rgba(167, 139, 250, 0.28) 48%,
-    rgba(251, 191, 36, 0) 76%
-  );
-}
-
-.ascendSkyBeam.isPhase-ascendBurst {
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    rgba(255, 251, 235, 0.72) 0%,
-    rgba(251, 191, 36, 0.42) 52%,
-    rgba(251, 191, 36, 0) 80%
-  );
-}
-
-@keyframes forgeHeatCharge {
-  0% {
-    transform: scaleX(0.05);
-    opacity: 0.78;
-  }
-  34% {
-    transform: scaleX(0.55);
-    opacity: 0.95;
-  }
-  68% {
-    transform: scaleX(0.92);
-    opacity: 1;
-  }
-  100% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-}
-
-@keyframes forgeAnvilPulse {
-  0%,
-  100% {
-    box-shadow:
-      inset 0 0 14px rgba(245, 158, 11, 0.25),
-      0 0 10px rgba(245, 158, 11, 0.22);
-  }
-  50% {
-    box-shadow:
-      inset 0 0 26px rgba(251, 191, 36, 0.52),
-      0 0 18px rgba(251, 191, 36, 0.4);
-  }
-}
-
-@keyframes forgeAnvilTension {
-  0%,
-  100% {
-    box-shadow:
-      inset 0 0 26px rgba(251, 146, 60, 0.54),
-      0 0 18px rgba(251, 191, 36, 0.44);
-  }
-  50% {
-    box-shadow:
-      inset 0 0 34px rgba(253, 224, 71, 0.72),
-      0 0 26px rgba(253, 224, 71, 0.56);
-  }
-}
-
-@keyframes forgeAnvilRecoil {
-  0% {
-    box-shadow:
-      inset 0 0 36px rgba(255, 251, 235, 0.72),
-      0 0 26px rgba(251, 191, 36, 0.62);
-  }
-  100% {
-    box-shadow:
-      inset 0 0 16px rgba(251, 191, 36, 0.28),
-      0 0 10px rgba(251, 191, 36, 0.2);
-  }
-}
-
-@keyframes forgeEmberRise {
-  0% {
-    opacity: 0;
-    transform: translate(0, 26px) scale(0.5);
-  }
-  28% {
-    opacity: 0.95;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--ex, 0px), -48px) scale(1.1);
-  }
-}
-
-@keyframes forgeHammerCock {
-  0% {
-    opacity: 0;
-    transform: translate(16px, -10px) rotate(-12deg) scale(0.84);
-  }
-  55% {
-    opacity: 1;
-    transform: translate(10px, -16px) rotate(-42deg) scale(1);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(12px, -18px) rotate(-46deg) scale(1.04);
-  }
-}
-
-@keyframes forgeHammerPoised {
-  0%,
-  100% {
-    opacity: 1;
-    transform: translate(12px, -18px) rotate(-46deg) scale(1.05);
-  }
-  50% {
-    opacity: 1;
-    transform: translate(13px, -21px) rotate(-52deg) scale(1.08);
-  }
-}
-
-@keyframes forgeHammerSlam {
-  0% {
-    opacity: 1;
-    transform: translate(13px, -20px) rotate(-50deg) scale(1.08);
-  }
-  26% {
-    opacity: 1;
-    transform: translate(-7px, 5px) rotate(16deg) scale(1.02);
-  }
-  54% {
-    opacity: 1;
-    transform: translate(0px, -4px) rotate(-6deg) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(4px, -9px) rotate(-14deg) scale(0.92);
-  }
-}
-
-@keyframes forgeImpactFlash {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.28);
-  }
-  24% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.22);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.65);
-  }
-}
-
-@keyframes forgeShockwave {
-  0% {
-    opacity: 0.95;
-    transform: translate(-50%, -50%) scale(0.22);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.42);
-  }
-}
-
-@keyframes forgeSparkShoot {
-  0% {
-    opacity: 1;
-    transform: rotate(var(--sa, 0deg)) translateX(8px) scaleX(0.45);
-  }
-  55% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(var(--sa, 0deg)) translateX(52px) scaleX(1.1);
-  }
-}
-
-@keyframes forgeVerdictPop {
-  0% {
-    opacity: 0.65;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes forgeTidyFailShake {
-  0%,
-  100% {
-    box-shadow: inset 0 0 18px rgba(248, 113, 113, 0.35);
-  }
-  50% {
-    box-shadow: inset 0 0 26px rgba(248, 113, 113, 0.52);
-  }
-}
-
-@keyframes forgeBladeSlashArc {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) rotate(-36deg) scaleX(0.18);
-  }
-  26% {
-    opacity: 1;
-    transform: translate(-50%, -50%) rotate(-36deg) scaleX(1.06);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) rotate(-36deg) scaleX(1.25);
-  }
-}
-
-@keyframes forgePressWingInLeft {
-  0% {
-    opacity: 0;
-    transform: translateX(-28px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(-10px);
-  }
-}
-
-@keyframes forgePressWingInRight {
-  0% {
-    opacity: 0;
-    transform: translateX(28px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(10px);
-  }
-}
-
-@keyframes forgePressWingTenseLeft {
-  0%,
-  100% {
-    opacity: 1;
-    transform: translateX(-9px);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(-5px);
-  }
-}
-
-@keyframes forgePressWingTenseRight {
-  0%,
-  100% {
-    opacity: 1;
-    transform: translateX(9px);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(5px);
-  }
-}
-
-@keyframes forgePressWingClampLeft {
-  0% {
-    opacity: 1;
-    transform: translateX(-8px);
-  }
-  30% {
-    opacity: 1;
-    transform: translateX(4px) scale(1.04);
-  }
-  62% {
-    opacity: 1;
-    transform: translateX(-3px);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(-14px);
-  }
-}
-
-@keyframes forgePressWingClampRight {
-  0% {
-    opacity: 1;
-    transform: translateX(8px);
-  }
-  30% {
-    opacity: 1;
-    transform: translateX(-4px) scale(1.04);
-  }
-  62% {
-    opacity: 1;
-    transform: translateX(3px);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(14px);
-  }
-}
-
-@keyframes forgeHexWaveExpand {
-  0% {
-    opacity: 0.96;
-    transform: translate(-50%, -50%) scale(0.32);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.48);
-  }
-}
-
-@keyframes ascendBeamSwell {
-  0% {
-    opacity: 0.3;
-    transform: scaleX(0.72);
-  }
-  100% {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-}
-
-@keyframes ascendLevitateFloat {
-  0%,
-  100% {
-    box-shadow: inset 0 0 22px rgba(167, 139, 250, 0.38), 0 0 16px rgba(139, 92, 246, 0.32);
-  }
-  50% {
-    box-shadow: inset 0 0 32px rgba(251, 191, 36, 0.56), 0 0 24px rgba(167, 139, 250, 0.48);
-  }
-}
-
-@keyframes ascendStarBurstFlash {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.25) rotate(0deg);
-  }
-  28% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.18) rotate(24deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.62) rotate(56deg);
-  }
-}
-
-@keyframes forgeFailSmokeRise {
-  0% {
-    opacity: 0;
-    transform: translate(0, 10px) scale(0.55);
-  }
-  25% {
-    opacity: 0.72;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--sx, 0px), -34px) scale(1.45);
-  }
-}
-
-@keyframes forgeNeedleSweep {
-  0% {
-    left: 10%;
-  }
-  50% {
-    left: 90%;
-  }
-  100% {
-    left: 14%;
-  }
-}
-
-@keyframes forgeNeedleOmen {
-  0%,
-  100% {
-    left: calc(clamp(12%, var(--forge-rate, 60%), 94%) - 9%);
-  }
-  50% {
-    left: calc(clamp(12%, var(--forge-rate, 60%), 94%) + 6%);
-  }
-}
-
-@keyframes forgeNeedleSnap {
-  0% {
-    transform: translate(-50%, -50%) scale(1.65);
-  }
-  55% {
-    transform: translate(-50%, -50%) scale(1.2);
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-  }
 }
 
 .forgeAnvilFrame {
   position: relative;
-  z-index: 2;
-  width: 114px;
-  height: 114px;
-  overflow: hidden;
-  border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--sm-acc, #f59e0b) 48%, #334155);
-  background:
-    radial-gradient(
-      circle at 50% 52%,
-      color-mix(in srgb, var(--sm-acc, #f59e0b) 24%, #1a2335),
-      #090d16 90%
-    );
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.forgeAnvilFrame.isRitual-heating {
-  border-color: #f59e0b;
-  animation: forgeAnvilPulse 0.42s ease-in-out infinite;
-}
-
-.forgeAnvilFrame.isMode-armor.isRitual-heating {
-  border-color: #2dd4bf;
-  box-shadow: inset 0 0 22px rgba(45, 212, 191, 0.4), 0 0 16px rgba(20, 184, 166, 0.34);
-  animation: forgeAnvilPulse 0.48s ease-in-out infinite;
-}
-
-.forgeAnvilFrame.isRitual-omen {
-  border-color: #fb923c;
-  animation: forgeAnvilTension 0.22s ease-in-out infinite;
-}
-
-.forgeAnvilFrame.isMode-armor.isRitual-omen {
-  border-color: #38bdf8;
-  box-shadow: inset 0 0 28px rgba(56, 189, 248, 0.48), 0 0 20px rgba(45, 212, 191, 0.42);
-}
-
-.forgeAnvilFrame.isRitual-strike {
-  border-color: #fef08a;
-  animation: forgeAnvilRecoil 0.38s ease-out both;
-}
-
-.forgeAnvilFrame.isMode-armor.isRitual-strike {
-  border-color: #a7f3d0;
-  box-shadow: inset 0 0 32px rgba(167, 243, 208, 0.65), 0 0 24px rgba(45, 212, 191, 0.55);
-}
-
-.forgeAnvilFrame.isAscendRitual-aligning {
-  border-color: #a78bfa;
-  box-shadow: inset 0 0 24px rgba(167, 139, 250, 0.42), 0 0 18px rgba(139, 92, 246, 0.38);
-  animation: ascendLevitateFloat 0.6s ease-in-out infinite;
-}
-
-.forgeAnvilFrame.isAscendRitual-converge {
-  border-color: #fbbf24;
-  box-shadow: inset 0 0 32px rgba(251, 191, 36, 0.52), 0 0 24px rgba(167, 139, 250, 0.44);
-  animation: ascendLevitateFloat 0.38s ease-in-out infinite;
-}
-
-.forgeAnvilFrame.isAscendRitual-ascendBurst {
-  border-color: #fef08a;
-  box-shadow: inset 0 0 36px rgba(255, 251, 235, 0.72), 0 0 28px rgba(251, 191, 36, 0.65);
-  animation: forgeAnvilRecoil 0.42s ease-out both;
-}
-
-.forgeAnvilFrame.isPeakMasterwork {
-  border-color: #fde047;
-  box-shadow:
-    inset 0 0 22px rgba(251, 191, 36, 0.45),
-    0 0 18px rgba(251, 191, 36, 0.42);
-}
-
-.ov .smBody.isForgeAltar .smAnvilWrap.isForgeAnim.isForge-success,
-.ov .smBody.isForgeAltar .smAnvilWrap.isForgeAnim.isForge-ascend,
-.ov .smBody.isForgeAltar .smAnvilWrap.isForgeAnim.isForge-fail {
-  animation: none;
-}
-
-.ov .smBody.isForgeAltar .smAnvilWrap.isForgeAnim.isForge-fail {
-  border-color: #64748b;
-  box-shadow: inset 0 0 22px rgba(100, 116, 139, 0.45);
-}
-
-.ov .smBody.isForgeAltar .smithyStarBurst,
-.ov .smBody.isForgeAltar .smStats.isStatPop .smStat {
-  animation: none;
-}
-
-.forgeEmberLayer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.forgeEmberDot {
-  position: absolute;
-  left: 50%;
-  top: 56%;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fffbeb 0%, #fbbf24 55%, #ea580c 100%);
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
-  animation: forgeEmberRise 0.56s ease-out var(--ed, 0ms) infinite;
-}
-
-.forgeEmberLayer.isPhase-omen .forgeEmberDot {
-  width: 6px;
-  height: 6px;
-  background: radial-gradient(circle, #ffffff 0%, #fde047 55%, #f97316 100%);
-  animation-duration: 0.38s;
-}
-
-.forgeEmberLayer.isArmorMotif .forgeEmberDot {
-  background: radial-gradient(circle, #ecfdf5 0%, #5eead4 55%, #0ea5e9 100%);
-  box-shadow: 0 0 8px rgba(45, 212, 191, 0.92);
-}
-
-.forgeEmberLayer.isArmorMotif.isPhase-omen .forgeEmberDot {
-  background: radial-gradient(circle, #ffffff 0%, #a7f3d0 55%, #38bdf8 100%);
-}
-
-.ascendGateOverlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.ascendGateSvg {
-  display: block;
-  width: 108px;
-  height: 108px;
-  opacity: 0.85;
-  animation: gachaSlowSpin 20s linear infinite;
-}
-
-.forgeAnvilFrame.isAscendRitual-aligning .ascendGateSvg {
-  opacity: 1;
-  animation: gachaSlowSpin 3.6s linear infinite;
-}
-
-.forgeAnvilFrame.isAscendRitual-converge .ascendGateSvg,
-.forgeAnvilFrame.isAscendRitual-ascendBurst .ascendGateSvg {
-  opacity: 1;
-  animation: gachaSlowSpin 1.2s linear infinite;
-}
-
-.forgeHammerOverlay {
-  position: absolute;
-  top: 6px;
-  right: 4px;
-  z-index: 5;
-  pointer-events: none;
-  transform-origin: 78% 78%;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
-}
-
-.forgeHammerOverlay.isPhase-heating {
-  animation: forgeHammerCock 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.forgeHammerOverlay.isPhase-omen {
-  animation: forgeHammerPoised 0.22s ease-in-out infinite;
-}
-
-.forgeHammerOverlay.isPhase-strike {
-  animation: forgeHammerSlam 0.38s cubic-bezier(0.22, 1.3, 0.36, 1) forwards;
-}
-
-.forgeHammerSvg {
-  display: block;
-  width: 54px;
-  height: 54px;
-}
-
-.forgePressOverlay {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 4px;
-  pointer-events: none;
-}
-
-.forgePressWing {
-  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.65));
-}
-
-.forgePressOverlay.isPhase-heating .forgePressWing.isLeft {
-  animation: forgePressWingInLeft 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.forgePressOverlay.isPhase-heating .forgePressWing.isRight {
-  animation: forgePressWingInRight 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.forgePressOverlay.isPhase-omen .forgePressWing.isLeft {
-  animation: forgePressWingTenseLeft 0.22s ease-in-out infinite;
-}
-
-.forgePressOverlay.isPhase-omen .forgePressWing.isRight {
-  animation: forgePressWingTenseRight 0.22s ease-in-out infinite;
-}
-
-.forgePressOverlay.isPhase-strike .forgePressWing.isLeft {
-  animation: forgePressWingClampLeft 0.38s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
-}
-
-.forgePressOverlay.isPhase-strike .forgePressWing.isRight {
-  animation: forgePressWingClampRight 0.38s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
-}
-
-.forgePressWingSvg {
-  display: block;
-  width: 28px;
-  height: 74px;
-}
-
-.forgeImpactFlare {
-  position: absolute;
-  top: 52%;
-  left: 50%;
   width: 98px;
   height: 98px;
-  border-radius: 50%;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--sm-acc, #f59e0b) 44%, #334155);
   background: radial-gradient(
-    circle,
-    rgba(255, 251, 235, 0.95) 0%,
-    rgba(251, 191, 36, 0.58) 38%,
-    rgba(245, 158, 11, 0) 72%
+    circle at 50% 50%,
+    color-mix(in srgb, var(--sm-acc, #f59e0b) 18%, #1a2335),
+    #090d16 90%
   );
-  pointer-events: none;
-  z-index: 4;
-  animation: forgeImpactFlash 0.38s ease-out 0.08s both;
-}
-
-.forgeImpactFlare.isArmorMotif {
-  background: radial-gradient(
-    circle,
-    rgba(236, 253, 245, 0.95) 0%,
-    rgba(45, 212, 191, 0.6) 40%,
-    rgba(20, 184, 166, 0) 74%
-  );
-}
-
-.forgeBladeSlash {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 112px;
-  height: 5px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 251, 235, 0) 0%,
-    #fef08a 38%,
-    #ffffff 52%,
-    #fb923c 72%,
-    rgba(234, 88, 12, 0) 100%
-  );
-  box-shadow: 0 0 14px rgba(254, 240, 138, 0.95);
-  pointer-events: none;
-  z-index: 5;
-  animation: forgeBladeSlashArc 0.32s cubic-bezier(0.18, 0.9, 0.3, 1) 0.06s both;
-}
-
-.forgeShockwaveRing {
-  position: absolute;
-  top: 52%;
-  left: 50%;
-  width: 102px;
-  height: 102px;
-  border-radius: 50%;
-  border: 2.5px solid #fef08a;
-  box-shadow: 0 0 14px rgba(251, 191, 36, 0.8);
-  pointer-events: none;
-  z-index: 4;
-  animation: forgeShockwave 0.38s ease-out 0.08s both;
-}
-
-.forgeShockwaveRing.isAscend {
-  border-color: #fde68a;
-  box-shadow: 0 0 18px rgba(251, 191, 36, 0.95);
-}
-
-.forgeHexShieldWave {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 84px;
-  height: 84px;
-  border: 2.5px solid #5eead4;
-  box-shadow: 0 0 14px rgba(45, 212, 191, 0.85);
-  clip-path: polygon(50% 0%, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%);
-  pointer-events: none;
-  z-index: 4;
-  animation: forgeHexWaveExpand 0.4s ease-out 0.05s both;
-}
-
-.forgeHexShieldWave.isOuter {
-  width: 104px;
-  height: 104px;
-  border-color: #a7f3d0;
-  animation-delay: 0.11s;
-}
-
-.ascendStarNova {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 96px;
-  height: 96px;
-  background: radial-gradient(
-    circle,
-    #ffffff 0%,
-    rgba(254, 240, 138, 0.9) 28%,
-    rgba(167, 139, 250, 0.45) 54%,
-    rgba(139, 92, 246, 0) 76%
-  );
-  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
-  pointer-events: none;
-  z-index: 5;
-  animation: ascendStarBurstFlash 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.forgeSparkBurst {
-  position: absolute;
-  top: 52%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-  z-index: 4;
-}
-
-.forgeSparkRay {
-  position: absolute;
-  left: 0;
-  top: -1px;
-  width: 14px;
-  height: 2.2px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #fffbeb 0%, #fbbf24 55%, rgba(249, 115, 22, 0) 100%);
-  transform-origin: left center;
-  animation: forgeSparkShoot 0.34s ease-out 0.08s both;
-}
-
-.forgeSparkRay.isAscend {
-  width: 16px;
-  height: 2.5px;
-  background: linear-gradient(90deg, #ffffff 0%, #fde047 50%, rgba(167, 139, 250, 0) 100%);
-}
-
-.smForgeBurst.isPeak {
-  filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.9));
-}
-
-.forgeFailPlumeLayer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 5;
-}
-
-.forgeFailSmoke {
-  position: absolute;
-  top: 52%;
-  left: 50%;
-  width: 24px;
-  height: 24px;
-  margin: -12px 0 0 -12px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(203, 213, 225, 0.55) 0%, rgba(100, 116, 139, 0.25) 55%, transparent 80%);
-  animation: forgeFailSmokeRise 0.72s ease-out both;
-}
-
-.forgeFailSmoke.isLeft {
-  --sx: -18px;
-}
-
-.forgeFailSmoke.isRight {
-  --sx: 18px;
-  animation-delay: 80ms;
-}
-
-.forgeVerdictPill {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: flex-start;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  max-width: 100%;
-  flex: 0 1 auto;
-  border: 1px solid #475569;
-  animation: none;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
 }
 
-.forgeVerdictPill.isStandby {
-  background: rgba(15, 23, 42, 0.72);
-  border-color: #334155;
-  color: #94a3b8;
-  animation: none;
-}
-
-.forgeVerdictPill.isForging {
-  background: linear-gradient(180deg, rgba(180, 83, 9, 0.55) 0%, rgba(120, 53, 15, 0.65) 100%);
-  border-color: #f59e0b;
-  color: #fde68a;
-}
-
-.forgeVerdictPill.isForging.isPhase-omen,
-.forgeVerdictPill.isForging.isPhase-strike {
-  background: linear-gradient(180deg, rgba(217, 119, 6, 0.85) 0%, rgba(146, 64, 14, 0.9) 100%);
-  border-color: #fde047;
-  color: #fffbeb;
-}
-
-.forgeVerdictPill.isForging.isArmorMotif {
-  background: linear-gradient(180deg, rgba(15, 118, 110, 0.65) 0%, rgba(17, 94, 89, 0.75) 100%);
-  border-color: #2dd4bf;
-  color: #ccfbf1;
-}
-
-.forgeVerdictPill.isForging.isArmorMotif.isPhase-omen,
-.forgeVerdictPill.isForging.isArmorMotif.isPhase-strike {
-  background: linear-gradient(180deg, rgba(13, 148, 136, 0.9) 0%, rgba(14, 116, 144, 0.92) 100%);
-  border-color: #a7f3d0;
-  color: #ecfdf5;
-}
-
-.forgeVerdictPill.isAscendRitual {
-  background: linear-gradient(180deg, rgba(91, 33, 182, 0.75) 0%, rgba(55, 48, 163, 0.85) 100%);
-  border-color: #a78bfa;
-  color: #ede9fe;
-}
-
-.forgeVerdictPill.isAscendRitual.isPhase-converge,
-.forgeVerdictPill.isAscendRitual.isPhase-ascendBurst {
-  background: linear-gradient(180deg, rgba(217, 119, 6, 0.92) 0%, rgba(124, 58, 237, 0.9) 100%);
-  border-color: #fef08a;
-  color: #fffbeb;
-}
-
-.forgeVerdictPill.is-success {
-  background: linear-gradient(180deg, #065f46 0%, #064e3b 100%);
-  border-color: #34d399;
-  color: #ecfdf5;
-}
-
-.forgeVerdictPill.is-success.isPeak {
-  background: linear-gradient(180deg, #b45309 0%, #065f46 100%);
-  border-color: #fde047;
-  color: #fef9c3;
-}
-
-.forgeVerdictPill.is-ascend {
-  background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
-  border-color: #fbbf24;
-  color: #fef3c7;
-}
-
-.forgeVerdictPill.is-fail {
-  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
-  border-color: #64748b;
-  color: #e2e8f0;
+.ov .smBody.isForgeAltar .forgeAnvilFrame .smithyAnvilSvg.forgeStaticIcon {
+  width: 82px;
+  height: 82px;
+  aspect-ratio: 1 / 1;
+  flex: none;
 }
 
 .forgeHeroInfo {
-  position: relative;
-  z-index: 1;
   min-width: 0;
+  height: 96px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 0;
 }
 
 .forgeTierLine {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 6px;
-  min-height: 22px;
+  gap: 8px;
+  height: 20px;
+  min-width: 0;
   overflow: hidden;
 }
 
-.forgeTierTag {
-  font-size: 10.2px;
+.forgeTierName {
+  font-size: 11px;
   font-weight: 800;
-  padding: 1px 7px;
-  border-radius: 5px;
-  border: 1px solid;
-  background: rgba(9, 13, 22, 0.72);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.forgeStarsSlot {
+.forgeHeroInfo .smithyStarTrack {
   display: inline-flex;
   align-items: center;
+  gap: 1.5px;
   flex-shrink: 0;
-  white-space: nowrap;
 }
 
 .forgeHeroInfo .smithyStarGlyph {
   color: #475569;
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 1;
 }
 
 .forgeHeroInfo .smithyStarGlyph.isLit {
   color: #fbbf24;
-  text-shadow: 0 0 8px rgba(251, 191, 36, 0.65);
+  text-shadow: none;
+}
+
+.forgeStatusText {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forgeStatusText.is-isBusy {
+  color: #fde047;
+}
+
+.forgeStatusText.is-isSuccess {
+  color: #4ade80;
+}
+
+.forgeStatusText.is-isAscend,
+.forgeStatusText.is-isAscendReady,
+.forgeStatusText.is-isMax {
+  color: #fde047;
+}
+
+.forgeStatusText.is-isFail {
+  color: #f87171;
 }
 
 .forgeStageHeading {
   margin: 0;
+  height: 26px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   font-family: 'Noto Serif Thai', 'Noto Sans Thai', serif;
-  font-size: 16.5px;
+  font-size: 17px;
   font-weight: 700;
   color: #f8fafc;
-  line-height: 22px;
-  height: 22px;
+  line-height: 26px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
-.forgeDeltaUp {
+.forgeHeadingNext {
   color: #4ade80;
   font-weight: 800;
+  flex-shrink: 0;
 }
 
-.forgeDeltaAsc {
+.forgeHeadingNext.isAscend,
+.forgeHeadingNext.isMax {
   color: #fde047;
-  font-weight: 800;
-}
-
-.forgeDeltaMax {
-  color: #fbbf24;
-  font-weight: 800;
 }
 
 .forgeFeedbackMsg {
-  font-size: 11px;
+  margin: 0;
+  height: 20px;
+  line-height: 20px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #cbd5e1;
-  line-height: 15.5px;
-  height: 31px;
-  min-height: 31px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.forgeFeedbackMsg.isForging {
+.forgeFeedbackMsg.is-isBusy {
   color: #fde68a;
 }
 
-.forgeFeedbackMsg.isSuccess {
+.forgeFeedbackMsg.is-isSuccess {
   color: #4ade80;
 }
 
-.forgeFeedbackMsg.isFail {
+.forgeFeedbackMsg.is-isAscend,
+.forgeFeedbackMsg.is-isAscendReady,
+.forgeFeedbackMsg.is-isMax {
+  color: #fde047;
+}
+
+.forgeFeedbackMsg.is-isFail {
   color: #f87171;
 }
 
 .forgeMeterSlot {
   width: 100%;
-  height: 14px;
+  height: 12px;
   display: flex;
   align-items: center;
   flex-shrink: 0;
 }
 
-.forgeSuspenseGauge {
-  position: relative;
+.forgeActionTrack {
   width: 100%;
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #070b14 0%, #16101b 100%);
-  border: 1px solid #2b364d;
-  overflow: visible;
-}
-
-.forgeGaugeZone.isSuccess {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 999px 2px 2px 999px;
-  background: linear-gradient(90deg, rgba(16, 185, 129, 0.45) 0%, rgba(245, 158, 11, 0.68) 100%);
-  transition: width 0.22s ease;
-}
-
-.forgeSuspenseGauge.isArmor .forgeGaugeZone.isSuccess {
-  background: linear-gradient(90deg, rgba(13, 148, 136, 0.48) 0%, rgba(56, 189, 248, 0.7) 100%);
-}
-
-.forgeSuspenseGauge.isResult-success .forgeGaugeZone.isSuccess {
-  background: linear-gradient(90deg, #059669 0%, #34d399 100%);
-}
-
-.forgeSuspenseGauge.isResult-fail {
-  border-color: #64748b;
-}
-
-.forgeGaugeThreshold {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  transform: translateX(-50%);
-  background: #fde047;
-  box-shadow: 0 0 6px rgba(253, 224, 71, 0.85);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.forgeSuspenseGauge.isArmor .forgeGaugeThreshold {
-  background: #a7f3d0;
-  box-shadow: 0 0 6px rgba(167, 243, 208, 0.9);
-}
-
-.forgeGaugeNeedle {
-  position: absolute;
-  top: 50%;
-  left: var(--forge-stop, 50%);
-  width: 10px;
-  height: 14px;
-  border-radius: 3px;
-  transform: translate(-50%, -50%);
-  background: #fffbeb;
-  border: 1.5px solid #f59e0b;
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.forgeSuspenseGauge.isArmor .forgeGaugeNeedle {
-  border-color: #2dd4bf;
-  box-shadow: 0 0 8px rgba(45, 212, 191, 0.85);
-}
-
-.forgeGaugeNeedle.isIdle {
-  width: 7px;
-  height: 11px;
-  opacity: 0.72;
-}
-
-.forgeGaugeNeedle.isPhase-heating {
-  animation: forgeNeedleSweep 0.42s ease-in-out infinite;
-}
-
-.forgeGaugeNeedle.isPhase-omen {
-  animation: forgeNeedleOmen 0.24s ease-in-out infinite;
-}
-
-.forgeGaugeNeedle.isPhase-strike {
-  left: var(--forge-stop, 50%);
-  animation: forgeNeedleSnap 0.34s cubic-bezier(0.22, 1.3, 0.36, 1) both;
-}
-
-.forgeGaugeNeedle.isResult-success {
-  background: #ecfdf5;
-  border-color: #34d399;
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.95);
-}
-
-.forgeGaugeNeedle.isResult-fail {
-  background: #cbd5e1;
-  border-color: #ef4444;
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
-}
-
-.forgeCrucibleBar {
-  width: 100%;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(6, 9, 17, 0.85);
-  border: 1px solid #283349;
+  background: #060911;
+  border: 1px solid #2b3549;
   overflow: hidden;
 }
 
-.forgeCrucibleFill {
+@keyframes forgeBarFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.forgeActionFill {
   display: block;
+  width: 100%;
   height: 100%;
-  width: 18%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #334155 0%, #64748b 100%);
-  transition: width 0.36s cubic-bezier(0.22, 0.85, 0.38, 1), background 0.2s ease, box-shadow 0.2s ease;
-}
-
-.forgeCrucibleFill.isPhase-heating {
-  width: 56%;
+  transform-origin: left center;
   background: linear-gradient(90deg, #b45309 0%, #f59e0b 100%);
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.72);
 }
 
-.forgeCrucibleFill.isPhase-omen {
-  width: 92%;
-  background: linear-gradient(90deg, #ea580c 0%, #fbbf24 55%, #fef08a 100%);
-  box-shadow: 0 0 14px rgba(251, 191, 36, 0.9);
+.forgeActionFill.isMode-armor {
+  background: linear-gradient(90deg, #0d9488 0%, #2dd4bf 100%);
 }
 
-.forgeCrucibleFill.isPhase-strike {
-  width: 100%;
-  background: linear-gradient(90deg, #f59e0b 0%, #fef08a 50%, #ffffff 100%);
-  box-shadow: 0 0 16px rgba(255, 251, 235, 0.95);
-}
-
-.forgeCrucibleFill.isAscend-aligning {
-  width: 44%;
-  background: linear-gradient(90deg, #7c3aed 0%, #a78bfa 100%);
-  box-shadow: 0 0 10px rgba(139, 92, 246, 0.75);
-}
-
-.forgeCrucibleFill.isAscend-converge {
-  width: 84%;
-  background: linear-gradient(90deg, #a78bfa 0%, #fbbf24 65%, #fef08a 100%);
-  box-shadow: 0 0 14px rgba(251, 191, 36, 0.88);
-}
-
-.forgeCrucibleFill.isAscend-ascendBurst {
-  width: 100%;
-  background: linear-gradient(90deg, #fbbf24 0%, #fef08a 52%, #ffffff 100%);
-  box-shadow: 0 0 18px rgba(255, 251, 235, 0.95);
-}
-
-.forgeCrucibleFill.isResult-success {
-  width: 100%;
-  background: linear-gradient(90deg, #059669 0%, #34d399 100%);
-}
-
-.forgeCrucibleFill.isResult-ascend {
-  width: 100%;
+.forgeActionFill.isMode-ascend {
   background: linear-gradient(90deg, #d97706 0%, #fde047 100%);
 }
 
-.forgeCrucibleFill.isResult-fail {
-  width: 34%;
+.forgeActionFill.isStatic.is-isSuccess {
+  background: linear-gradient(90deg, #059669 0%, #34d399 100%);
+}
+
+.forgeActionFill.isStatic.is-isAscend,
+.forgeActionFill.isStatic.is-isMax {
+  background: linear-gradient(90deg, #d97706 0%, #fde047 100%);
+}
+
+.forgeActionFill.isStatic.is-isFail {
   background: linear-gradient(90deg, #475569 0%, #94a3b8 100%);
 }
 
+.forgeActionFill.isFilling {
+  animation: forgeBarFill var(--fill-ms, 900ms) linear forwards;
+}
+
+/* Fixed 2-column Current -> Next bonus cards */
 .forgeStatGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .ov .smBody.isForgeAltar .forgeStatCard {
-  min-height: 48px;
+  height: 68px;
+  min-height: 68px;
   padding: 8px 10px;
   border-radius: 10px;
   border: 1px solid #2e3b52;
   background: linear-gradient(180deg, #161e2e 0%, #0e131e 100%);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 3px;
+  justify-content: space-between;
+  gap: 2px;
   min-width: 0;
+  box-sizing: border-box;
 }
 
-.ov .smBody.isForgeAltar .forgeStatCard > span {
-  font-size: 10.6px;
-  color: #94a3b8;
+.forgeStatLabel {
+  font-size: 10.8px;
   font-weight: 600;
+  color: #94a3b8;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ov .smBody.isForgeAltar .forgeStatCard > b {
-  font-size: 12.8px;
+.forgeStatMain {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.forgeStatMain > b {
+  font-size: 15px;
   font-weight: 800;
   color: #f8fafc;
+  line-height: 1.2;
+}
+
+.forgeDeltaUp {
+  font-size: 13px;
+  color: #4ade80;
+  font-weight: 800;
+}
+
+.forgeDeltaMax {
+  font-size: 12px;
+  color: #fbbf24;
+  font-weight: 800;
+}
+
+.forgeStatSub {
+  font-size: 10.2px;
+  font-weight: 600;
+  color: #94a3b8;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* Fixed-height panel across Enhance / Ascend / Max */
 .forgeControlPanel {
-  min-height: 98px;
-  padding: 9px 11px;
+  height: 118px;
+  min-height: 118px;
+  max-height: 118px;
+  padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid #334155;
-  background: linear-gradient(135deg, rgba(22, 30, 46, 0.96) 0%, rgba(13, 18, 29, 0.98) 100%);
+  background: linear-gradient(180deg, rgba(22, 30, 46, 0.96) 0%, rgba(13, 18, 29, 0.98) 100%);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 7px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .forgeControlPanel.isAscend {
   border-color: #f59e0b;
-  background: linear-gradient(135deg, rgba(69, 26, 3, 0.72) 0%, rgba(18, 22, 34, 0.98) 100%);
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.18);
+  background: linear-gradient(180deg, rgba(69, 26, 3, 0.6) 0%, rgba(18, 22, 34, 0.98) 100%);
 }
 
 .forgeControlPanel.isMax {
   border-color: #fbbf24;
-  background: linear-gradient(135deg, rgba(69, 26, 3, 0.55) 0%, rgba(15, 23, 42, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(69, 26, 3, 0.48) 0%, rgba(15, 23, 42, 0.96) 100%);
 }
 
 .forgePanelHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: nowrap;
   gap: 8px;
-  min-height: 20px;
+  height: 22px;
+  flex-wrap: nowrap;
 }
 
 .forgePanelTitle {
-  font-size: 11.4px;
+  font-size: 12px;
   font-weight: 700;
   color: #f8fafc;
   white-space: nowrap;
@@ -4636,17 +3578,10 @@
   min-width: 0;
 }
 
-.forgeMuted {
-  font-size: 10.2px;
-  font-weight: 600;
-  color: #94a3b8;
-}
-
 .forgeRateNum {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  min-width: 40px;
   text-align: right;
   flex-shrink: 0;
 }
@@ -4663,6 +3598,10 @@
   color: #f87171;
 }
 
+.forgeRateNum.isMax {
+  color: #fde047;
+}
+
 .forgeRateTrack {
   width: 100%;
   height: 8px;
@@ -4671,57 +3610,125 @@
   border: 1px solid #2b3549;
   overflow: hidden;
   display: flex;
+  flex-shrink: 0;
 }
 
 .forgeRateTrack > i {
   display: block;
   height: 100%;
-  transition: width 0.2s ease;
+  transition: width 0.18s ease;
 }
 
 .forgeRateTrack > i.isBase {
-  background: linear-gradient(90deg, #059669 0%, #34d399 100%);
+  background: #10b981;
 }
 
 .forgeRateTrack > i.isSmithy {
-  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 100%);
+  background: #38bdf8;
 }
 
 .forgeRateTrack > i.isLuck {
-  background: linear-gradient(90deg, #d97706 0%, #fde047 100%);
+  background: #fbbf24;
 }
 
-.forgeCostRow {
+.forgeLegendRow {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 3px 10px;
-  min-height: 24px;
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  min-width: 0;
-}
-
-.forgeCostRow > span {
+  gap: 12px;
+  height: 18px;
+  font-size: 10.8px;
+  font-weight: 600;
+  color: #cbd5e1;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
-.forgeCostRow .isReady {
-  color: #4ade80;
+.forgeLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
-.forgeCostRow .isShort {
-  color: #f87171;
+.forgeLegendItem > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  display: inline-block;
 }
 
-.forgeTokenRow {
+.forgeLegendItem > i.isBase {
+  background: #10b981;
+}
+
+.forgeLegendItem > i.isSmithy {
+  background: #38bdf8;
+}
+
+.forgeLegendItem > i.isLuck {
+  background: #fbbf24;
+}
+
+.forgeTokenRow,
+.forgeCostGrid,
+.forgePanelFoot {
+  height: 36px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: nowrap;
   gap: 8px;
-  min-height: 24px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.forgePanelFoot.isCenter {
+  justify-content: center;
+  font-size: 11.2px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.forgeCostGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.forgeCostCell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.2px;
+  font-weight: 700;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.forgeCostCell > span {
+  color: #cbd5e1;
+}
+
+.forgeCostCell > b {
+  font-variant-numeric: tabular-nums;
+}
+
+.forgeCostCell > b > em {
+  font-style: normal;
+  font-size: 10.2px;
+  margin-left: 2px;
+}
+
+.forgeCostCell.isReady > b {
+  color: #4ade80;
+}
+
+.forgeCostCell.isShort > b {
+  color: #f87171;
 }
 
 .forgeTokenLabel {
@@ -4731,24 +3738,26 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
+  min-width: 0;
 }
 
-.forgeTokenLabel b {
-  color: #fde047;
-  font-weight: 800;
+.forgeStepGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .forgeStepBtn {
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 28px;
   padding: 0;
   border-radius: 6px;
   border: 1px solid #475569;
   background: #1a2234;
   color: #f8fafc;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
   line-height: 1;
   display: inline-flex;
@@ -4763,26 +3772,49 @@
 }
 
 .forgeStepBtn:disabled {
-  opacity: 0.4;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
 .forgeStepVal {
-  min-width: 34px;
+  min-width: 36px;
   text-align: center;
-  font-size: 11.4px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #f8fafc;
   font-variant-numeric: tabular-nums;
 }
 
-.gachaGhostBtn:disabled {
-  opacity: 0.42;
+.forgeMaxTokenBtn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #1a2234;
+  color: #fde68a;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.forgeMaxTokenBtn:hover:not(:disabled) {
+  border-color: #fbbf24;
+  background: #27324a;
+}
+
+.forgeMaxTokenBtn:disabled {
+  opacity: 0.38;
+  color: #94a3b8;
   cursor: not-allowed;
 }
 
 .ov .smFoot.isGachaFoot .smBtn.gachaPullBtn,
 .smSheet .smFoot.isGachaFoot .smBtn.gachaPullBtn {
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4795,10 +3827,6 @@
   background: linear-gradient(180deg, #d97706 0%, #b45309 55%, #78350f 100%);
   color: #fffbeb;
   font-weight: 800;
-  box-shadow:
-    inset 0 1px 0 rgba(254, 249, 195, 0.55),
-    0 3px 0 #451a03,
-    0 8px 22px rgba(245, 158, 11, 0.4);
 }
 
 .ov .smBtn.gachaPullBtn.isAscend:hover:not(:disabled),
@@ -4814,10 +3842,6 @@
   background: linear-gradient(180deg, #0d9488 0%, #0f766e 55%, #115e59 100%);
   color: #ecfdf5;
   font-weight: 800;
-  box-shadow:
-    inset 0 1px 0 rgba(167, 243, 208, 0.45),
-    0 3px 0 #042f2e,
-    0 8px 20px rgba(20, 184, 166, 0.34);
 }
 
 .ov .smBtn.gachaPullBtn.isArmorEnhance:hover:not(:disabled),
@@ -4831,10 +3855,12 @@
 .smSheet .smBtn.gachaPullBtn:disabled {
   background: #1e293b;
   border-color: #334155;
-  color: #64748b;
+  color: #94a3b8;
   box-shadow: none;
+  cursor: not-allowed;
 }
 
+/* Ascension Confirmation Dialog */
 .forgeAscendConfirmBackdrop {
   position: fixed;
   inset: 0;
@@ -4848,13 +3874,11 @@
 
 .forgeAscendConfirmCard {
   width: min(390px, 100%);
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 16px 18px;
-  background: linear-gradient(180deg, #1b1629 0%, #120f1e 100%);
+  background: linear-gradient(180deg, #191627 0%, #110f1d 100%);
   border: 1.5px solid rgba(253, 224, 71, 0.62);
-  box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(254, 249, 195, 0.25);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
   color: #f8fafc;
   display: flex;
   flex-direction: column;
@@ -4865,8 +3889,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .forgeAscendConfirmTitle {
@@ -4874,13 +3897,9 @@
   color: #fef08a;
 }
 
-.forgeAscendConfirmBadge {
-  font: 700 12px/1.2 'Noto Sans Thai', sans-serif;
+.forgeAscendConfirmRank {
+  font: 800 12.5px/1.2 'Noto Sans Thai', sans-serif;
   font-variant-numeric: tabular-nums;
-  padding: 3px 9px;
-  border-radius: 99px;
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(253, 224, 71, 0.5);
   color: #fde68a;
   white-space: nowrap;
 }
@@ -4889,11 +3908,11 @@
 .forgeAscendConfirmCosts {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   padding: 10px 12px;
-  border-radius: 11px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .forgeAscendConfirmStatRow,
@@ -4935,147 +3954,146 @@
   margin-top: 2px;
 }
 
-.forgeAscendCancelBtn {
-  height: 40px;
+.forgeAscendCancelBtn,
+.forgeAscendOkBtn {
+  height: 44px;
+  min-height: 44px;
   justify-content: center;
 }
 
-.forgeAscendOkBtn {
-  height: 40px;
-}
-
 @media (max-width: 560px) {
-
-  .forgeSeg > button {
-    min-width: 0;
-    padding: 0 5px;
-    font-size: 10.4px;
+  .ov .smBody.isForgeAltar {
+    padding: 9px 10px;
+    gap: 7px;
   }
-  .forgeInfoPill {
-    font-size: 9.8px;
-    padding: 3px 7px;
+  .forgeSeg > button {
+    padding: 0 8px;
+    font-size: 11.4px;
+  }
+  .forgeTabRank {
+    font-size: 10.8px;
+  }
+  .forgeResCell > span {
+    font-size: 9px;
+  }
+  .forgeResCell > b {
+    font-size: 10.2px;
   }
   .ov .smBody.isForgeAltar .forgeAltarStage {
-    grid-template-columns: 94px minmax(0, 1fr);
+    grid-template-columns: 82px minmax(0, 1fr);
     gap: 10px;
-    min-height: 124px;
+    height: 112px;
+    min-height: 112px;
+    max-height: 112px;
     padding: 10px;
   }
   .forgeAnvilFrame {
-    width: 94px;
-    height: 94px;
+    width: 82px;
+    height: 82px;
   }
-  .forgeHammerSvg {
-    width: 44px;
-    height: 44px;
-  }
-  .forgePressWingSvg {
-    width: 22px;
-    height: 58px;
-  }
-  .ascendGateSvg {
-    width: 88px;
-    height: 88px;
-  }
-  .forgeBladeSlash {
-    width: 92px;
-  }
-  .forgeHexShieldWave {
+  .ov .smBody.isForgeAltar .forgeAnvilFrame .smithyAnvilSvg.forgeStaticIcon {
     width: 68px;
     height: 68px;
   }
-  .forgeHexShieldWave.isOuter {
-    width: 86px;
-    height: 86px;
-  }
-  .ascendStarNova {
-    width: 78px;
-    height: 78px;
-  }
-  .forgeImpactFlare {
-    width: 80px;
-    height: 80px;
-  }
-  .forgeShockwaveRing {
-    width: 84px;
-    height: 84px;
-  }
-  .forgeArrayRing {
-    left: 57px;
-    width: 126px;
-    height: 126px;
+  .forgeHeroInfo {
+    height: 88px;
   }
   .forgeStageHeading {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .forgeHeroInfo .smithyStarGlyph {
+    font-size: 11px;
+  }
+  .forgeFeedbackMsg {
+    font-size: 10.8px;
+  }
+  .ov .smBody.isForgeAltar .forgeStatCard {
+    height: 64px;
+    min-height: 64px;
+    padding: 7px 9px;
+  }
+  .forgeStatMain > b {
     font-size: 13.5px;
   }
-
+  .forgeDeltaUp {
+    font-size: 11.8px;
+  }
+  .forgeControlPanel {
+    height: 114px;
+    min-height: 114px;
+    max-height: 114px;
+    padding: 9px 10px;
+  }
+  .forgeLegendRow {
+    gap: 8px;
+    font-size: 10.2px;
+  }
+  .forgeTokenLabel {
+    font-size: 10.2px;
+  }
+  .forgeStepBtn {
+    width: 28px;
+    height: 28px;
+  }
+  .forgeStepVal {
+    min-width: 30px;
+    font-size: 11px;
+  }
+  .forgeMaxTokenBtn {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
 }
 
 /* 7. Reduced Motion Compliance */
 @media (prefers-reduced-motion: reduce) {
   #home .go:not(.sec)::after,
-#home .go::after,
-.ov .smBtn::after,
-.smSheet .smBtn::after,
-.ov .card .btn::after,
-.ov .smForgeBurst,
-.ov .smAnvilSheenClip,
-.forgeArrayRing,
-.forgeHeatSweep,
-.forgeEmberLayer,
-.forgeHammerOverlay,
-.forgePressOverlay,
-.forgeBladeSlash,
-.forgeHexShieldWave,
-.ascendSkyBeam,
-.ascendStarNova,
-.forgeFailPlumeLayer,
-.forgeImpactFlare,
-.forgeShockwaveRing,
-.forgeSparkBurst {
+  #home .go::after,
+  .ov .smBtn::after,
+  .smSheet .smBtn::after,
+  .ov .card .btn::after,
+  .ov .smForgeBurst,
+  .ov .smAnvilSheenClip {
     animation: none !important;
     transition: none !important;
     display: none;
   }
-  .forgeVerdictPill,
-.forgeAnvilFrame,
-.ascendGateSvg,
-.forgeGaugeNeedle,
-.ov .smAnvilWrap.isForgeAnim,
-.ov .smithyStarBurst,
-.ov .smStats.isStatPop .smStat,
-.sectPortraitLoadingOrb {
+  .forgeActionFill,
+  .forgeRateTrack > i,
+  .sectPortraitLoadingOrb {
     animation: none !important;
+    transition: none !important;
   }
   #home .go,
-#sp .bt,
-#sp .bt .ic,
-.quickHudBtn,
-#camSwitch,
-.topIconBtn,
-#topCfg,
-.ov .smBtn,
-.smSheet .smBtn,
-.ov .card .btn,
-.ov .smClose,
-.smSheet .smClose,
-.ov .smChipBtn,
-.ov .smGearBtn,
-.gachaGhostBtn,
-.forgeSeg > button {
+  #sp .bt,
+  #sp .bt .ic,
+  .quickHudBtn,
+  #camSwitch,
+  .topIconBtn,
+  #topCfg,
+  .ov .smBtn,
+  .smSheet .smBtn,
+  .ov .card .btn,
+  .ov .smClose,
+  .smSheet .smClose,
+  .ov .smChipBtn,
+  .ov .smGearBtn,
+  .gachaGhostBtn,
+  .forgeSeg > button {
     transition: none !important;
   }
   #home .go:hover,
-#home .go:active,
-#sp .bt:hover,
-#sp .bt:active,
-#sp .bt:hover .ic,
-.quickHudBtn:hover,
-.quickHudBtn:active,
-#camSwitch:hover,
-#camSwitch:active,
-.ov .smBtn:hover,
-.ov .smBtn:active {
+  #home .go:active,
+  #sp .bt:hover,
+  #sp .bt:active,
+  #sp .bt:hover .ic,
+  .quickHudBtn:hover,
+  .quickHudBtn:active,
+  #camSwitch:hover,
+  #camSwitch:active,
+  .ov .smBtn:hover,
+  .ov .smBtn:active {
     transform: none !important;
   }
 }
