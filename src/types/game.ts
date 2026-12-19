@@ -1147,6 +1147,7 @@ export interface AbyssSaveState {
   maxDepth: number;
   autoDepth: boolean;
   autoPlay?: boolean;
+  autoRelic?: boolean;
   shards: number;
   totalShards: number;
   bossKills: number;
@@ -1155,6 +1156,7 @@ export interface AbyssSaveState {
   sealsLit: number;
   relics: Record<AbyssRelicId, number>;
   squadIndices: number[];
+  preferredSquadIndices?: number[];
   bestiary: Partial<Record<AbyssMonsterKind, number>>;
 }
 

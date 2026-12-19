@@ -3663,6 +3663,14 @@ export class SkySectEngine {
     this.abyss.toggleAutoPlay();
   }
 
+  public toggleAbyssAutoRelic(): void {
+    this.abyss.toggleAutoRelic();
+  }
+
+  public quickStartAbyssAuto(): void {
+    this.abyss.quickStartAuto();
+  }
+
   public interactAbyssObelisk(id: number): boolean {
     return this.abyss.interactObelisk(id);
   }

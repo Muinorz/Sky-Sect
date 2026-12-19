@@ -178,7 +178,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                     ชั้น {snap.depth}/{snap.maxDepth}
                   </div>
                   <div className="abyssBannerDesc">
-                    ออโต้จะเติมทีม เปิดหีบ จุดผนึก และปลุกบอสให้เอง
+                    ออโต้ถอยพักเลือดต่ำกว่า 25% จำทีมเดิม ลดชั้นและล็อคเองถ้าทีมแตก และเก็บหีบที่รอให้เมื่อเปลี่ยนชั้น
                   </div>
                 </div>
                 <div className="abyssSimpleCtrl">
@@ -206,6 +206,7 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                   <button
                     type="button"
                     className={`smBtn isXs${snap.autoPlay ? ' isOk' : ''}`}
+                    title="เติมทีม (จำทีมเดิม) ถอยพักเลือดน้อย เปิดหีบ จุดผนึก และปลุกบอสอัตโนมัติ"
                     onClick={() => trigger(() => engine.toggleAbyssAutoPlay())}
                   >
                     {snap.autoPlay ? '🤖 ออโต้: เปิด' : '⏸️ ออโต้: ปิด'}
@@ -213,10 +214,18 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
                   <button
                     type="button"
                     className={`smBtn isXs${snap.autoDepth ? ' isOk' : ''}`}
-                    title="ขึ้นชั้นถัดไปเองเมื่อชนะบอส"
+                    title="ขึ้นชั้นถัดไปเองเมื่อชนะบอส (ถ้าทีมแตกหรือล้มติด 3 ครั้งจะลดชั้นและล็อคให้อัตโนมัติ)"
                     onClick={() => trigger(() => engine.toggleAbyssAutoDepth())}
                   >
-                    {snap.autoDepth ? '🔁 ขึ้นชั้นเอง' : '⏸️ อยู่ชั้นเดิม'}
+                    {snap.autoDepth ? '🔁 ขึ้นชั้นเอง' : '🔒 ล็อคชั้น'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`smBtn isXs${snap.autoRelic ? ' isOk' : ''}`}
+                    title="อัปเกรดรีลิคที่ราคาถูกที่สุดให้อัตโนมัติเมื่อผลึกพอ"
+                    onClick={() => trigger(() => engine.toggleAbyssAutoRelic())}
+                  >
+                    {snap.autoRelic ? '🪨 อัปรีลิค: เปิด' : '🪨 อัปรีลิค: ปิด'}
                   </button>
                 </div>
               </div>
@@ -372,8 +381,18 @@ export function AbyssModal({ engine, onClose, onRefresh }: AbyssModalProps) {
 
           {tab === 'relics' && (
             <>
-              <div className="smNote">
-                ใช้ผลึก 💎 อัปเกรดพลังถาวร (ป้าย 「ทั้งสำนัก」 มีผลทุกเกาะ)
+              <div className="abyssRelicTopBar">
+                <div className="smNote">
+                  ใช้ผลึก 💎 อัปเกรดพลังถาวร (ป้าย 「ทั้งสำนัก」 มีผลทุกเกาะ)
+                </div>
+                <button
+                  type="button"
+                  className={`smBtn isXs${snap.autoRelic ? ' isOk' : ''}`}
+                  title="อัปเกรดรีลิคที่ราคาถูกที่สุดให้อัตโนมัติเมื่อผลึกพอ"
+                  onClick={() => trigger(() => engine.toggleAbyssAutoRelic())}
+                >
+                  {snap.autoRelic ? '🪨 อัปรีลิคออโต้: เปิด' : '🪨 อัปรีลิคออโต้: ปิด'}
+                </button>
               </div>
               <div className="abyssRelicGrid">
                 {ABYSS_RELICS.map((r) => {

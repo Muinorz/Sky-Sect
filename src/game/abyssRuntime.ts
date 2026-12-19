@@ -124,6 +124,12 @@ const STEER_RAY_FRACS: readonly number[] = [0.32, 0.66, 1.0];
 const STEER_SWEEP_ANGLES: readonly number[] = [0.42, 0.82, 1.24, 1.66, 2.08, 2.5, 2.88];
 const STEER_SIGNS: readonly (1 | -1)[] = [1, -1];
 const SKILL_PRIORITY_SLOTS: readonly number[] = [1, 0];
+const ABYSS_KO_EVAC_SEC = 2.0;
+const ABYSS_LOW_HP_RETREAT_RATIO = 0.25;
+const ABYSS_AUTO_REFILL_SEC = 2.2;
+const ABYSS_AUTO_CHEST_SEC = 2.5;
+const ABYSS_AUTO_SEAL_SEC = 3.8;
+const ABYSS_AUTO_RELIC_SEC = 4.0;
 const ABYSS_VANISH_OPTS: MonsterVanishAnimOpts = {
   lift: 0.34,
   minScale: 0.18,
@@ -372,9 +378,11 @@ export class AbyssRuntime {
   private mobSpawnCd = 1.2;
   private chestSpawnCd = 24;
   private bossCooldown = 0;
-  private autoSealCd = 6.5;
-  private autoChestCd = 5.5;
-  private autoRefillCd = 4.0;
+  private autoSealCd = ABYSS_AUTO_SEAL_SEC;
+  private autoChestCd = ABYSS_AUTO_CHEST_SEC;
+  private autoRefillCd = 1.8;
+  private autoRelicCd = ABYSS_AUTO_RELIC_SEC;
+  private recentKoCount = 0;
   private enemyGroup: THREE.Group;
   private dyingEnemies: AbyssDyingEnemy[] = [];
   private lastVisible = false;
@@ -517,6 +525,7 @@ export class AbyssRuntime {
     this.mobSpawnCd = 1.2;
     this.chestSpawnCd = 24;
     this.bossCooldown = 0;
+    this.recentKoCount = 0;
     this.lastVisible = false;
     this.isle.group.visible = false;
     this.enemyGroup.visible = false;
@@ -532,6 +541,7 @@ export class AbyssRuntime {
     this.mobSpawnCd = 1.2;
     this.chestSpawnCd = 24;
     this.bossCooldown = 0;
+    this.recentKoCount = 0;
     this.lastVisible = false;
     this.isle.group.visible = false;
     this.enemyGroup.visible = false;
@@ -649,7 +659,6 @@ export class AbyssRuntime {
     let lz = z - this.cz;
     const maxR = ABYSS_PLAYABLE_RADIUS - Math.max(0.78, pad);
     const minOb = ABYSS_OBELISK_RADIUS + pad * 0.35;
-    const minAltar = ABYSS_ALTAR_RADIUS + pad * 0.35;
     const minChest = ABYSS_CHEST_RADIUS + pad * 0.25;
 
     for (let pass = 0; pass < 2; pass++) {
@@ -693,11 +702,14 @@ export class AbyssRuntime {
           lz = slot[1] + Math.sin(ang) * minChest;
         }
       }
-      const ar = Math.hypot(lx, lz);
-      if (ar < minAltar) {
-        const ang = ar > 1e-4 ? Math.atan2(lz, lx) : Math.PI / 2;
-        lx = Math.cos(ang) * minAltar;
-        lz = Math.sin(ang) * minAltar;
+      if (ABYSS_ALTAR_RADIUS > 0) {
+        const minAltar = ABYSS_ALTAR_RADIUS + pad * 0.35;
+        const ar = Math.hypot(lx, lz);
+        if (ar < minAltar) {
+          const ang = ar > 1e-4 ? Math.atan2(lz, lx) : Math.PI / 2;
+          lx = Math.cos(ang) * minAltar;
+          lz = Math.sin(ang) * minAltar;
+        }
       }
       const rEnd = Math.hypot(lx, lz);
       if (rEnd > maxR && rEnd > 1e-4) {
@@ -725,7 +737,7 @@ export class AbyssRuntime {
     const lz = wz - this.cz;
     const r = Math.hypot(lx, lz);
     if (r > ABYSS_PLAYABLE_RADIUS - Math.max(0.84, pad)) return true;
-    if (r < ABYSS_ALTAR_RADIUS + pad * 0.48) return true;
+    if (ABYSS_ALTAR_RADIUS > 0 && r < ABYSS_ALTAR_RADIUS + pad * 0.48) return true;
     const minOb = ABYSS_OBELISK_RADIUS + pad * 0.48;
     for (let i = 0; i < ABYSS_OBELISK_LOCAL.length; i++) {
       if (ignoreObeliskId === i) continue;
@@ -751,7 +763,9 @@ export class AbyssRuntime {
     const lz = wz - this.cz;
     const r = Math.hypot(lx, lz);
     let minGap = ABYSS_PLAYABLE_RADIUS - 0.8 - r;
-    minGap = Math.min(minGap, r - ABYSS_ALTAR_RADIUS);
+    if (ABYSS_ALTAR_RADIUS > 0) {
+      minGap = Math.min(minGap, r - ABYSS_ALTAR_RADIUS);
+    }
     for (let i = 0; i < ABYSS_OBELISK_LOCAL.length; i++) {
       const ob = ABYSS_OBELISK_LOCAL[i];
       minGap = Math.min(minGap, Math.hypot(lx - ob.x, lz - ob.z) - ABYSS_OBELISK_RADIUS);
@@ -1112,8 +1126,8 @@ export class AbyssRuntime {
       sectCombatHoldT: 0,
     });
     this.syncSavedSquadIndices();
-
     if (!silent) {
+      this.rememberPreferredMember(vsIdx);
       const col = d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xc084fc;
       if (vis) {
         this.host.fx.dimensionalRift(clamped.x, this.surfaceY + 0.65, clamped.z, yaw, col, 0.95, 0.65, 0.05);
@@ -1125,11 +1139,37 @@ export class AbyssRuntime {
     return { ok: true, msg: `🌑 ส่ง ${this.host.getHeroName(v, vsIdx)} สู่เกาะสุริยคราสแล้ว` };
   }
 
+  private rememberPreferredMember(vsIdx: number): void {
+    const list = this.state.preferredSquadIndices ? [...this.state.preferredSquadIndices] : [];
+    if (!list.includes(vsIdx)) {
+      if (list.length >= ABYSS_MAX_SQUAD) list.shift();
+      list.push(vsIdx);
+      this.state.preferredSquadIndices = list;
+    }
+  }
+
+  private forgetPreferredMember(vsIdx: number): void {
+    if (!this.state.preferredSquadIndices?.length) return;
+    this.state.preferredSquadIndices = this.state.preferredSquadIndices.filter((n) => n !== vsIdx);
+  }
+
+  private syncPreferredSquadFromCurrent(): void {
+    const list: number[] = [];
+    for (const k of this.squad.keys()) {
+      if (list.length >= ABYSS_MAX_SQUAD) break;
+      list.push(k);
+    }
+    this.state.preferredSquadIndices = list;
+  }
+
   public recallDisciple(vsIdx: number, silent = false): boolean {
     if (!this.squad.has(vsIdx)) return false;
     const mem = this.squad.get(vsIdx)!;
     this.squad.delete(vsIdx);
     this.syncSavedSquadIndices();
+    if (!silent) {
+      this.forgetPreferredMember(vsIdx);
+    }
     hideRigTurret(this.host.getVillagers()[vsIdx]?.av2);
 
     if (!silent && this.host.isViewingAbyss()) {
@@ -1159,6 +1199,8 @@ export class AbyssRuntime {
       this.recallDisciple(ids[i], true);
     }
     this.state.autoPlay = false;
+    this.state.preferredSquadIndices = [];
+    this.recentKoCount = 0;
     this.syncSavedSquadIndices();
     this.host.toast('⛩️ เรียกทีมสำรวจเกาะสุริยคราสกลับสำนักแล้ว');
     this.host.onUiSync();
@@ -1168,6 +1210,23 @@ export class AbyssRuntime {
   private autoRefillOne(): boolean {
     if (this.squad.size >= ABYSS_MAX_SQUAD) return false;
     const vs = this.host.getVillagers();
+    const pref = this.state.preferredSquadIndices || [];
+    // First try returning remembered teammates once they've recovered
+    for (let pi = 0; pi < pref.length; pi++) {
+      const idx = pref[pi];
+      const v = vs[idx];
+      const d = v?.sx;
+      if (!v || v.wk || !d || d.ko || this.squad.has(idx) || this.host.isRitualLocked(v)) continue;
+      if (d.st === 'raid' || d.st === 'tower' || d.st === 'heal') continue;
+      const mhp = Math.max(1, this.host.maxHpOf(d));
+      if (d.hp < mhp * 0.7) continue;
+      const res = this.deployDisciple(idx, undefined, undefined, true, 0.12);
+      if (res.ok) {
+        this.host.onUiSync();
+        this.host.onSaveSoon();
+        return true;
+      }
+    }
     let bestIdx = -1;
     let bestScore = -Infinity;
     for (let i = 0; i < vs.length; i++) {
@@ -1192,7 +1251,7 @@ export class AbyssRuntime {
     return res.ok;
   }
 
-  public deployBest(): number {
+  public deployBest(silentToast = false): number {
     const wasEmpty = this.squad.size === 0;
     const vs = this.host.getVillagers();
     const candidates: { idx: number; score: number }[] = [];
@@ -1210,24 +1269,55 @@ export class AbyssRuntime {
     let added = 0;
     for (const c of candidates) {
       if (this.squad.size >= ABYSS_MAX_SQUAD) break;
-      const res = this.deployDisciple(c.idx, undefined, undefined, true, 0.22 + added * 0.65);
+      const res = this.deployDisciple(c.idx, undefined, undefined, true, 0.18 + added * 0.35);
       if (res.ok) added++;
     }
     if (added > 0) {
+      this.syncPreferredSquadFromCurrent();
       if (wasEmpty) {
         this.state.autoPlay = true;
-        this.autoSealCd = 5.5;
-        this.autoChestCd = 4.5;
+        this.autoSealCd = ABYSS_AUTO_SEAL_SEC;
+        this.autoChestCd = ABYSS_AUTO_CHEST_SEC;
       }
-      this.host.toast(`🌑 ส่งยอดฝีมือ ${added} คนออกสำรวจเกาะสุริยคราส!`);
+      if (!silentToast) {
+        this.host.toast(`🌑 ส่งยอดฝีมือ ${added} คนออกสำรวจเกาะสุริยคราส!`);
+      }
       this.host.onUiSync();
       this.host.onSaveSoon();
-    } else if (this.squad.size >= ABYSS_MAX_SQUAD) {
-      this.host.toast(`🌑 ทีมเต็มแล้ว (${ABYSS_MAX_SQUAD}/${ABYSS_MAX_SQUAD})`);
-    } else {
-      this.host.toast('ไม่มีศิษย์สายต่อสู้ว่างอยู่ในสำนัก');
+    } else if (!silentToast) {
+      if (this.squad.size >= ABYSS_MAX_SQUAD) {
+        this.host.toast(`🌑 ทีมเต็มแล้ว (${ABYSS_MAX_SQUAD}/${ABYSS_MAX_SQUAD})`);
+      } else {
+        this.host.toast('ไม่มีศิษย์สายต่อสู้ว่างอยู่ในสำนัก');
+      }
     }
     return added;
+  }
+
+  public quickStartAuto(): void {
+    this.state.autoPlay = true;
+    this.state.autoDepth = true;
+    this.recentKoCount = 0;
+    this.autoRefillCd = 0.8;
+    this.autoChestCd = 0.8;
+    this.autoSealCd = 1.6;
+    const added = this.deployBest(true);
+    const collected = this.collectAllActiveChests(true);
+    const bossAlive = this.enemies.some((e) => e.isBoss && e.hp > 0);
+    if (!bossAlive && this.bossCooldown <= 0.1 && this.squad.size > 0) {
+      for (let oi = 0; oi < ABYSS_OBELISK_COUNT; oi++) {
+        if (!this.obeliskLit[oi]) {
+          this.interactObelisk(oi);
+          break;
+        }
+      }
+    }
+    const parts: string[] = [`ทีม ${this.squad.size}/${ABYSS_MAX_SQUAD}`];
+    if (added > 0) parts.push(`ส่งเพิ่ม +${added}`);
+    if (collected > 0) parts.push(`เก็บหีบ ${collected}`);
+    this.host.toast(`🤖 เปิดออโต้เต็มระบบ! (${parts.join(' · ')})`);
+    this.host.onUiSync();
+    this.host.onSaveSoon();
   }
 
   public ensureManualHeroDeployed(
@@ -1293,24 +1383,57 @@ export class AbyssRuntime {
     m.vz = 0;
   }
 
-  public setDepth(nextDepth: number): void {
+  private collectAllActiveChests(silent = false): number {
+    if (this.activeChests.size === 0) return 0;
+    const vs = this.host.getVillagers();
+    let firstAliveV: VillagerEntity | null = null;
+    for (const [vsIdx, mem] of this.squad.entries()) {
+      if (mem.downT > 0) continue;
+      const cand = vs[vsIdx];
+      if (cand && cand.sx && cand.sx.hp > 0) {
+        firstAliveV = cand;
+        break;
+      }
+    }
+    const slots = Array.from(this.activeChests);
+    let collected = 0;
+    for (let i = 0; i < slots.length; i++) {
+      if (this.openChest(slots[i], firstAliveV, silent)) {
+        collected++;
+      }
+    }
+    return collected;
+  }
+
+  public setDepth(nextDepth: number, silent = false): void {
     const clamped = Math.max(1, Math.min(this.state.maxDepth, Math.floor(nextDepth)));
     if (clamped === this.state.depth) return;
+    const collected = this.collectAllActiveChests(true);
     this.state.depth = clamped;
     this.obeliskLit = [false, false, false];
     this.bossCooldown = 0;
+    this.recentKoCount = 0;
     this.seedInitialEntities(true);
     if (this.host.isViewingAbyss()) {
       this.host.fx.wave(this.cx, this.cz, 0xc084fc, 6.5, this.surfaceY + 0.15);
       this.host.sfx('warp', this.cx, this.cz, { vol: 0.55 });
     }
-    this.host.toast(`🌑 เปลี่ยนระดับความลึกเป็นชั้น ${clamped}`);
+    if (!silent) {
+      this.host.toast(
+        collected > 0
+          ? `🌑 เปลี่ยนระดับเป็นชั้น ${clamped} · เก็บหีบค้าง ${collected} ใบให้อัตโนมัติ!`
+          : `🌑 เปลี่ยนระดับความลึกเป็นชั้น ${clamped}`
+      );
+    }
     this.host.onUiSync();
     this.host.onSaveSoon();
   }
 
   public toggleAutoDepth(): void {
     this.state.autoDepth = !this.state.autoDepth;
+    this.host.toast(
+      this.state.autoDepth ? '🔁 เปิดขึ้นชั้นอัตโนมัติหลังชนะบอส' : '🔒 ล็อคชั้นฟาร์มไว้ที่ชั้นนี้'
+    );
     this.host.onUiSync();
     this.host.onSaveSoon();
   }
@@ -1318,12 +1441,54 @@ export class AbyssRuntime {
   public toggleAutoPlay(): void {
     const next = !(this.state.autoPlay !== false);
     this.state.autoPlay = next;
-    this.autoSealCd = 5.0;
-    this.autoChestCd = 4.0;
-    this.autoRefillCd = 2.0;
+    this.autoSealCd = ABYSS_AUTO_SEAL_SEC;
+    this.autoChestCd = ABYSS_AUTO_CHEST_SEC;
+    this.autoRefillCd = 1.2;
     this.host.toast(next ? '🤖 เปิดโหมดออโต้เกาะคราสแล้ว' : '⏸️ ปิดโหมดออโต้เกาะคราสแล้ว');
     this.host.onUiSync();
     this.host.onSaveSoon();
+  }
+
+  public toggleAutoRelic(): void {
+    const next = !this.state.autoRelic;
+    this.state.autoRelic = next;
+    this.autoRelicCd = 1.0;
+    this.host.toast(next ? '🪨 เปิดอัปรีลิคอัตโนมัติแล้ว' : '⏸️ ปิดอัปรีลิคอัตโนมัติแล้ว');
+    this.host.onUiSync();
+    this.host.onSaveSoon();
+  }
+
+  private tryAutoUpgradeCheapestRelic(): boolean {
+    if (!this.state.autoRelic) return false;
+    let bestId: AbyssRelicId | null = null;
+    let bestCost = Infinity;
+    for (let i = 0; i < ABYSS_RELICS.length; i++) {
+      const r = ABYSS_RELICS[i];
+      const lv = this.state.relics[r.id] || 0;
+      const cost = getAbyssRelicCost(r.id, lv);
+      if (this.state.shards >= cost && cost < bestCost) {
+        bestCost = cost;
+        bestId = r.id;
+      }
+    }
+    if (!bestId) return false;
+    const res = this.upgradeRelic(bestId);
+    if (res.ok && this.host.isViewingAbyss()) {
+      this.host.toast(`🤖 ${res.msg}`);
+    }
+    return res.ok;
+  }
+
+  private getUpgradeableRelicCount(): number {
+    let count = 0;
+    const shards = this.state.shards;
+    for (let i = 0; i < ABYSS_RELICS.length; i++) {
+      const r = ABYSS_RELICS[i];
+      if (shards >= getAbyssRelicCost(r.id, this.state.relics[r.id] || 0)) {
+        count++;
+      }
+    }
+    return count;
   }
 
   public interactObelisk(id: number, actorName?: string): boolean {
@@ -1379,9 +1544,8 @@ export class AbyssRuntime {
     if (this.enemies.some((e) => e.isBoss && e.hp > 0)) return false;
     if (this.bossCooldown > 0.1) return false;
     this.obeliskLit = [true, true, true];
-    const ang = Math.PI / 2;
-    const bx = this.cx + Math.cos(ang) * 5.25;
-    const bz = this.cz + Math.sin(ang) * 5.25;
+    const bx = this.cx;
+    const bz = this.cz;
     this.spawnEnemy('eclipse_sovereign', 'normal', bx, bz);
     if (this.host.isViewingAbyss()) {
       this.host.fx.beam(this.cx, this.surfaceY, this.cz, 0xf43f5e, 0.9, 20, 1.1);
@@ -1395,7 +1559,7 @@ export class AbyssRuntime {
     return true;
   }
 
-  public openChest(slotIdx: number, preferredV?: VillagerEntity | null): boolean {
+  public openChest(slotIdx: number, preferredV?: VillagerEntity | null, silent = false): boolean {
     if (!this.activeChests.has(slotIdx)) return false;
     this.activeChests.delete(slotIdx);
     this.state.chestsOpened += 1;
@@ -1439,19 +1603,21 @@ export class AbyssRuntime {
       gearNote = res.equippedName ? ` · สวมให้ ${res.equippedName}` : ` · ${item.name}`;
     }
 
-    if (this.host.isViewingAbyss()) {
+    if (!silent && this.host.isViewingAbyss()) {
       this.host.fx.burst(wx, this.surfaceY + 0.6, wz, 0xfbbf24, 18, 2.8, 0.09);
       this.host.fx.wave(wx, wz, 0xfbbf24, 2.8, this.surfaceY + 0.1);
       this.host.sfx('lvl', wx, wz, { vol: 0.58, pitch: 1.15 });
       this.host.pop(wx, wz, `📦 +${shards}💎 +${coins}🪙${starStones ? ` +${starStones}⭐` : ''}`);
     }
-    this.host.toast(
-      `📦 เปิด${isTriumph ? 'หีบจักรพรรดิคราส' : 'หีบผนึกคราส'}: +${shards}💎 +${coins}🪙 +${essence}🔮${
-        starStones ? ` +${starStones}⭐` : ''
-      }${gearNote}`
-    );
-    this.host.onUiSync();
-    this.host.onSaveSoon();
+    if (!silent) {
+      this.host.toast(
+        `📦 เปิด${isTriumph ? 'หีบจักรพรรดิคราส' : 'หีบผนึกคราส'}: +${shards}💎 +${coins}🪙 +${essence}🔮${
+          starStones ? ` +${starStones}⭐` : ''
+        }${gearNote}`
+      );
+      this.host.onUiSync();
+      this.host.onSaveSoon();
+    }
     return true;
   }
 
@@ -1641,7 +1807,7 @@ export class AbyssRuntime {
     let posZ = this._clampOut.z;
     for (let attempt = 0; attempt < 12; attempt++) {
       const ang = Math.random() * Math.PI * 2;
-      const rad = randRange(ABYSS_ALTAR_RADIUS + 2.1, ABYSS_PLAYABLE_RADIUS - 2.3);
+      const rad = randRange(1.6, ABYSS_PLAYABLE_RADIUS - 2.3);
       this.clampToIslandInto(this.cx + Math.cos(ang) * rad, this.cz + Math.sin(ang) * rad, 0.9, this._clampCandOut);
       const cxCand = this._clampCandOut.x;
       const czCand = this._clampCandOut.z;
@@ -2001,8 +2167,9 @@ export class AbyssRuntime {
 
     if (en.isBoss) {
       this.state.bossKills += 1;
+      this.recentKoCount = 0;
       this.obeliskLit = [false, false, false];
-      this.bossCooldown = this.state.autoPlay !== false ? 8 : 14;
+      this.bossCooldown = this.state.autoPlay !== false ? 5 : 14;
       // Guaranteed Sovereign triumph Rift Chest at central terrace
       this.activeChests.add(5);
       // Drop guaranteed high-tier gear
@@ -2096,13 +2263,13 @@ export class AbyssRuntime {
         this.chestSpawnCd = this.getPhaseId() === 'void' ? 22 : 38;
       }
 
-      // 2b. Effortless Auto-Play loop (refill fallen slots, open chests, light obelisks & summon boss)
+      // 2b. Effortless Auto-Play loop (refill remembered/best slots, open chests, light obelisks, summon boss & optional auto-relic)
       if (this.state.autoPlay !== false) {
         if ((visible || this.squad.size > 0) && this.squad.size < ABYSS_MAX_SQUAD) {
           this.autoRefillCd -= safeDt;
           if (this.autoRefillCd <= 0) {
             this.autoRefillOne();
-            this.autoRefillCd = 5.5;
+            this.autoRefillCd = ABYSS_AUTO_REFILL_SEC;
           }
         }
         if (this.squad.size > 0) {
@@ -2132,7 +2299,7 @@ export class AbyssRuntime {
               if (chestSlot >= 0) {
                 this.openChest(chestSlot, firstAliveV);
               }
-              this.autoChestCd = 5.5;
+              this.autoChestCd = ABYSS_AUTO_CHEST_SEC;
             }
           }
           if (!bossAlive && this.bossCooldown <= 0.1) {
@@ -2148,8 +2315,15 @@ export class AbyssRuntime {
               if (unlitId >= 0) {
                 this.interactObelisk(unlitId, firstAliveName);
               }
-              this.autoSealCd = 6.5;
+              this.autoSealCd = ABYSS_AUTO_SEAL_SEC;
             }
+          }
+        }
+        if (this.state.autoRelic) {
+          this.autoRelicCd -= safeDt;
+          if (this.autoRelicCd <= 0) {
+            this.tryAutoUpgradeCheapestRelic();
+            this.autoRelicCd = ABYSS_AUTO_RELIC_SEC;
           }
         }
       }
@@ -2296,15 +2470,27 @@ export class AbyssRuntime {
         if (m.downT > 0) {
           hideRigTurret(rig);
           this.host.fx.cancelUltimateAura(`u:${vsIdx}`);
+          const koP = Math.max(0, Math.min(1, 1 - m.downT / ABYSS_KO_EVAC_SEC));
+          const dropU = Math.min(1, koP / 0.35);
+          const fadeU = koP > 0.65 ? (koP - 0.65) / 0.35 : 0;
           if (rig.body) {
-            rig.body.position.y = -0.32;
-            rig.body.rotation.set(0.52, 0, 0);
+            rig.body.position.y = -0.32 * dropU;
+            rig.body.rotation.set(0.54 * dropU, 0, Math.sin(time * 9 + vsIdx) * 0.04 * (1 - fadeU));
           }
+          rig.grp.scale.setScalar(0.37 * (1 - 0.72 * fadeU));
           rig.grp.rotation.z = 0;
-          rig.leg[0].rotation.set(-0.9, 0, 0);
-          rig.leg[1].rotation.set(0.7, 0, 0);
-          rig.arm[0].rotation.set(-0.3, 0, 0);
-          rig.arm[1].rotation.set(-0.3, 0, 0);
+          rig.leg[0].rotation.set(-0.92 * dropU, 0, 0);
+          rig.leg[1].rotation.set(0.72 * dropU, 0, 0);
+          rig.arm[0].rotation.set(-0.34 * dropU, 0, 0);
+          rig.arm[1].rotation.set(-0.34 * dropU, 0, 0);
+          if (rig.blob) {
+            rig.blob.visible = fadeU < 0.92;
+            rig.blob.scale.setScalar(0.84 * (1 - fadeU * 0.7));
+          }
+          if (koP > 0.55 && Math.random() < safeDt * 12) {
+            const col = d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xc084fc;
+            this.host.fx.burst(m.x, this.surfaceY + 0.38, m.z, col, 1, 0.75, 0.055);
+          }
           continue;
         }
 
@@ -2516,10 +2702,12 @@ export class AbyssRuntime {
       m.postCombatPauseT = Math.max(0, (m.postCombatPauseT || 0) - dt);
     }
 
-    // Auto-warp back to sect resting quarters whenever HP runs out on Abyss Isle
-    if (m.downT > 0 || d.hp <= 0) {
-      d.hp = 0;
-      m.downT = 0;
+    // Smooth KO / low-HP auto-retreat -> rift evacuation back to sect resting quarters
+    const shouldAutoRetreat =
+      this.state.autoPlay !== false && !isManual && d.hp > 0 && d.hp < maxHp * ABYSS_LOW_HP_RETREAT_RATIO;
+    if (d.hp <= 0 || m.downT > 0 || shouldAutoRetreat) {
+      const isLowHpRetreat = shouldAutoRetreat && d.hp > 0;
+      if (!isLowHpRetreat && d.hp <= 0) d.hp = 0;
       m.vx = 0;
       m.vz = 0;
       m.chargeHold = false;
@@ -2528,8 +2716,6 @@ export class AbyssRuntime {
       m.pendingCharge = false;
       hideRigTurret(v.av2);
       this.host.fx.cancelUltimateAura(`u:${m.vsIdx}`);
-      this.squad.delete(m.vsIdx);
-      this.syncSavedSquadIndices();
       if (isManual) {
         mc.reqAtkT = 0;
         mc.reqSkillT = 0;
@@ -2541,11 +2727,68 @@ export class AbyssRuntime {
         mc.combatPhase = 'idle';
         mc.lateRecoveryCancel = false;
       }
+
+      if (m.downT <= 0) {
+        m.downT = ABYSS_KO_EVAC_SEC;
+        m.targetEnemyId = null;
+        const heroName = this.host.getHeroName(v, m.vsIdx);
+        const col = d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xc084fc;
+        if (visible) {
+          this.host.fx.wave(m.x, m.z, isLowHpRetreat ? 0x38bdf8 : 0xf43f5e, 1.45, this.surfaceY + 0.08);
+          this.host.fx.dimensionalRift(m.x, this.surfaceY + 0.58, m.z, m.yaw, col, 1.05, 1.4, 0.08);
+          this.host.pop(
+            m.x,
+            m.z,
+            isLowHpRetreat ? '💨 เลือดต่ำ · ถอยไปพักฟื้น' : '🤕 บาดเจ็บหนัก · เปิดรอยแยกกลับสำนัก'
+          );
+          this.host.sfx('ko', m.x, m.z, { vol: isLowHpRetreat ? 0.42 : 0.65 });
+        }
+        this.host.toast(
+          isLowHpRetreat
+            ? `💨 ${heroName} เลือดต่ำกว่า 25% ถอยกลับไปพักฟื้นก่อนล้ม (หายแล้วจะกลับมาเอง)`
+            : `🤕 ${heroName} บาดเจ็บหนักบนเกาะสุริยคราส กำลังเปิดรอยแยกกลับไปพักฟื้นที่สำนัก`
+        );
+        this.host.onUiSync();
+        return;
+      }
+
+      m.downT = Math.max(0, m.downT - dt);
+      if (m.downT > 0) {
+        return;
+      }
+
       if (visible) {
         this.host.fx.wave(m.x, m.z, 0x7c3aed, 1.35, this.surfaceY + 0.1);
-        this.host.sfx('ko', m.x, m.z, { vol: 0.65 });
       }
+      if (v.av2) {
+        v.av2.grp.scale.setScalar(0.37);
+        if (v.av2.body) {
+          v.av2.body.position.y = 0;
+          v.av2.body.rotation.set(0, 0, 0);
+        }
+        v.av2.leg[0].rotation.set(0, 0, 0);
+        v.av2.leg[1].rotation.set(0, 0, 0);
+        v.av2.arm[0].rotation.set(0, 0, 0);
+        v.av2.arm[1].rotation.set(0, 0, 0);
+        if (v.av2.blob) {
+          v.av2.blob.visible = true;
+          v.av2.blob.scale.setScalar(0.84);
+        }
+      }
+      this.squad.delete(m.vsIdx);
+      this.syncSavedSquadIndices();
       this.host.onDiscipleKoReturnToRest(m.vsIdx);
+      if (this.state.autoPlay !== false) {
+        this.recentKoCount += 1;
+        if (this.state.depth > 1 && (this.squad.size === 0 || this.recentKoCount >= 3)) {
+          const prevDepth = this.state.depth;
+          this.state.autoDepth = false;
+          this.setDepth(prevDepth - 1, true);
+          this.host.toast(
+            `🛡️ ชั้น ${prevDepth} ตึงมือไป ลดกลับเป็นชั้น ${this.state.depth} และล็อคชั้นฟาร์มให้อัตโนมัติ`
+          );
+        }
+      }
       return;
     }
 
@@ -2554,7 +2797,7 @@ export class AbyssRuntime {
       d.hp = Math.min(maxHp, d.hp + (v.regenPerSec || 0) * dt);
     }
     if (this.state.autoPlay !== false && d.hp < maxHp) {
-      d.hp = Math.min(maxHp, d.hp + maxHp * 0.01 * dt);
+      d.hp = Math.min(maxHp, d.hp + maxHp * 0.02 * dt);
     }
 
     // สายค่ายกล (ln === 4): ป้อมกลยิงรัวเสริมระหว่างติด Overdrive
@@ -3155,7 +3398,7 @@ export class AbyssRuntime {
       let bestZ = this._clampOut.z;
       for (let attempt = 0; attempt < 8; attempt++) {
         const a = Math.random() * Math.PI * 2;
-        const r = randRange(ABYSS_ALTAR_RADIUS + 1.4, ABYSS_PLAYABLE_RADIUS - 2.4);
+        const r = randRange(1.0, ABYSS_PLAYABLE_RADIUS - 2.4);
         this.clampToIslandInto(this.cx + Math.cos(a) * r, this.cz + Math.sin(a) * r, 0.9, this._clampCandOut);
         let crowded = false;
         for (const peer of this.squad.values()) {
@@ -4405,6 +4648,8 @@ export class AbyssRuntime {
       maxDepth: st.maxDepth,
       autoDepth: st.autoDepth,
       autoPlay: st.autoPlay !== false,
+      autoRelic: Boolean(st.autoRelic),
+      upgradeableRelics: this.getUpgradeableRelicCount(),
       shards: st.shards,
       totalShards: st.totalShards,
       phaseId: ph.id,

@@ -439,18 +439,33 @@ export const IslandCenterHud = memo(function IslandCenterHud({
             </div>
 
             {ab.bossAlive ? (
-              <div
-                className="hb isAbyssBoss"
-                style={
-                  {
-                    '--hp-ticks': computeHpTickBg(ab.bossMaxHp, 16),
-                  } as CSSProperties
-                }
-              >
-                <div className="hf isAbyssBoss" style={{ width: `${bossPct}%` }} />
-                <span className="ht">
-                  👑 {ab.bossName} Lv.{ab.bossLv} · {fmtCombatNum(ab.bossHp)}/{fmtCombatNum(ab.bossMaxHp)}
-                </span>
+              <div className="alhBossCard">
+                <div className="alhBossTop">
+                  <span className="alhBossName" title={ab.bossName}>
+                    <span className="alhBossCrown" aria-hidden="true">👑</span>
+                    <span className="alhBossTitle">{ab.bossName}</span>
+                    <span className="alhBossLv">Lv.{ab.bossLv}</span>
+                  </span>
+                  <span className="alhBossMeta">
+                    {ab.bossCp > 0 && (
+                      <span className="alhBossCp">⚡{fmtCombatNum(ab.bossCp)}</span>
+                    )}
+                    <span className="alhBossPct">{bossPct.toFixed(bossPct < 10 && bossPct > 0 ? 1 : 0)}%</span>
+                  </span>
+                </div>
+                <div
+                  className="hb isAbyssBoss"
+                  style={
+                    {
+                      '--hp-ticks': computeHpTickBg(ab.bossMaxHp, 16),
+                    } as CSSProperties
+                  }
+                >
+                  <div className="hf isAbyssBoss" style={{ width: `${bossPct}%` }} />
+                  <span className="ht">
+                    HP {fmtCombatNum(ab.bossHp)} / {fmtCombatNum(ab.bossMaxHp)}
+                  </span>
+                </div>
               </div>
             ) : (
               <div className="alhSealRow">
@@ -458,8 +473,18 @@ export const IslandCenterHud = memo(function IslandCenterHud({
                   <span className="alhCdTag">⏳ บอสเกิดใน {Math.ceil(ab.bossCooldownSec)} วิ</span>
                 ) : (
                   <>
-                    <span className="alhSealText">
-                      🕯️ ผนึก {ab.sealsLit}/{ab.sealsTotal}
+                    <span className="alhSealPips" title={`เสาผนึก ${ab.sealsLit}/${ab.sealsTotal}`}>
+                      <span className="alhSealText">🕯️</span>
+                      {ab.obeliskLit.map((lit, idx) => (
+                        <span
+                          key={idx}
+                          className={`alhSealPip${lit ? ' isLit' : ''}`}
+                          aria-label={`เสาผนึก ${idx + 1} ${lit ? 'จุดแล้ว' : 'ยังไม่จุด'}`}
+                        />
+                      ))}
+                      <span className="alhSealText">
+                        {ab.sealsLit}/{ab.sealsTotal}
+                      </span>
                     </span>
                     <button
                       type="button"
@@ -477,26 +502,53 @@ export const IslandCenterHud = memo(function IslandCenterHud({
               <button
                 type="button"
                 className="alhActBtn isPri"
+                title={
+                  ab.upgradeableRelics > 0
+                    ? `จัดการเกาะคราส (มีรีลิคอัปเกรดได้ ${ab.upgradeableRelics} ชิ้น)`
+                    : 'จัดการเกาะคราส'
+                }
                 onClick={() => onOpenAbyss?.()}
               >
-                ⚙️ จัดการ
+                <span>⚙️ จัดการ</span>
+                {ab.upgradeableRelics > 0 && (
+                  <span
+                    className="alhRelicBadge"
+                    aria-label={`รีลิคอัปเกรดได้ ${ab.upgradeableRelics} ชิ้น`}
+                  >
+                    {ab.upgradeableRelics}
+                  </span>
+                )}
               </button>
-              {ab.squadCount === 0 && (
+              {ab.squadCount === 0 || !ab.autoPlay ? (
+                <button
+                  type="button"
+                  className="alhActBtn isQuickAuto"
+                  title="เปิดออโต้ + ขึ้นชั้น ส่งทีม เก็บหีบ และจุดผนึกให้ทันที"
+                  onClick={() => engine.quickStartAbyssAuto()}
+                >
+                  🤖 ออโต้เต็ม
+                </button>
+              ) : (
                 <button
                   type="button"
                   className="alhActBtn isAutoOn"
-                  onClick={() => engine.deployBestAbyss()}
+                  title="เติมทีม ถอยพักเลือดน้อย เปิดหีบ จุดผนึก และปลุกบอสอัตโนมัติ (แตะเพื่อพัก)"
+                  onClick={() => engine.toggleAbyssAutoPlay()}
                 >
-                  ⚡ ส่งทีม
+                  🤖 ออโต้
                 </button>
               )}
               <button
                 type="button"
-                className={`alhActBtn${ab.autoPlay ? ' isAutoOn' : ''}`}
-                title="เติมทีม เปิดหีบ จุดผนึก และปลุกบอสอัตโนมัติ"
-                onClick={() => engine.toggleAbyssAutoPlay()}
+                className={`alhActBtn${ab.autoDepth ? ' isAutoOn' : ' isLockOn'}`}
+                title={
+                  ab.autoDepth
+                    ? 'โหมดขึ้นชั้นอัตโนมัติเมื่อชนะบอส (ลดชั้นและล็อคเองถ้าทีมแตก)'
+                    : 'ล็อคชั้นปัจจุบัน (ไม่ขึ้นชั้นถัดไปอัตโนมัติ)'
+                }
+                onClick={() => engine.toggleAbyssAutoDepth()}
               >
-                {ab.autoPlay ? '🤖 ออโต้' : '⏸️ ออโต้'}
+                {ab.autoDepth ? '🔁 ขึ้นชั้น' : '🔒 ล็อค'}
               </button>
             </div>
           </div>
@@ -708,7 +760,7 @@ export const IslandCenterHud = memo(function IslandCenterHud({
             </div>
           ) : (
             <div
-              className="hb"
+              className={`hb${bossEntry.hp > 0 ? ' isMonsterBoss' : ' isRespawn'}`}
               style={
                 {
                   '--hp-ticks': bossEntry.hp > 0 ? computeHpTickBg(bossMax, 16) : 'none',
@@ -722,7 +774,7 @@ export const IslandCenterHud = memo(function IslandCenterHud({
               )}
               <span className="ht">
                 {bossEntry.hp > 0
-                  ? `HP ${fmtCombatNum(bossHp)} / ${fmtCombatNum(bossMax)}`
+                  ? `HP ${fmtCombatNum(bossHp)} / ${fmtCombatNum(bossMax)} (${bossPct.toFixed(bossPct < 10 && bossPct > 0 ? 1 : 0)}%)`
                   : `✨ เกิดใน ${fmtMonsterRespawn(bossEntry.rs)}`}
               </span>
             </div>

@@ -542,34 +542,52 @@ export function createEclipseIsle(scene: THREE.Scene): EclipseIsleHandle {
     root.add(gate);
   }
 
-  // 5. CENTRAL ECLIPSE ALTAR (stepped octagonal dais + 4 leaning spires + orbiting astrolabe overhead)
+  // 5. CENTRAL ECLIPSE CIRCLE (completely flat, flush with topDisc, walkable, no pillars)
   const altarGrp = new THREE.Group();
   altarGrp.position.y = 0.14;
   root.add(altarGrp);
 
-  const dais1 = new THREE.Mesh(trackG(new THREE.CylinderGeometry(3.25, 3.65, 0.22, 8)), matSlate);
-  dais1.position.y = 0.11;
-  dais1.receiveShadow = true;
-  altarGrp.add(dais1);
+  const flatOuterRing = new THREE.Mesh(
+    trackG(new THREE.RingGeometry(2.85, 3.12, 48)),
+    trackM(
+      new THREE.MeshBasicMaterial({
+        color: 0xc99c4a,
+        transparent: true,
+        opacity: 0.58,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        ...SURFACE_OVERLAY_MAT,
+      })
+    )
+  );
+  flatOuterRing.rotation.x = -Math.PI / 2;
+  flatOuterRing.position.y = 0.008;
+  altarGrp.add(flatOuterRing);
 
-  const dais2 = new THREE.Mesh(trackG(new THREE.CylinderGeometry(2.45, 2.75, 0.18, 8)), matObsidian);
-  dais2.position.y = 0.31;
-  dais2.receiveShadow = true;
-  altarGrp.add(dais2);
-
-  const daisGold = new THREE.Mesh(trackG(new THREE.TorusGeometry(2.55, 0.08, 6, 8)), matGold);
-  daisGold.rotation.x = Math.PI / 2;
-  daisGold.rotation.z = Math.PI / 8;
-  daisGold.position.y = 0.4;
-  altarGrp.add(daisGold);
+  const flatInnerRing = new THREE.Mesh(
+    trackG(new THREE.RingGeometry(1.75, 1.88, 36)),
+    trackM(
+      new THREE.MeshBasicMaterial({
+        color: 0xc99c4a,
+        transparent: true,
+        opacity: 0.48,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        ...SURFACE_OVERLAY_MAT,
+      })
+    )
+  );
+  flatInnerRing.rotation.x = -Math.PI / 2;
+  flatInnerRing.position.y = 0.01;
+  altarGrp.add(flatInnerRing);
 
   const vortexDisc = new THREE.Mesh(
-    trackG(new THREE.RingGeometry(0.45, 2.15, 24)),
+    trackG(new THREE.RingGeometry(0.42, 2.72, 32)),
     trackM(
       new THREE.MeshBasicMaterial({
         color: 0x38d9c0,
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.42,
         side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
@@ -578,29 +596,16 @@ export function createEclipseIsle(scene: THREE.Scene): EclipseIsleHandle {
     )
   );
   vortexDisc.rotation.x = -Math.PI / 2;
-  vortexDisc.position.y = 0.42;
+  vortexDisc.position.y = 0.014;
   altarGrp.add(vortexDisc);
 
-  const altarSpireGeo = trackG(new THREE.ConeGeometry(0.32, 3.4, 5));
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const sp = new THREE.Mesh(altarSpireGeo, matIron);
-    sp.position.set(Math.cos(a) * 2.85, 1.55, Math.sin(a) * 2.85);
-    sp.rotation.set(-Math.sin(a) * 0.22, a, Math.cos(a) * 0.22);
-    altarGrp.add(sp);
-
-    const tip = new THREE.Mesh(runeGemGeo, matAccentEm);
-    tip.scale.setScalar(0.55);
-    tip.position.set(Math.cos(a) * 3.15, 3.25, Math.sin(a) * 3.15);
-    altarGrp.add(tip);
-  }
-
-  // Invisible hit collider for clicking the central altar
+  // Invisible flat hit disc for clicking the central ritual circle
   const altarHitMesh = new THREE.Mesh(
-    trackG(new THREE.CylinderGeometry(2.9, 3.2, 2.8, 8)),
-    trackM(new THREE.MeshBasicMaterial({ visible: false }))
+    trackG(new THREE.CircleGeometry(3.0, 24)),
+    trackM(new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }))
   );
-  altarHitMesh.position.y = 1.4;
+  altarHitMesh.rotation.x = -Math.PI / 2;
+  altarHitMesh.position.y = 0.02;
   altarHitMesh.userData.abyssClick = { kind: 'altar' };
   altarGrp.add(altarHitMesh);
 

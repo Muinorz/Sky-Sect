@@ -10,7 +10,7 @@ import { getEternalEnemyCp } from './tower';
 export const ABYSS_ISLE_POS: readonly [number, number, number] = [120, 0.8, 40];
 export const ABYSS_ISLE_SURFACE_Y = ABYSS_ISLE_POS[1] + 0.14;
 export const ABYSS_PLAYABLE_RADIUS = 15.6;
-export const ABYSS_ALTAR_RADIUS = 3.55;
+export const ABYSS_ALTAR_RADIUS = 0;
 export const ABYSS_OBELISK_RADIUS = 1.56;
 export const ABYSS_GATE_PILLAR_RADIUS = 0.86;
 export const ABYSS_CHEST_RADIUS = 0.66;
@@ -453,6 +453,7 @@ export function defaultAbyssState(): AbyssSaveState {
     maxDepth: 1,
     autoDepth: true,
     autoPlay: true,
+    autoRelic: false,
     shards: 0,
     totalShards: 0,
     bossKills: 0,
@@ -468,6 +469,7 @@ export function defaultAbyssState(): AbyssSaveState {
       ancient_wisdom: 0,
     },
     squadIndices: [],
+    preferredSquadIndices: [],
     bestiary: {},
   };
 }
@@ -493,11 +495,18 @@ export function normalizeAbyssState(raw?: Partial<AbyssSaveState> | null): Abyss
   const squadIndices = Array.isArray(raw.squadIndices)
     ? Array.from(new Set(raw.squadIndices.filter((n) => Number.isInteger(n) && n >= 0))).slice(0, ABYSS_MAX_SQUAD)
     : [];
+  const preferredSquadIndices = Array.isArray(raw.preferredSquadIndices)
+    ? Array.from(new Set(raw.preferredSquadIndices.filter((n) => Number.isInteger(n) && n >= 0))).slice(
+        0,
+        ABYSS_MAX_SQUAD
+      )
+    : [...squadIndices];
   return {
     depth,
     maxDepth,
     autoDepth: raw.autoDepth !== false,
     autoPlay: raw.autoPlay !== false,
+    autoRelic: Boolean(raw.autoRelic),
     shards: Math.max(0, Math.floor(Number(raw.shards) || 0)),
     totalShards: Math.max(0, Math.floor(Number(raw.totalShards) || 0)),
     bossKills: Math.max(0, Math.floor(Number(raw.bossKills) || 0)),
@@ -506,6 +515,7 @@ export function normalizeAbyssState(raw?: Partial<AbyssSaveState> | null): Abyss
     sealsLit: Math.max(0, Math.floor(Number(raw.sealsLit) || 0)),
     relics,
     squadIndices,
+    preferredSquadIndices,
     bestiary,
   };
 }
@@ -587,6 +597,8 @@ export interface AbyssHudSnapshot {
   maxDepth: number;
   autoDepth: boolean;
   autoPlay: boolean;
+  autoRelic: boolean;
+  upgradeableRelics: number;
   shards: number;
   totalShards: number;
   phaseId: AbyssPhaseId;
