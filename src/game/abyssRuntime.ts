@@ -1232,6 +1232,20 @@ export class AbyssRuntime {
     return { vx: m.vx, vz: m.vz };
   }
 
+  public getSquadMember(vsIdx: number): AbyssSquadMember | undefined {
+    return this.squad.get(vsIdx);
+  }
+
+  public resetMemberCombatState(vsIdx: number): void {
+    const m = this.squad.get(vsIdx);
+    if (!m) return;
+    m.swingT = 0;
+    m.drawn = 0;
+    m.vx = 0;
+    m.vz = 0;
+    resetCombatAttackState(m, null);
+  }
+
   public setSquadMemberPos(vsIdx: number, x: number, z: number): void {
     const m = this.squad.get(vsIdx);
     if (!m) return;
