@@ -2339,12 +2339,12 @@ export class AbyssRuntime {
         );
 
         const spd = Math.hypot(m.vx, m.vz);
-        const moving = spd > 0.06 && (m.jumpT || 0) <= 0 && ((m.swt || 0) <= 0.005 || isManual);
+        const moving = spd > 0.06 && (m.jumpT || 0) <= 0 && ((m.swt || 0) <= 0 || isManual);
         const targetBlend = moving && jumpY <= 0.05 ? Math.min(1, spd / 0.56) : 0;
         m.walkBlend =
           (m.walkBlend || 0) +
           (targetBlend - (m.walkBlend || 0)) * (1 - Math.exp(-12 * Math.max(0.008, safeDt)));
-        if (!paused && moving && jumpY <= 0.05 && !(isManual && mc.hitstopT > 0 && (m.swt || 0) > 0.005)) {
+        if (!paused && moving && jumpY <= 0.05 && !(isManual && mc.hitstopT > 0 && (m.swt || 0) > 0)) {
           m.walkPhase =
             (Number.isFinite(m.walkPhase) ? m.walkPhase : 0) +
             safeDt * (6.8 * Math.max(0.5, spd)) * (0.55 + 0.45 * (m.walkBlend || 0));
@@ -2648,14 +2648,14 @@ export class AbyssRuntime {
         return;
       }
 
-      if (mc.dashT > 0 && mc.combatPhase !== 'startup' && mc.combatPhase !== 'active' && (m.swt || 0) > 0.005) {
+      if (mc.dashT > 0 && mc.combatPhase !== 'startup' && mc.combatPhase !== 'active' && (m.swt || 0) > 0) {
         m.swingT = 0;
         resetCombatAttackState(m, mc);
       }
       if (!v.av2) {
         this.host.ensureAvatar(v);
       }
-      const isSwinging = (m.swt || 0) > 0.005;
+      const isSwinging = (m.swt || 0) > 0;
       const inHitstop = mc.hitstopT > 0 && isSwinging;
       const heroDt = inHitstop ? 0 : dt;
       const isAirborne = mc.jumpY > 0.005 || mc.jumpT > 0;
@@ -2776,7 +2776,7 @@ export class AbyssRuntime {
         m.vz = mc.dashVz * dashMul;
       } else {
         mc.glideBank *= Math.exp(-9 * heroDt);
-        const stillSwinging = (m.swt || 0) > 0.005;
+        const stillSwinging = (m.swt || 0) > 0;
         const inActiveLunge = stillSwinging && mc.combatPhase === 'active';
         const isCombatLocked = stillSwinging && mc.combatPhase !== 'active';
         const mi = this._moveStepIn;
@@ -2800,7 +2800,7 @@ export class AbyssRuntime {
         m.x = this._clampOut.x;
         m.z = this._clampOut.z;
         const spd = Math.hypot(m.vx, m.vz);
-        if ((m.swt || 0) > 0.005) {
+        if ((m.swt || 0) > 0) {
           m.yaw += clampAngleDiff(m.yaw, mc.aimYaw ?? m.yaw) * Math.min(1, dt * 24);
         } else if (mc.turnLagT > 0 && Math.hypot(mc.moveX, mc.moveZ) > 0.04) {
           const ty = Math.atan2(mc.moveX, mc.moveZ);
@@ -2855,7 +2855,7 @@ export class AbyssRuntime {
     }
 
     // --- AUTO-FARM AI (Shared discipleCombatBrain for timing, hitPeakOf, combos & footing) ---
-    if ((m.swt || 0) > 0.005) {
+    if ((m.swt || 0) > 0) {
       const swingRes = advanceActiveCombatSwing(dt, m, d, wProfShared, false, null, false, () => {
         if (m.pendingSkillIdx != null && m.pendingSkillIdx >= 0) {
           this.castDiscipleSkill(m, v, d, m.pendingSkillIdx, visible, true);

@@ -297,7 +297,7 @@ export function computeSkillCooldown(sk: LineageSkillDef, skillCdScale: number):
 
 export function shouldHoldCombatFooting(actor: DiscipleCombatState): boolean {
   return (
-    (actor.swt || 0) > 0.005 ||
+    (actor.swt || 0) > 0 ||
     !!actor.chargeHold ||
     !!actor.chargeSeq ||
     (actor.guardT || 0) > 0 ||
@@ -439,7 +439,8 @@ export function advanceActiveCombatSwing(
     hitAt: 0.4,
     lungeSpeed: 0,
   };
-  if ((actor.swt || 0) <= 0.005) {
+  if ((actor.swt || 0) <= 0) {
+    actor.swt = 0;
     if (isManual && mc && !actor.chargeSeq) {
       mc.combatPhase = 'idle';
       mc.lateRecoveryCancel = false;

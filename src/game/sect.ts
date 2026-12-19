@@ -6770,6 +6770,7 @@ export class SectSystem {
       '9': [[33, 'sit'], [37, 'look']],
       '10': [[31, 'stretch'], [35, 'pk']],
       '11': [[33, 'look'], [38, 'look']],
+      '12': [[38, 'look'], [35, 'pk']],
     };
     const L = secMap[String(d.ln < 0 ? -1 : d.ln)] || [];
     const ok: [BuildingEntry, string][] = [];
@@ -15491,7 +15492,7 @@ export class SectSystem {
           a.swt = 0;
           a.cd = 0;
           a.grp.rotation.z = 0;
-          if (a.pz && a.pz.length === 14) {
+          if (a.pz && a.pz.length === 18) {
             while (a.pz[5] > Math.PI) a.pz[5] -= Math.PI * 2;
             while (a.pz[5] < -Math.PI) a.pz[5] += Math.PI * 2;
           }
