@@ -13735,8 +13735,8 @@ export class SectSystem {
       }
       const mhp = this.maxHpOf(d);
       // Abyss Runtime owns all deployed Abyss disciples (manual inputs, rigs, auras, and barriers).
-      if (d.st === 'abyss' && v.hold) continue;
-      if ((d.st !== 'raid' && d.st !== 'abyss' && !(d.st === 'tower' && !v.towerOnSect)) || !v.hold || (v.drop || 0) > 0) {
+      if (d.st === 'abyss') continue;
+      if ((d.st !== 'raid' && !(d.st === 'tower' && !v.towerOnSect)) || !v.hold || (v.drop || 0) > 0) {
         const homeIdx = this.world.vs.indexOf(v);
         const mcSect = this.world.manualControl;
         const manualWakeSect =
@@ -15265,13 +15265,15 @@ export class SectSystem {
         continue;
       }
 
-      if (d.st === 'tower') {
+      if (d.st !== 'raid' || this.IS.length === 0) {
         continue;
       }
       if (a.carryGrp) a.carryGrp.visible = false;
 
+      const safeIslIdx = Math.max(0, Math.min(this.IS.length - 1, Number.isFinite(d.isl) ? d.isl : 0));
+      if (d.isl !== safeIslIdx) d.isl = safeIslIdx;
       const p = v.m.position;
-      const o = this.IS[d.isl].p;
+      const o = this.IS[safeIslIdx].p;
       const i = this.world.vs.indexOf(v);
       const mcRaid = this.world.manualControl;
       const isManualHero = mcRaid.active && mcRaid.vsIdx === i && !d.ko && !this.isDiscipleRitualLocked(v);

@@ -4811,28 +4811,51 @@ export class SkySectEngine {
     const gl = this.renderer.getContext() as WebGL2RenderingContext | WebGLRenderingContext;
     const gl2 = gl as WebGL2RenderingContext;
     if (typeof gl2.fenceSync === 'function') {
-      const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl2.flush();
-      const poll = () => {
-        if (this.disposed || this.modalOpen) {
-          if (sync) gl2.deleteSync(sync);
-          return;
-        }
-        const status = sync ? gl2.getSyncParameter(sync, gl2.SYNC_STATUS) : gl2.SIGNALED;
-        if (sync && status === gl2.UNSIGNALED) {
-          this.swTimeoutId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl2.deleteSync(sync);
-          this.swTimeoutId = window.setTimeout(() => {
-            this.swTimeoutId = null;
-            if (!this.disposed && !this.modalOpen && !this.rafId) {
-              this.rafId = requestAnimationFrame(this.loopStep);
+      try {
+        const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl2.flush();
+        const pollStart = performance.now();
+        const poll = () => {
+          if (this.disposed || this.modalOpen) {
+            if (sync) {
+              try {
+                gl2.deleteSync(sync);
+              } catch {
+                // ignore WebGL context loss during cleanup
+              }
             }
-          }, 80);
-        }
-      };
-      this.swTimeoutId = window.setTimeout(poll, 5);
-      return;
+            return;
+          }
+          let status: number = gl2.SIGNALED;
+          try {
+            status = sync ? gl2.getSyncParameter(sync, gl2.SYNC_STATUS) : gl2.SIGNALED;
+          } catch {
+            status = gl2.SIGNALED;
+          }
+          const timedOut = performance.now() - pollStart > 250;
+          if (sync && status === gl2.UNSIGNALED && !timedOut) {
+            this.swTimeoutId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) {
+              try {
+                gl2.deleteSync(sync);
+              } catch {
+                // ignore WebGL context loss during cleanup
+              }
+            }
+            this.swTimeoutId = window.setTimeout(() => {
+              this.swTimeoutId = null;
+              if (!this.disposed && !this.modalOpen && !this.rafId) {
+                this.rafId = requestAnimationFrame(this.loopStep);
+              }
+            }, 80);
+          }
+        };
+        this.swTimeoutId = window.setTimeout(poll, 5);
+        return;
+      } catch {
+        // Fall back to plain timeout below when WebGL2 fenceSync fails
+      }
     }
     this.swTimeoutId = window.setTimeout(() => {
       this.swTimeoutId = null;
@@ -4886,7 +4909,11 @@ export class SkySectEngine {
       }
     }
 
-    this.tickFrame(raw);
+    try {
+      this.tickFrame(raw);
+    } catch (err) {
+      console.error('[SkySect] tickFrame error:', err);
+    }
     if (this.isSwGl) {
       this.scheduleSoftwareAfterDraw();
     } else if (!this.disposed) {
